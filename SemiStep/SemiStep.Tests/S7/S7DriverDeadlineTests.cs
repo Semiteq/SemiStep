@@ -31,6 +31,11 @@ public sealed class S7DriverDeadlineTests
 	private const int BlockStart = 10;
 	private const int BlockLength = 600;
 
+	// S7netplus closes the socket on cancellation; sweeping the cancel moment across a loopback round-trip lands
+	// some cancels between its socket calls, where the library fails the read with a socket error.
+	private const int CancelSweepAttempts = 1000;
+	private const int CancelSweepMicroseconds = 300;
+
 	[Fact]
 	public async Task ConnectAsync_PlcNeverAnswers_FailsWithinDeadlineAndClosesClient()
 	{
@@ -133,6 +138,40 @@ public sealed class S7DriverDeadlineTests
 	}
 
 	[Fact]
+	public async Task ReadBytesAsync_CallerCancelsAtAnyPointOfAnAnsweredRequest_ThrowsOnlyCancellation()
+	{
+		await using var server = new LoopbackS7Server(LoopbackS7Behavior.Answer);
+		await using var driver = new S7Driver(HangGuard);
+		var otherFailures = new List<Exception>();
+
+		for (var attempt = 0; attempt < CancelSweepAttempts; attempt++)
+		{
+			if (!driver.IsConnected)
+			{
+				await driver.ConnectAsync(server.Settings).WaitAsync(HangGuard, TestContext.Current.CancellationToken);
+			}
+
+			using var callerCancel = new CancellationTokenSource();
+			var read = driver.ReadBytesAsync(1, 0, 22, callerCancel.Token);
+			SpinFor(TimeSpan.FromMicroseconds(attempt % CancelSweepMicroseconds));
+			callerCancel.Cancel();
+			try
+			{
+				await read.WaitAsync(HangGuard, TestContext.Current.CancellationToken);
+			}
+			catch (Exception ex) when (ex is not OperationCanceledException)
+			{
+				otherFailures.Add(ex);
+			}
+			catch (OperationCanceledException)
+			{
+			}
+		}
+
+		otherFailures.Should().BeEmpty("a cancelled request is a cancellation, not a PLC failure");
+	}
+
+	[Fact]
 	public async Task BlockTransfers_LongerThanDeadline_ArmAFreshDeadlinePerPdu()
 	{
 		var chunkDelay = TimeSpan.FromMilliseconds(500);
@@ -195,6 +234,15 @@ public sealed class S7DriverDeadlineTests
 		var stopwatch = Stopwatch.StartNew();
 		await nextRead.Should().ThrowAsync<DriverNotConnectedException>();
 		stopwatch.Elapsed.Should().BeLessThan(DeadlineMargin, "the next request enters the transport gate at once");
+	}
+
+	private static void SpinFor(TimeSpan duration)
+	{
+		var stopwatch = Stopwatch.StartNew();
+		while (stopwatch.Elapsed < duration)
+		{
+			Thread.SpinWait(1);
+		}
 	}
 
 	private static Task WaitUntilAllClosedAsync(LoopbackS7Server server)

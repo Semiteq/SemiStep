@@ -291,10 +291,9 @@ public sealed class PlcExitFlowTests : IAsyncLifetime
 		dialog.FindControl<TextBlock>("IncompleteWarning")!.IsVisible.Should().BeFalse();
 
 		dialog.Close();
-		await WaitUntilAsync(() => _window.OwnedWindows.Count == 0);
+		await WaitUntilAsync(() => _window.OwnedWindows.Count == 0 && _viewModel.AppFlows.IsIdle);
 
 		_window.IsVisible.Should().BeTrue();
-		_viewModel.AppFlows.IsIdle.Should().BeTrue();
 	}
 
 	[AvaloniaTheory]

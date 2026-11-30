@@ -129,6 +129,12 @@ internal sealed class S7Driver(TimeSpan transportDeadline) : IS7Driver
 		{
 			throw CloseOnDeadline(plc, ex);
 		}
+		catch (Exception ex) when (ct.IsCancellationRequested && ex is not OperationCanceledException)
+		{
+			// S7netplus closes the socket on cancellation, so a request between two socket calls fails with a
+			// socket error instead of a cancellation.
+			throw new OperationCanceledException("The PLC request was cancelled", ex, ct);
+		}
 	}
 
 	private static int ChunkSize(S7NetPlc plc, int requestOverhead)

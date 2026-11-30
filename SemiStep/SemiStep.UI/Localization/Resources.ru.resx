@@ -550,6 +550,30 @@
   <data name="LinkLastExchangeFormat" xml:space="preserve">
     <value>Последний обмен: {0}</value>
   </data>
+  <data name="LinkComparing" xml:space="preserve">
+    <value>ПЛК: сравнение рецептов…</value>
+  </data>
+  <data name="LinkConflict" xml:space="preserve">
+    <value>ПЛК: конфликт рецептов</value>
+  </data>
+  <data name="LinkNotWritten" xml:space="preserve">
+    <value>ПЛК: рецепт не записан</value>
+  </data>
+  <data name="LinkComparingHint" xml:space="preserve">
+    <value>Запись в ПЛК ждёт конца сравнения.</value>
+  </data>
+  <data name="LinkConflictHint" xml:space="preserve">
+    <value>Запись в ПЛК ждёт выбора в окне конфликта рецептов.</value>
+  </data>
+  <data name="LinkNotWrittenReasonFormat" xml:space="preserve">
+    <value>Причина: {0}.</value>
+  </data>
+  <data name="PlcNotWrittenReasonWarnings" xml:space="preserve">
+    <value>в рецепте есть предупреждения</value>
+  </data>
+  <data name="PlcNotWrittenReasonRunActive" xml:space="preserve">
+    <value>идёт выполнение рецепта</value>
+  </data>
   <data name="ExecutionIdle" xml:space="preserve">
     <value>Не выполняется</value>
   </data>

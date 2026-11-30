@@ -70,6 +70,10 @@ public sealed class RecipeCoordinator : IDisposable
 			.ObserveOn(RxSchedulers.MainThreadScheduler)
 			.Publish()
 			.RefCount();
+		PlcConflictOpenChanges = _plc.ConflictOpenChanges
+			.ObserveOn(RxSchedulers.MainThreadScheduler)
+			.Publish()
+			.RefCount();
 
 		var canEditConnectable = ExecutionState
 			.Select(info => !info.RecipeActive)
@@ -80,10 +84,11 @@ public sealed class RecipeCoordinator : IDisposable
 		CanEditRecipe = canEditConnectable;
 	}
 
-	// PlcRecipeConflictDetected, PlcStateChanged and ExecutionState hop to MainThreadScheduler once and are
-	// shared via Publish().RefCount(); subscribers add no ObserveOn.
+	// PlcRecipeConflictDetected, PlcStateChanged, PlcConflictOpenChanges and ExecutionState hop to
+	// MainThreadScheduler once and are shared via Publish().RefCount(); subscribers add no ObserveOn.
 	public IObservable<PlcRecipeConflict> PlcRecipeConflictDetected { get; }
 	public IObservable<PlcSessionSnapshot> PlcStateChanged { get; }
+	public IObservable<bool> PlcConflictOpenChanges { get; }
 	public IObservable<PlcExecutionInfo> ExecutionState { get; }
 
 	public IObservable<bool> CanEditRecipe { get; }
@@ -105,6 +110,8 @@ public sealed class RecipeCoordinator : IDisposable
 	public bool IsRecipeActive => _plc.IsRecipeActive;
 	public bool IsSyncEnabled => _plc.IsSyncEnabled;
 	public PlcSyncStatus SyncStatus => _plc.SyncStatus;
+	public PlcSessionSnapshot PlcSnapshot => _plc.PlcSnapshot;
+	public bool IsPlcConflictOpen => _plc.IsConflictOpen;
 	public DateTimeOffset? LastExchangeTime => _plc.LastExchangeTime;
 
 	public RecipeCoordinator Initialize()
@@ -533,10 +540,13 @@ public sealed class RecipeCoordinator : IDisposable
 	private void LogPlcStateChange(PlcSessionSnapshot snapshot)
 	{
 		_logger.LogInformation(
-			"PLC state change: Connection={ConnectionState}, SyncStatus={SyncStatus}, SyncEnabled={IsSyncEnabled}",
+			"PLC state change: Connection={ConnectionState}, SyncStatus={SyncStatus}, SyncEnabled={IsSyncEnabled}, "
+			+ "WritePaused={IsWritePaused}, NotWritten={NotWrittenCause}",
 			snapshot.ConnectionState,
 			snapshot.SyncStatus,
-			snapshot.IsSyncEnabled);
+			snapshot.IsSyncEnabled,
+			snapshot.IsWritePaused,
+			snapshot.NotWrittenCause);
 	}
 
 	private void OnPlcRecipeConflictDetected(PlcRecipeConflict conflict)

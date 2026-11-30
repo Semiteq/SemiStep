@@ -38,7 +38,7 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 	private bool _isSyncEnabled;
 	private PlcSyncStatus _status = PlcSyncStatus.Idle;
 	private Recipe? _pendingRecipe;
-	private bool _isLatestRecipeValid;
+	private bool _isLatestRecipeValid = true;
 	private bool _isParkedUntilRunEnd;
 	private bool _hasRunEndedDuringAttempt;
 	private bool _isWritePaused;
@@ -88,6 +88,17 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 			lock (_stateLock)
 			{
 				return _status;
+			}
+		}
+	}
+
+	public PlcSessionSnapshot Snapshot
+	{
+		get
+		{
+			lock (_stateLock)
+			{
+				return SnapshotLocked();
 			}
 		}
 	}
@@ -310,18 +321,7 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 
 	private void StartDebounceWhen(Func<bool> shouldStartLocked)
 	{
-		CancellationTokenSource? retired;
-		lock (_stateLock)
-		{
-			if (_disposed || !shouldStartLocked())
-			{
-				return;
-			}
-
-			retired = StartDebounceLocked();
-		}
-
-		Retire(retired);
+		Transition(() => shouldStartLocked() ? new TransitionResult(null, null, StartDebounceLocked()) : default);
 	}
 
 	private CancellationTokenSource? StartDebounceLocked()
@@ -600,6 +600,10 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 					}
 
 					result = mutateLocked();
+					result = result with
+					{
+						Snapshot = result.Snapshot is null ? ChangedSnapshotLocked() : SnapshotLocked()
+					};
 				}
 
 				Emit(result);
@@ -638,7 +642,27 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 
 	private PlcSessionSnapshot SnapshotLocked()
 	{
-		return new PlcSessionSnapshot(_connectionState, _status, _isSyncEnabled);
+		return new PlcSessionSnapshot(_connectionState, _status, _isSyncEnabled, _isWritePaused, NotWrittenCauseLocked());
+	}
+
+	/// <summary>A pause or a park that changes without a status change still reaches subscribers.</summary>
+	private PlcSessionSnapshot? ChangedSnapshotLocked()
+	{
+		var snapshot = SnapshotLocked();
+		return snapshot == _subject.Value ? null : snapshot;
+	}
+
+	/// <summary>The status cannot tell: a write that started before the invalid edit still ends Synced.</summary>
+	private PlcNotWrittenCause NotWrittenCauseLocked()
+	{
+		if (!_isLatestRecipeValid)
+		{
+			return PlcNotWrittenCause.Warnings;
+		}
+
+		return _isParkedUntilRunEnd && _pendingRecipe is not null
+			? PlcNotWrittenCause.RunActive
+			: PlcNotWrittenCause.None;
 	}
 
 	private static void Retire(CancellationTokenSource? retired)

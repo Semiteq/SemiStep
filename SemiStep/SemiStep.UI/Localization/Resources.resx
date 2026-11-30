@@ -550,6 +550,30 @@
   <data name="LinkLastExchangeFormat" xml:space="preserve">
     <value>Last exchange: {0}</value>
   </data>
+  <data name="LinkComparing" xml:space="preserve">
+    <value>PLC: comparing recipes…</value>
+  </data>
+  <data name="LinkConflict" xml:space="preserve">
+    <value>PLC: recipe conflict</value>
+  </data>
+  <data name="LinkNotWritten" xml:space="preserve">
+    <value>PLC: recipe not written</value>
+  </data>
+  <data name="LinkComparingHint" xml:space="preserve">
+    <value>Writing to the PLC waits for the comparison to end.</value>
+  </data>
+  <data name="LinkConflictHint" xml:space="preserve">
+    <value>Writing to the PLC waits for a choice in the recipe conflict window.</value>
+  </data>
+  <data name="LinkNotWrittenReasonFormat" xml:space="preserve">
+    <value>Reason: {0}.</value>
+  </data>
+  <data name="PlcNotWrittenReasonWarnings" xml:space="preserve">
+    <value>the recipe has warnings</value>
+  </data>
+  <data name="PlcNotWrittenReasonRunActive" xml:space="preserve">
+    <value>a recipe is running</value>
+  </data>
   <data name="ExecutionIdle" xml:space="preserve">
     <value>Not running</value>
   </data>

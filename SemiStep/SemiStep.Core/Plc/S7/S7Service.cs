@@ -9,18 +9,16 @@ using SemiStep.Core.Recipes;
 
 namespace SemiStep.Core.Plc.S7;
 
-internal sealed class S7Service(
-	IS7Driver transport,
-	PlcExecutionMonitor executionMonitor,
-	PlcTransactionExecutor transactionExecutor,
-	PlcConfiguration plcConfiguration,
-	ILogger<S7Service> logger)
-	: IS7Connection, IS7Reader, IS7ExecutionStream
+internal sealed class S7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 {
 	private static readonly TimeSpan _reconnectInitialDelay = TimeSpan.FromSeconds(1);
 	private static readonly TimeSpan _reconnectMaxDelay = TimeSpan.FromSeconds(30);
 
-	private readonly ILogger<S7Service> _logger = logger;
+	private readonly IS7Driver _s7Driver;
+	private readonly PlcExecutionMonitor _plcExecutionMonitor;
+	private readonly PlcTransactionExecutor _plcTransactionExecutor;
+	private readonly PlcConfiguration _plcConfiguration;
+	private readonly ILogger<S7Service> _logger;
 	private readonly Lock _stateLock = new();
 
 	// The container calls DisposeAsync once per registration that resolved this instance.
@@ -35,6 +33,21 @@ internal sealed class S7Service(
 	private Task? _reconnectTask;
 	private CancellationTokenSource? _keepAliveCts;
 	private Task? _keepAliveTask;
+
+	public S7Service(
+		IS7Driver s7Driver,
+		PlcExecutionMonitor plcExecutionMonitor,
+		PlcTransactionExecutor plcTransactionExecutor,
+		PlcConfiguration plcConfiguration,
+		ILogger<S7Service> logger)
+	{
+		_s7Driver = s7Driver;
+		_plcExecutionMonitor = plcExecutionMonitor;
+		_plcTransactionExecutor = plcTransactionExecutor;
+		_plcConfiguration = plcConfiguration;
+		_logger = logger;
+		_s7Driver.RequestDeadlinePassed += OnRequestDeadlinePassed;
+	}
 
 	public PlcConnectionState State
 	{
@@ -66,17 +79,18 @@ internal sealed class S7Service(
 			return;
 		}
 
+		_s7Driver.RequestDeadlinePassed -= OnRequestDeadlinePassed;
 		await DisconnectAsync();
-		executionMonitor.Dispose();
+		_plcExecutionMonitor.Dispose();
 	}
 
 	public bool IsConnected => State == PlcConnectionState.Connected;
 
-	public bool IsRecipeActive => executionMonitor.LastKnown.RecipeActive;
+	public bool IsRecipeActive => _plcExecutionMonitor.LastKnown.RecipeActive;
 
-	public IObservable<PlcExecutionInfo> ExecutionState => executionMonitor.State;
+	public IObservable<PlcExecutionInfo> ExecutionState => _plcExecutionMonitor.State;
 
-	public DateTimeOffset? LastExchangeTime => transactionExecutor.LastExchangeTime;
+	public DateTimeOffset? LastExchangeTime => _plcTransactionExecutor.LastExchangeTime;
 
 	public event Action<PlcConnectionState>? StateChanged;
 
@@ -123,11 +137,11 @@ internal sealed class S7Service(
 			}
 		}
 
-		await executionMonitor.StopAsync();
+		await _plcExecutionMonitor.StopAsync();
 
-		if (transport.IsConnected)
+		if (_s7Driver.IsConnected)
 		{
-			await transport.DisconnectAsync();
+			await _s7Driver.DisconnectAsync();
 		}
 
 		State = PlcConnectionState.Disconnected;
@@ -136,7 +150,7 @@ internal sealed class S7Service(
 
 	public async Task<Result<PlcManagingAreaState>> ReadManagingAreaAsync(CancellationToken ct = default)
 	{
-		var result = await transactionExecutor.ReadManagingAreaAsync(ct);
+		var result = await _plcTransactionExecutor.ReadManagingAreaAsync(ct);
 		if (result.IsFailed)
 		{
 			_logger.LogWarning("Failed to read managing area from PLC: {Reason}", result.Errors.Count > 0 ? result.Errors[0].Message : "(no message)");
@@ -147,7 +161,7 @@ internal sealed class S7Service(
 
 	public async Task<Result<Recipe>> ReadRecipeFromPlcAsync(CancellationToken ct = default)
 	{
-		var result = await transactionExecutor.ReadRecipeFromPlcAsync(ct);
+		var result = await _plcTransactionExecutor.ReadRecipeFromPlcAsync(ct);
 		if (result.IsFailed)
 		{
 			_logger.LogWarning("Failed to read recipe from PLC: {Reason}", result.Errors.Count > 0 ? result.Errors[0].Message : "(no message)");
@@ -157,7 +171,7 @@ internal sealed class S7Service(
 
 	public async Task<Result<int>> ReadProtocolVersionAsync(CancellationToken ct = default)
 	{
-		var result = await transactionExecutor.ReadProtocolVersionAsync(ct);
+		var result = await _plcTransactionExecutor.ReadProtocolVersionAsync(ct);
 		if (result.IsFailed)
 		{
 			_logger.LogWarning("Failed to read protocol version from PLC: {Reason}", result.Errors.Count > 0 ? result.Errors[0].Message : "(no message)");
@@ -180,10 +194,20 @@ internal sealed class S7Service(
 		StateChanged?.Invoke(PlcConnectionState.Disconnected);
 
 		_ = StopKeepAlive();
-		executionMonitor.Stop();
+		_plcExecutionMonitor.Stop();
 		_logger.LogWarning("PLC connection lost");
 
 		StartReconnectLoop();
+	}
+
+	private void OnRequestDeadlinePassed()
+	{
+		// The timed-out request can be the execution poll, and OnConnectionLost waits for that poll to stop.
+		_ = Task.Run(OnConnectionLost).ContinueWith(
+			task => _logger.LogError(task.Exception, "Declaring PLC link loss after a passed transport deadline failed"),
+			CancellationToken.None,
+			TaskContinuationOptions.OnlyOnFaulted,
+			TaskScheduler.Default);
 	}
 
 	private async Task ConnectInternalAsync()
@@ -204,11 +228,11 @@ internal sealed class S7Service(
 
 		try
 		{
-			await transport.ConnectAsync(settings);
+			await _s7Driver.ConnectAsync(settings);
 			State = PlcConnectionState.Connected;
 			_logger.LogInformation("Connected to PLC at {IpAddress}", settings.IpAddress);
 
-			executionMonitor.Start();
+			_plcExecutionMonitor.Start();
 			StartKeepAlive();
 		}
 		catch (Exception ex)
@@ -255,14 +279,14 @@ internal sealed class S7Service(
 
 	private async Task KeepAliveLoopAsync(CancellationToken ct)
 	{
-		var intervalMs = plcConfiguration.ProtocolSettings.KeepAliveIntervalMs;
+		var intervalMs = _plcConfiguration.ProtocolSettings.KeepAliveIntervalMs;
 
 		while (!ct.IsCancellationRequested)
 		{
 			try
 			{
 				await Task.Delay(intervalMs, ct);
-				await transactionExecutor.KeepAliveReadAsync(ct);
+				await _plcTransactionExecutor.KeepAliveReadAsync(ct);
 			}
 			catch (OperationCanceledException)
 			{

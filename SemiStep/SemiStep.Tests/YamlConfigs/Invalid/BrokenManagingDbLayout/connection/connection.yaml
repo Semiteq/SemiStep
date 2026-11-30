@@ -9,7 +9,6 @@ plc_slot: 1
 # -- Protocol settings --
 max_retries_attempts: 3
 polling_interval_ms: 100
-writing_timeout_ms: 5000
 commit_timeout_ms: 5000
 keep_alive_interval_ms: 5000
 

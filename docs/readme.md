@@ -645,7 +645,6 @@ _Сообщение об ошибке соединения с ПЛК в пане
 | ------------------------ | ---------------------------------------------- | ------ |
 | `max_retries_attempts`   | Число повторов записи при расхождении проверки | `3`    |
 | `polling_interval_ms`    | Период опроса области исполнения, мс           | `100`  |
-| `writing_timeout_ms`     | Таймаут записи, мс                             | `5000` |
 | `commit_timeout_ms`      | Таймаут фиксации, мс                           | `5000` |
 | `keep_alive_interval_ms` | Период keep-alive, мс                          | `5000` |
 
@@ -672,7 +671,6 @@ plc_slot: 1
 # Настройки протокола
 max_retries_attempts: 3
 polling_interval_ms: 100
-writing_timeout_ms: 5000
 commit_timeout_ms: 5000
 keep_alive_interval_ms: 5000
 

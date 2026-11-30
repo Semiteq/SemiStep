@@ -1,7 +1,7 @@
 # Exit / Shutdown Flow
 
-How the application terminates and where the unsaved-changes guard sits. Read this before adding a
-new app-exit trigger.
+How the application terminates, where the unsaved-changes guard sits, and the PLC sync rules the exit
+check builds on. Read this before adding a new app-exit trigger or a new PLC write path.
 
 ## The single sanctioned exit path
 
@@ -23,6 +23,69 @@ verification. The routing up to `MainWindow.Close()` is what the automated tests
   `MainWindow.WhenActivated` calls `Close()` — same guard as the window's close button. The view model
   no longer holds a `Window` reference (see `dialogs-and-interactions.md`). Covered by
   `MainWindowExitFlowTests`.
+
+## PLC sync rules
+
+The exit check builds on these rules, and every PLC write path follows them.
+
+### The mirror rule
+
+While sync is on, the PLC gets only the screen recipe, and only after the operator could see any difference. The
+link slot never shows "ПЛК: подключено" while the PLC may hold another recipe (`PlcLinkViewModel.Resolve`). When the
+app cannot keep this true, it turns sync off and reports the reason on `PlcLifecycleManager.SyncTurnOffs` (see
+"Routing rules" in `error-reporting.md`). A dialog appears only for a choice; a waiting state shows in the link slot.
+A local file changes only when the operator saves.
+
+### The write pause
+
+`PlcSyncCoordinator` owns the write pause. `SetSyncEnabled(true)` and `HandleConnectionLost` start it: a debounced
+write is dropped, and a write in flight ends or fails as before. During the pause `NotifyRecipeChanged` keeps the
+newest recipe and sends nothing. Only a comparison outcome ends the pause:
+
+- `EndWritePause` writes the newest recipe notified during the pause, or the screen recipe if none was. Callers: an
+  identical, empty or uncommitted PLC recipe, "Оставить локальный", and a take read that finds the PLC recipe empty
+  or uncommitted. A recipe with warnings is not written.
+- `EndWritePauseWithoutWrite`, then `ConfirmInSync`: the PLC already holds the screen recipe. Callers: a take, and a
+  take read that finds the same recipe.
+
+A conflict keeps the pause until the conflict ends, also while it waits for an app flow. `PlcSessionSnapshot` carries
+`IsWritePaused`, and the link slot shows it as `Comparing`, or as `Conflict` while a conflict is open.
+
+### The comparison ID
+
+`PlcComparisonState` holds the comparison bookkeeping under one lock: the sync-on period, the current comparison ID,
+its offer and the failures in a row. `PlcReconnectComparison.Start` and `StartAgain` give each comparison a new ID.
+A link drop (`LoseLink`), a new comparison and sync off (`TurnOff`) make every older ID stale. A result
+(`TryDecideLocked`), a failed read (`TryFail`), an offer and a conflict answer carry the ID, and a stale ID changes
+nothing. A stale failed read neither declares link loss nor counts toward the cap; a stale "Оставить локальный"
+writes nothing. One comparison runs at a time, so at most one conflict exists.
+
+A current failed read declares link loss (`IS7Connection.DeclareLinkLost`), and the reconnect loop starts the next
+comparison. The third failure in a row (`FailedComparisonLimit`) turns sync off instead. The first comparison of a
+sync-on period skips its version read, because `PlcSyncSwitch` read the version before it may start. A turn-off the
+app decides (the cap, a version mismatch, an unresolved conflict, a taken recipe that fails the check) carries its
+sync period and is posted through `PlcSyncSwitch.PostTurnOff`; see "PLC recipe write at sync disable".
+
+### The take-PLC path
+
+Nothing else replaces the session recipe from the PLC. Both takes end in `PlcComparisonAnswers.TakeLocked`, which
+loads through `RecipeSession.LoadAsCurrentValidated`, ends the pause without a write and confirms "in sync". A load
+that fails the check turns sync off with `PlcRecipeNotLoadedError`.
+
+- The conflict take is `PlcRecipeTake.RunAsync` (UI): the prompt on a dirty recipe, the busy look, the read again
+  with the 10 s bound, then `PlcLifecycleManager.TakeConflictRecipe`. See the `LoadFromPlc` item in
+  `dialogs-and-interactions.md`.
+- The reconnect take is `PlcReconnectTake` (Core) with the apply callback of `RecipeCoordinator`.
+  `PlcComparisonAnswers.ApplyRecipeFromPlc` checks again on the UI thread that the screen recipe is empty, clean and
+  outside an app flow; otherwise the same comparison raises a conflict.
+
+`RecipeCoordinator` raises `PlcRecipeTaken`, and `RecipeFileViewModel` makes the recipe untitled ("Рецепт из ПЛК").
+
+### The app flow rule
+
+A conflict and a reconnect take never act behind an open dialog: they wait for `AppFlows` to reach zero, and then a
+new comparison runs. A close request is ignored while a dialog, a picker or the busy look is in front, and is kept
+until the flow ends otherwise. See "App flows" in `dialogs-and-interactions.md`.
 
 ## PLC check at exit
 

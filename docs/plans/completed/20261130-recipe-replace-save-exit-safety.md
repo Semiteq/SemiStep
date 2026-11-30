@@ -142,7 +142,7 @@ Scope guard:
 
 ## UI design
 
-The designer's spec is `docs/plans/20261130-recipe-replace-save-exit-safety-ui.md`. The implementing
+The designer's spec is `docs/plans/completed/20261130-recipe-replace-save-exit-safety-ui.md`. The implementing
 agent builds it as written:
 
 - link slot kinds `Comparing` "ПЛК: сравнение рецептов…", `Conflict` "ПЛК: конфликт рецептов", `NotWritten` "ПЛК: рецепт не записан", `ExitSending` "ПЛК: запись рецепта…", their dots, tooltips and the resolve order
@@ -236,111 +236,140 @@ Delivery: each of tasks 1 to 8 ships as its own PR, in this order, and Task 3 sh
 **Entry:** `RecipeSession.LoadAsCurrent`
 **Likely touches:** `RecipeSession.cs`, `RecipeCoordinator.cs`, `PlcLifecycleManager.ResolveConflict`
 
-- [ ] analyze first, and change the snapshot, history, unsaved mark and file name only on success
-- [ ] the conflict take checks the PLC recipe like reconnect does
-- [ ] tests: E1, and a failed PLC take leaves the session unchanged
-- [ ] run tests - must pass before the next task
+- [x] analyze first, and change the snapshot, history, unsaved mark and file name only on success
+- [x] the conflict take checks the PLC recipe like reconnect does
+- [x] tests: E1, and a failed PLC take leaves the session unchanged
+- [x] run tests - must pass before the next task
 
 ### Task 2: Save recipes with warnings
 
 **Goal:** F1
 **Entry:** `RecipeCoordinator.SaveRecipeAsync`
 
-- [ ] the save gate allows warnings. Writes to the PLC keep their own validity gate
-- [ ] remove the save rejection text that becomes unreachable
-- [ ] tests: F1 round trip through Open with the same warnings
-- [ ] run tests - must pass before the next task
+- [x] the save gate allows warnings. Writes to the PLC keep their own validity gate
+- [x] remove the save rejection text that becomes unreachable
+- [x] tests: F1 round trip through Open with the same warnings
+- [x] run tests - must pass before the next task
 
 ### Task 3: Write pause and comparison (#181)
 
 **Goal:** D1, D3 to D12, and A1 (except its link slot text, Task 4), A7, A8, A9 on the existing conflict dialog
 **Entry:** `PlcLifecycleManager.EnableSync`, `OnConnectionStateChanged`, `RunReconciliationAsync`
 
-- [ ] the write pause starts at sync on and at link loss. Each comparison result ends or keeps it as the tables say, the existing reconnect take included (ends without a write; a failed take turns sync off)
-- [ ] the existing conflict answers carry the comparison ID and end the pause: "Оставить локальный" with a write, "Загрузить из ПЛК" without one, a failed take check with sync off. Closing the dialog without a choice, Esc included, and a dialog that cannot be shown turn sync off with the notification
-- [ ] 3a: probe the S7 driver against a TCP listener that accepts and never answers (connect, read, write: token, timeout, close from another thread, gate release), record it in Caveats, then add the transport deadline and make `S7Driver.ConnectAsync` close the old client
-- [ ] 3b: the comparison ID. A failed comparison read or a passed deadline declares link loss. Three failures in a row, and a version mismatch on reconnect, turn sync off. The first-connect comparison skips the version read
-- [ ] serialized sync on/off, the switch direction taken at the press, and app turn-offs posted outside the comparison and reconnect loop
-- [ ] tests: every row in the goal, D6a, an edit during the connect, a reconnect inside the debounce
-- [ ] run tests - must pass before the next task
+- [x] the write pause starts at sync on and at link loss. Each comparison result ends or keeps it as the tables say, the existing reconnect take included (ends without a write; a failed take turns sync off)
+- [x] the existing conflict answers carry the comparison ID and end the pause: "Оставить локальный" with a write, "Загрузить из ПЛК" without one, a failed take check with sync off. Closing the dialog without a choice, Esc included, and a dialog that cannot be shown turn sync off with the notification
+- [x] 3a: probe the S7 driver against a TCP listener that accepts and never answers (connect, read, write: token, timeout, close from another thread, gate release), record it in Caveats, then add the transport deadline and make `S7Driver.ConnectAsync` close the old client
+- [x] 3b: the comparison ID. A failed comparison read or a passed deadline declares link loss. Three failures in a row, and a version mismatch on reconnect, turn sync off. The first-connect comparison skips the version read
+- [x] serialized sync on/off, the switch direction taken at the press, and app turn-offs posted outside the comparison and reconnect loop
+- [x] tests: every row in the goal, D6a, an edit during the connect, a reconnect inside the debounce
+- [x] run tests - must pass before the next task
 
 ### Task 4: Link slot states
 
 **Goal:** D2
 **Entry:** `PlcLinkViewModel.Resolve`
 
-- [ ] the "не записан" predicate in Core: warnings, or a write parked until run end
-- [ ] the kinds `Comparing`, `Conflict` and `NotWritten`, with texts, dots, tooltips and resolve order from the UI design
-- [ ] update `PlcLinkViewModelTests` for the `OutOfSync` case
-- [ ] tests: D2, one per kind, one per order conflict, green during the debounce, and the link slot parts of A1 and A14
-- [ ] run tests - must pass before the next task
+- [x] the "не записан" predicate in Core: warnings, or a write parked until run end
+- [x] the kinds `Comparing`, `Conflict` and `NotWritten`, with texts, dots, tooltips and resolve order from the UI design
+- [x] update `PlcLinkViewModelTests` for the `OutOfSync` case
+- [x] tests: D2, one per kind, one per order conflict, green during the debounce, and the link slot parts of A1 and A14
+- [x] run tests - must pass before the next task
 
 ### Task 5: Taking the PLC recipe (#234)
 
 **Goal:** A2 to A6, B1, B2, B4, and A7 through the new take path
 **Entry:** `PlcLifecycleManager.ResolveConflict`, `RecipeCoordinator` reconnect apply callback
 
-- [ ] one take-PLC path: prompt when there are unsaved changes, busy look, read again, check, check unsaved once more, load untitled and marked unsaved, no write back
-- [ ] after the take, one Core call sets the sync status to `Synced`. This clears the error latch, so the link slot shows "подключено" even when a write failed at the link drop before the conflict
-- [ ] the untitled-from-PLC state in the file view model and the title pipeline
-- [ ] the reconnect take checks "empty, no unsaved changes" on the UI thread, and starts a conflict otherwise
-- [ ] the take read has a 10 s overall bound in the UI, the link slot shows the `Reading` kind, and the busy look ends in `finally`
-- [ ] tests: A2 to A7, B1, B2, B4, a key during the take changes nothing, a take read that never returns, and a take after a failed write shows "подключено"
-- [ ] run tests - must pass before the next task
+- [x] one take-PLC path: prompt when there are unsaved changes, busy look, read again, check, check unsaved once more, load untitled and marked unsaved, no write back
+- [x] after the take, one Core call sets the sync status to `Synced`. This clears the error latch, so the link slot shows "подключено" even when a write failed at the link drop before the conflict
+- [x] the untitled-from-PLC state in the file view model and the title pipeline
+- [x] the reconnect take checks "empty, no unsaved changes" on the UI thread, and starts a conflict otherwise
+- [x] the take read has a 10 s overall bound in the UI, the link slot shows the `Reading` kind, and the busy look ends in `finally`
+- [x] tests: A2 to A7, B1, B2, B4, a key during the take changes nothing, a take read that never returns, and a take after a failed write shows "подключено"
+- [x] run tests - must pass before the next task
 
 ### Task 6: Conflict dialog and app flows
 
 **Goal:** A10 to A14, B3, G1
 **Entry:** `MainWindowViewModel.HandleConflictAsync`, the interaction handlers in `MainWindow.axaml.cs`
 
-- [ ] the app flow counter, scoped per command with `finally`, pickers and gaps between chained dialogs included
-- [ ] a conflict waits for the counter to reach zero, then a new comparison runs. A reconnect take waits as a conflict while a flow runs
-- [ ] a link loss closes the conflict dialog, or abandons a pending take after the picker returns
-- [ ] at most one conflict dialog. A close request during a flow activates the app's topmost window
-- [ ] a close request during a flow phase without a dialog or busy look is kept and runs when the command ends
-- [ ] tests: A10 to A14, B3, G1 (both cases), the gap between a prompt and its picker
-- [ ] run tests - must pass before the next task
+- [x] the app flow counter, scoped per command with `finally`, pickers and gaps between chained dialogs included
+- [x] a conflict waits for the counter to reach zero, then a new comparison runs. A reconnect take waits as a conflict while a flow runs
+- [x] a link loss closes the conflict dialog, or abandons a pending take after the picker returns
+- [x] at most one conflict dialog. A close request during a flow activates the app's topmost window
+- [x] a close request during a flow phase without a dialog or busy look is kept and runs when the command ends
+- [x] tests: A10 to A14, B3, G1 (both cases), the gap between a prompt and its picker
+- [x] run tests - must pass before the next task
 
 ### Task 7: Exit when the PLC is not in sync
 
 **Goal:** G2 to G7
 **Entry:** `MainWindow.OnWindowClosing`
 
-- [ ] the "in sync" query and the send-now call in `PlcSyncCoordinator`. Success means the PLC confirmed the current screen recipe
-- [ ] after the prompt, check "in sync". When a write is allowed, send now with the busy look and the `ExitSending` slot state. The UI stops waiting after 5 s, and the busy look ends in `finally`
-- [ ] otherwise, or on failure, show `PlcExitDialog` with the reason. X means "Отмена"
-- [ ] a conflict that starts during exit waits, and a new comparison runs if the exit is cancelled
-- [ ] tests: G4 to G7, a send that ignores cancellation, a pending debounce at close, an edit queued behind a write in flight at close, and a click and a key during a held send change nothing
-- [ ] run tests - must pass before the next task
+- [x] the "in sync" query and the send-now call in `PlcSyncCoordinator`. Success means the PLC confirmed the current screen recipe
+- [x] after the prompt, check "in sync". When a write is allowed, send now with the busy look and the `ExitSending` slot state. The UI stops waiting after 5 s, and the busy look ends in `finally`
+- [x] otherwise, or on failure, show `PlcExitDialog` with the reason. X means "Отмена"
+- [x] a conflict that starts during exit waits, and a new comparison runs if the exit is cancelled
+- [x] tests: G4 to G7, a send that ignores cancellation, a pending debounce at close, an edit queued behind a write in flight at close, and a click and a key during a held send change nothing
+- [x] run tests - must pass before the next task
 
 ### Task 8: Minor fixes
 
 **Goal:** H1 to H5
 **Entry:** `RecipeSession` history and `MarkSaved`, `RecipeFileViewModel`, `CsvFileIo`
 
-- [ ] the unsaved mark follows the saved point in undo history
-- [ ] an edit during a save keeps its mark
-- [ ] New and Open report a run that started during their dialog
-- [ ] delete `LoadRecipeFromPlcAsync`, move its test to the production path, and flush the temporary file before the move
-- [ ] tests: H1 to H4
-- [ ] run tests - must pass before the next task
+- [x] the unsaved mark follows the saved point in undo history
+- [x] an edit during a save keeps its mark
+- [x] New and Open report a run that started during their dialog
+- [x] delete `LoadRecipeFromPlcAsync`, move its test to the production path, and flush the temporary file before the move
+- [x] tests: H1 to H4
+- [x] run tests - must pass before the next task
 
 ### Task 9: Verify acceptance
 
 **Goal:** every Behavior line, Flow branch and Acceptance item holds on master after the last PR
 **Entry:** the plan's `## Acceptance` section
 
-- [ ] every Behavior line and Flow branch is implemented
-- [ ] every Acceptance command passes with its expected result
-- [ ] full test suite: `dotnet test SemiStep/SemiStep.Tests/SemiStep.Tests.csproj`
+- [x] every Behavior line and Flow branch is implemented
+- [x] every Acceptance command passes with its expected result
+- [x] full test suite: `dotnet test SemiStep/SemiStep.Tests/SemiStep.Tests.csproj`
+
+Acceptance on ee24e63 (2026-12-01): `dotnet build SemiStep.slnx` gives 0 warnings and 0 errors,
+`dotnet format SemiStep.slnx --verify-no-changes` exits 0, and `dotnet test` passes 2396 of 2396 in three runs.
+The two failures seen on 4821f1a are fixed in #252: the exit dialog test checked the flow counter before the
+dialog's continuation ran, and a cancelled S7 request surfaced as a socket error. The manual smoke steps and the
+5 s per-request deadline on a real PLC are the operator's check.
+
+Gaps found on 4821f1a. Each row is implemented. The items below have no test, or the code differs from the row text:
+
+- D6a: no deadline test for the keep-alive probe; the execution poll has one
+  (`S7ServiceDeadlineTests.PollPastDeadline_ReconnectsWithoutWaitingForThePollToStop`). The normal write test checks the failed write, not the link loss. The
+  connect test runs at driver level only. The exit send test uses the 5 s UI bound with a stub. No test shows "нет
+  связи" after a passed deadline. The row says no busy look waits past 5 s, but A5 and `PlcRecipeTake.ReadBound`
+  allow 10 s for the take read; the rows contradict each other, the code follows A5.
+- D8: on a first-connect mismatch the comparison never starts (`PlcComparisonState.EndEnabling`); the row says it
+  goes stale. The effect is the same: nothing is written. No D6 or D7 test runs on the first-connect comparison.
+- D2: no test that `TakeReading` outranks the other kinds. The row puts "нет связи" above "чтение рецепта…"; the UI
+  spec, the code and the user guide put `TakeReading` first.
+- D7: no test reads the notification; tests check the turn-off reason type.
+- D10: no test for a conflict found by a comparison that is already stale (`RaiseConflictOnce` guard).
+- D12: no test that a turn-off posted from the comparison or the reconnect loop does not block it.
+- A3: no test of the link slot during the prompt, and no test of X on the prompt (X is `Cancel` by enum default).
+- A8: no test closes a real dialog with X or Alt+F4, and no test that turning sync on compares again.
+- A12: no test of a comparison after a flow that ends the conflict as D3.
+- A14: the take during a run is tested only for a clean recipe (A2), not for the prompt (A3).
+- G1: no test asserts that the topmost window is activated.
+- H4: the old test was deleted as a duplicate of `ChangeMarkUndoTests.ConflictResolvedWithThePlcRecipe_StartsWithoutMarks`,
+  not moved.
+- G8 and H5 have no test, as planned.
 
 ### Task 10: Update documentation
 
 **Goal:** docs describe the new behavior
 **Entry:** `docs/readme.md` (user guide, Russian), `docs/architecture/exit-flow.md`, `docs/architecture/dialogs-and-interactions.md`
 
-- [ ] user guide: taking the PLC recipe, the new link slot states, sync turning off with a reason, and exit when the PLC is not in sync
-- [ ] architecture: the mirror rule, the write pause, the comparison ID, the take-PLC path, and the app flow rule
+- [x] user guide: taking the PLC recipe, the new link slot states, sync turning off with a reason, and exit when the PLC is not in sync
+- [x] architecture: the mirror rule, the write pause, the comparison ID, the take-PLC path, and the app flow rule
 
 ## Post-Completion
 

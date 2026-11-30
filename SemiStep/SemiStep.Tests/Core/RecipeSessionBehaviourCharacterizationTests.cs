@@ -815,15 +815,16 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 	}
 
 	[Fact]
-	public async Task LoadAsCurrent_FailedAnalysis_NotifiesSyncOnceWithPostChangeState()
+	public async Task LoadAsCurrent_FailedAnalysis_DoesNotNotifySync()
 	{
 		var harness = await BuildHarnessAsync();
+		AppendWait(harness, 5f);
 		var failingRecipe = BuildRecipeFailingAnalysis(harness);
 		var sync = EnableSync(harness);
 
 		harness.Session.LoadAsCurrent(failingRecipe).IsFailed.Should().BeTrue();
 
-		ShouldHaveSingleNotificationOfCurrentState(harness, sync);
+		sync.NotifyRecipeChangedCalls.Should().BeEmpty();
 	}
 
 	[Fact]
@@ -950,23 +951,23 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 	}
 
 	[Fact]
-	public async Task LoadAsCurrent_FailedAnalysis_ClearsHistoryEmptiesCurrentAndKeepsLastValid()
+	public async Task LoadAsCurrent_FailedAnalysis_LeavesRecipeHistoryAndDirtyFlagUnchanged()
 	{
 		var harness = await BuildHarnessAsync();
 		var failingRecipe = BuildRecipeFailingAnalysis(harness);
 		AppendWait(harness, 1f);
+		AppendWait(harness, 2f);
 		harness.Session.Undo().IsSuccess.Should().BeTrue();
-		var lastValidBefore = harness.Session.LastValidRecipe;
 		harness.Session.MarkSaved();
+		var snapshotBefore = harness.Session.Snapshot;
 
-		harness.Session.LoadAsCurrent(failingRecipe).IsFailed.Should().BeTrue();
+		var result = harness.Session.LoadAsCurrent(failingRecipe);
 
-		harness.Session.Snapshot.IsFailed.Should().BeTrue();
-		harness.Session.Current.StepCount.Should().Be(0);
-		harness.Session.LastValidRecipe.Should().BeSameAs(lastValidBefore);
-		harness.Session.CanUndo.Should().BeFalse();
-		harness.Session.CanRedo.Should().BeFalse();
-		harness.Session.IsDirty.Should().BeTrue();
+		result.HasError<MaxLoopNestingDepthExceededError>().Should().BeTrue();
+		harness.Session.Snapshot.Should().BeSameAs(snapshotBefore);
+		harness.Session.CanUndo.Should().BeTrue();
+		harness.Session.CanRedo.Should().BeTrue();
+		harness.Session.IsDirty.Should().BeFalse();
 	}
 
 	#endregion

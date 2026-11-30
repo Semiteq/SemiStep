@@ -1,6 +1,7 @@
 ﻿using System.Collections.Immutable;
 
 using SemiStep.Core.Recipes;
+using SemiStep.Tests.Core.Helpers;
 
 namespace SemiStep.Tests.Helpers;
 
@@ -15,6 +16,13 @@ public static class RecipeStubs
 			.Select(_ => new Step(actionKey, []));
 
 		return new Recipe([.. steps]);
+	}
+
+	/// <summary>Four nested loops closed at the innermost one: passes the import check, fails analysis on depth.</summary>
+	public static Recipe LoopsNestedDeeperThanLimit()
+	{
+		return WithSteps(RecipeTestDriver.ForLoopActionId, 4)
+			.AppendStep(new Step(RecipeTestDriver.EndForLoopActionId, []));
 	}
 
 	/// <summary>

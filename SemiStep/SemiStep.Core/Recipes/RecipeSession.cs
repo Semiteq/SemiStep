@@ -37,8 +37,6 @@ public sealed class RecipeSession(
 		? Snapshot.Value.Recipe
 		: Recipe.Empty;
 
-	public Recipe LastValidRecipe { get; private set; } = Recipe.Empty;
-
 	public bool IsDirty { get; private set; }
 
 	public bool IsValid =>
@@ -131,18 +129,12 @@ public sealed class RecipeSession(
 	}
 
 	/// <summary>
-	/// Replaces the current recipe with <paramref name="recipe"/> as a fresh editing session.
-	/// Differs from <see cref="Apply"/>: clears undo history (does not push the previous state)
-	/// because the new recipe represents a load (from CSV file or PLC), not an incremental edit.
-	/// Differs from <see cref="Reset"/>: loads a specific recipe instead of <see cref="Recipe.Empty"/>.
+	/// Loads a recipe that already passed <see cref="LoadAsCurrentValidated"/> as a fresh editing session
+	/// with cleared undo history; a recipe that fails analysis changes nothing.
 	/// </summary>
 	public Result LoadAsCurrent(Recipe recipe)
 	{
-		_history.Clear();
 		var snapshot = _analyzer.Analyze(recipe);
-		UpdateSnapshot(snapshot);
-		NotifySyncIfEnabled();
-
 		if (snapshot.IsFailed)
 		{
 			_logger.LogWarning(
@@ -151,6 +143,10 @@ public sealed class RecipeSession(
 				string.Join("; ", snapshot.Errors.Select(e => e.Message)));
 			return snapshot.ToResult();
 		}
+
+		_history.Clear();
+		UpdateSnapshot(snapshot);
+		NotifySyncIfEnabled();
 
 		_logger.LogInformation("Recipe loaded as current: {StepCount} steps", recipe.StepCount);
 
@@ -452,17 +448,11 @@ public sealed class RecipeSession(
 		{
 			IsDirty = true;
 		}
-
-		if (snapshot.IsSuccess)
-		{
-			LastValidRecipe = snapshot.Value.Recipe;
-		}
 	}
 
 	private void ResetSnapshotToEmpty()
 	{
 		Snapshot = RecipeSnapshot.Empty;
-		LastValidRecipe = Recipe.Empty;
 		IsDirty = false;
 	}
 

@@ -287,7 +287,7 @@ public sealed class PlcLifecycleManager(
 			return Result.Fail("No pending PLC recipe to resolve.");
 		}
 
-		return _session.LoadAsCurrent(pending);
+		return ApplyRecipeFromPlc(pending);
 	}
 
 	private void OnConnectionStateChanged(PlcConnectionState state)

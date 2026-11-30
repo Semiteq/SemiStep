@@ -230,11 +230,6 @@ public sealed class PlcLifecycleManager(
 		lease.Dispose();
 	}
 
-	public async Task<Result<Recipe>> ReadRecipeFromPlcAsync()
-	{
-		return await _reader.ReadRecipeFromPlcAsync();
-	}
-
 	public Result ApplyRecipeFromPlc(Recipe recipe)
 	{
 		return _session.LoadAsCurrentValidated(recipe);

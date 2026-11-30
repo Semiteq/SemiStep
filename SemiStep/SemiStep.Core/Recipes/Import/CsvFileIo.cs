@@ -26,12 +26,20 @@ internal static class CsvFileIo
 
 		try
 		{
-			await using (var stream = new FileStream(
-							 tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true))
-			await using (var writer = new StreamWriter(stream, _fileEncoding))
+			var stream = new FileStream(
+				tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true);
+			await using (stream.ConfigureAwait(false))
 			{
-				CsvMetadata.Serialize(writer, metadata);
-				await writer.WriteAsync(csvBody.AsMemory());
+				var writer = new StreamWriter(stream, _fileEncoding);
+				await using (writer.ConfigureAwait(false))
+				{
+					CsvMetadata.Serialize(writer, metadata);
+					await writer.WriteAsync(csvBody.AsMemory()).ConfigureAwait(false);
+					await writer.FlushAsync().ConfigureAwait(false);
+					// An await that completes synchronously stays on the caller's thread, so the
+					// blocking disk flush is moved off it explicitly.
+					await Task.Run(() => stream.Flush(flushToDisk: true)).ConfigureAwait(false);
+				}
 			}
 
 			File.Move(tempPath, filePath, overwrite: true);

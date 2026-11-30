@@ -32,7 +32,8 @@ using Xunit;
 
 namespace SemiStep.Tests.UI.Helpers;
 
-public sealed class UIFixture : IAsyncLifetime
+/// <param name="createCsvService">Replaces the real CSV service, for example with one that holds saves.</param>
+public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvService = null) : IAsyncLifetime
 {
 	private readonly List<IDisposable> _ownedDisposables = [];
 
@@ -74,7 +75,8 @@ public sealed class UIFixture : IAsyncLifetime
 		MessagePanel = new MessagePanelViewModel();
 		StubS7 = services.GetRequiredService<StubS7Service>();
 		SyncOwnership = (StubPlcSyncOwnership)services.GetRequiredService<IPlcSyncOwnership>();
-		CsvService = services.GetRequiredService<CsvService>();
+		CsvService = createCsvService?.Invoke(services.GetRequiredService<CsvFileSerializer>())
+			?? services.GetRequiredService<CsvService>();
 		Coordinator = new RecipeCoordinator(
 			Session,
 			Plc,

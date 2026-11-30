@@ -472,6 +472,9 @@
   <data name="LoadedFormat" xml:space="preserve">
     <value>Loaded: {0}</value>
   </data>
+  <data name="RunBlocksOpenOrNew" xml:space="preserve">
+    <value>A recipe is running: a recipe cannot be opened or created.</value>
+  </data>
   <data name="PlcReconnect" xml:space="preserve">
     <value>PLC reconnect</value>
   </data>

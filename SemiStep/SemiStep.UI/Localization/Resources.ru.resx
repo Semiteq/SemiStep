@@ -472,6 +472,9 @@
   <data name="LoadedFormat" xml:space="preserve">
     <value>Загружено: {0}</value>
   </data>
+  <data name="RunBlocksOpenOrNew" xml:space="preserve">
+    <value>Идёт выполнение рецепта: открыть или создать рецепт нельзя.</value>
+  </data>
   <data name="PlcReconnect" xml:space="preserve">
     <value>Переподключение ПЛК</value>
   </data>

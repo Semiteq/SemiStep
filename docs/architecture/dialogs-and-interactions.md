@@ -61,10 +61,16 @@ On a clean recipe nothing is asked.
 
 - `RecipeFileViewModel.ResolveUnsavedChangesAsync` is the one home of the answers. Save runs
   `SaveRecipeCommand`, which goes through save-as when the recipe has no file, and returns `true` only
-  after a successful save. A cancelled save-as, a failed save, an exception and a save already in
-  flight return `false`. Don't save returns `true`. Cancel and a dismissed dialog return `false`.
+  after a successful save that leaves the recipe clean. An edit or a PLC apply during the write makes
+  it return `false`, so the window stays and New or Open does not replace the recipe. A cancelled
+  save-as, a failed save, an exception and a save already in flight return `false`. Don't save returns `true`. Cancel and a dismissed dialog return `false`.
 - New and Open call it through `UnsavedChangesInteraction` before they act, so Open asks before the
   file picker. `false` leaves the recipe untouched.
+- A run that starts while the prompt or the Open picker is open blocks the action:
+  `RecipeFileViewModel` checks `IsRecipeActive` after each dialog and reports one warning
+  (`RunBlocksOpenOrNew`). A cancelled dialog reports nothing.
+- New and Open are disabled while `SaveRecipeCommand` or `SaveAsRecipeCommand` runs, so a save that
+  ends late cannot point `CurrentFilePath` at a different recipe.
 - The close path calls it from `MainWindow.HandleExitChoiceAsync` and closes on `true`. It keeps its
   own dirty check, because `OnWindowClosing` must set `e.Cancel` before the first `await`.
 - `MainWindow.ShowUnsavedChangesDialogAsync` is the one place that news the dialog. Both the close

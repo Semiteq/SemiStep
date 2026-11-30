@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using SemiStep.Tests.Core.Helpers;
 using SemiStep.Tests.UI.Helpers;
 
+using SemiStep.UI.MessageService;
 using SemiStep.UI.RecipeFile;
 
 using Xunit;
@@ -162,11 +163,15 @@ public sealed class RecipeFileUnsavedChangesTests : IAsyncLifetime
 		_promptAction = () => _fixture.SetRecipeActive(true);
 		_answer = UnsavedChangesChoice.DontSave;
 
+		var recipeBefore = _fixture.Coordinator.CurrentRecipe;
+
 		await _recipeFile.NewRecipeCommand.Execute();
 
 		_promptCount.Should().Be(1);
-		StepCount.Should().Be(DirtyStepCount, "a run that started during the prompt blocks the replacement");
+		_fixture.Coordinator.CurrentRecipe.Should().BeSameAs(
+			recipeBefore, "a run that started during the prompt blocks the replacement");
 		_fixture.Coordinator.IsDirty.Should().BeTrue();
+		ShouldReportOneRunBlockedWarning();
 	}
 
 	[AvaloniaFact]
@@ -273,11 +278,17 @@ public sealed class RecipeFileUnsavedChangesTests : IAsyncLifetime
 		_promptAction = () => _fixture.SetRecipeActive(true);
 		_answer = UnsavedChangesChoice.DontSave;
 
+		var recipeBefore = _fixture.Coordinator.CurrentRecipe;
+
 		await _recipeFile.LoadRecipeCommand.Execute();
 
 		_promptCount.Should().Be(1);
-		StepCount.Should().Be(DirtyStepCount, "a run that started during the prompt blocks the open");
+		_openPickerCount.Should().Be(0, "a run that started during the prompt stops before the file picker");
+		_fixture.Coordinator.CurrentRecipe.Should().BeSameAs(
+			recipeBefore, "a run that started during the prompt blocks the open");
 		_fixture.Coordinator.IsDirty.Should().BeTrue();
+		_recipeFile.CurrentFilePath.Should().BeNull();
+		ShouldReportOneRunBlockedWarning();
 	}
 
 	[AvaloniaFact]
@@ -285,12 +296,15 @@ public sealed class RecipeFileUnsavedChangesTests : IAsyncLifetime
 	{
 		_pickerAction = () => _fixture.SetRecipeActive(true);
 		_answer = UnsavedChangesChoice.DontSave;
+		var recipeBefore = _fixture.Coordinator.CurrentRecipe;
 
 		await _recipeFile.LoadRecipeCommand.Execute();
 
 		_openPickerCount.Should().Be(1);
-		StepCount.Should().Be(DirtyStepCount, "a run that started during the picker blocks the open");
+		_fixture.Coordinator.CurrentRecipe.Should().BeSameAs(
+			recipeBefore, "a run that started during the picker blocks the open");
 		_recipeFile.CurrentFilePath.Should().BeNull();
+		ShouldReportOneRunBlockedWarning();
 	}
 
 	[AvaloniaFact]
@@ -309,6 +323,12 @@ public sealed class RecipeFileUnsavedChangesTests : IAsyncLifetime
 
 	/// <summary>A path below an existing file, so the file system rejects the write.</summary>
 	private string UnwritableSavePath => Path.Combine(_openPath, "recipe.csv");
+
+	private void ShouldReportOneRunBlockedWarning()
+	{
+		_fixture.MessagePanel.Entries.Should().ContainSingle("the blocked action reports once")
+			.Which.Severity.Should().Be(MessageSeverity.Warning);
+	}
 
 	private async Task<int> SavedStepCountAsync(string path)
 	{

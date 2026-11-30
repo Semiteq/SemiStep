@@ -41,8 +41,12 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 
 		SaveRecipeCommand = ReactiveCommand.CreateFromTask(SaveRecipeAsync);
 		SaveAsRecipeCommand = ReactiveCommand.CreateFromTask(SaveAsRecipeAsync);
-		LoadRecipeCommand = ReactiveCommand.CreateFromTask(LoadRecipeAsync, canEdit);
-		NewRecipeCommand = ReactiveCommand.CreateFromTask(NewRecipeAsync, canEdit);
+		var canReplace = canEdit.CombineLatest(
+			SaveRecipeCommand.IsExecuting,
+			SaveAsRecipeCommand.IsExecuting,
+			(editable, saving, savingAs) => editable && !saving && !savingAs);
+		LoadRecipeCommand = ReactiveCommand.CreateFromTask(LoadRecipeAsync, canReplace);
+		NewRecipeCommand = ReactiveCommand.CreateFromTask(NewRecipeAsync, canReplace);
 
 		SaveRecipeCommand.ReportThrownExceptions(_messagePanel, _logger, new LocalizedText(nameof(Resources.SaveFailed)))
 			.DisposeWith(_disposables);
@@ -88,7 +92,7 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 	{
 		return choice switch
 		{
-			UnsavedChangesChoice.Save => await SaveBeforeDiscardAsync(),
+			UnsavedChangesChoice.Save => await SaveBeforeDiscardAsync() && !_coordinator.IsDirty,
 			UnsavedChangesChoice.DontSave => true,
 			_ => false
 		};
@@ -160,13 +164,13 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 
 	private async Task LoadRecipeAsync()
 	{
-		if (!await ConfirmDiscardAsync())
+		if (!await ConfirmDiscardAsync() || IsBlockedByRunningRecipe())
 		{
 			return;
 		}
 
 		var filePath = await OpenFileInteraction.Handle(Unit.Default);
-		if (filePath is null || _coordinator.IsRecipeActive)
+		if (filePath is null || IsBlockedByRunningRecipe())
 		{
 			return;
 		}
@@ -194,7 +198,7 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 
 	private async Task NewRecipeAsync()
 	{
-		if (!await ConfirmDiscardAsync() || _coordinator.IsRecipeActive)
+		if (!await ConfirmDiscardAsync() || IsBlockedByRunningRecipe())
 		{
 			return;
 		}
@@ -209,5 +213,19 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 		}
 
 		CurrentFilePath = null;
+	}
+
+	/// <summary>Reports a run that started while a New or Open dialog was open; true stops the action.</summary>
+	private bool IsBlockedByRunningRecipe()
+	{
+		if (!_coordinator.IsRecipeActive)
+		{
+			return false;
+		}
+
+		_logger.LogInformation("New or Open stopped: a recipe run started while its dialog was open");
+		_messagePanel.ReportWarning(Resources.RunBlocksOpenOrNew);
+
+		return true;
 	}
 }

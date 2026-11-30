@@ -55,6 +55,8 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 	// click-away clear must reach sibling surfaces built from the same fixture.
 	public ChangeMarkClearBroadcaster ChangeMarkClearBroadcaster { get; } = new();
 
+	public AppFlows AppFlows { get; } = new();
+
 	public HistoricalScheduler Scheduler { get; } = new(new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
 
 	public ValueTask InitializeAsync()
@@ -83,6 +85,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 			CsvService,
 			AppConfiguration,
 			RecipeMetadataRegistry,
+			AppFlows,
 			MessagePanel,
 			NullLogger<RecipeCoordinator>.Instance);
 		Coordinator.Initialize();
@@ -180,6 +183,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 
 		var recipeFile = new RecipeFileViewModel(
 			Coordinator,
+			AppFlows,
 			MessagePanel,
 			NullLogger<RecipeFileViewModel>.Instance);
 
@@ -208,6 +212,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 				AppConfiguration.PlcConfiguration.Connection.IpAddress,
 				AppConfiguration.PlcConfiguration.Connection.Port,
 				IsOverride: false),
+			AppFlows,
 			gridStyleEditorViewModelFactory,
 			Scheduler,
 			logger ?? NullLogger<MainWindowViewModel>.Instance);

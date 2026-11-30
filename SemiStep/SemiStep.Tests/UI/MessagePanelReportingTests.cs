@@ -49,6 +49,7 @@ public sealed class MessagePanelReportingTests : IAsyncLifetime
 	{
 		var recipeFile = new RecipeFileViewModel(
 			_fixture.Coordinator,
+			_fixture.AppFlows,
 			_fixture.MessagePanel,
 			NullLogger<RecipeFileViewModel>.Instance);
 		var filePath = Path.Combine(Path.GetTempPath(), $"semistep-save-{Guid.NewGuid():N}.csv");
@@ -73,6 +74,7 @@ public sealed class MessagePanelReportingTests : IAsyncLifetime
 	{
 		var recipeFile = new RecipeFileViewModel(
 			_fixture.Coordinator,
+			_fixture.AppFlows,
 			_fixture.MessagePanel,
 			NullLogger<RecipeFileViewModel>.Instance);
 		var missingPath = Path.Combine(Path.GetTempPath(), $"semistep-missing-{Guid.NewGuid():N}.csv");

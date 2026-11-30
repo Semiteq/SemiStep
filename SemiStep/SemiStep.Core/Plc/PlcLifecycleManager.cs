@@ -172,12 +172,21 @@ public sealed class PlcLifecycleManager : IDisposable
 
 	/// <summary>
 	/// Takes the PLC recipe the current comparison offered on reconnect. Returns whether the session recipe was
-	/// replaced: false for a stale offer, or for a screen that gained steps or unsaved changes, which gets the
-	/// conflict instead.
+	/// replaced: false for a stale offer, or for a screen that gained steps or unsaved changes or an app flow in
+	/// progress, which gets the conflict instead.
 	/// </summary>
-	public Result<bool> ApplyRecipeFromPlc(Recipe recipe)
+	public Result<bool> ApplyRecipeFromPlc(Recipe recipe, bool isAppFlowRunning)
 	{
-		return _answers.ApplyRecipeFromPlc(recipe);
+		return _answers.ApplyRecipeFromPlc(recipe, isAppFlowRunning);
+	}
+
+	/// <summary>
+	/// Compares again once the app flow a conflict waited for has ended, against the current screen recipe. A conflict
+	/// a link drop or sync off made stale starts nothing.
+	/// </summary>
+	public void CompareAgain(long conflictComparisonId)
+	{
+		_comparison.StartAgain(conflictComparisonId);
 	}
 
 	/// <summary>

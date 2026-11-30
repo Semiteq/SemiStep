@@ -139,7 +139,8 @@ public sealed class PlcWritePauseSyncTests : IAsyncLifetime
 		var plcRecipe = RecipeStubs.WithSteps(WaitActionId, 2);
 		_s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 2);
 		_s7Service.RecipeToReturn = plcRecipe;
-		_plc.RegisterReconnectApplyCallback(recipe => Task.FromResult(_plc.ApplyRecipeFromPlc(recipe).ToResult()));
+		_plc.RegisterReconnectApplyCallback(recipe =>
+			Task.FromResult(_plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false).ToResult()));
 		(await _plc.EnableSync(_configuration.PlcConfiguration)).IsSuccess.Should().BeTrue();
 		var comparisonGate = new ReadGate();
 		_s7Service.ManagingAreaReadGate = comparisonGate;

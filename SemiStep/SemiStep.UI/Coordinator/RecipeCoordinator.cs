@@ -1,5 +1,4 @@
-﻿using System.Reactive.Disposables;
-using System.Reactive.Linq;
+﻿using System.Reactive.Linq;
 using System.Reactive.Subjects;
 
 using Avalonia.Threading;
@@ -25,6 +24,7 @@ namespace SemiStep.UI.Coordinator;
 public sealed class RecipeCoordinator : IDisposable
 {
 	private readonly AppConfiguration _appConfiguration;
+	private readonly AppFlows _appFlows;
 	private readonly IDisposable _canEditRecipeConnection;
 	private readonly CsvService _csvService;
 	private readonly Lock _disposeLock = new();
@@ -39,10 +39,6 @@ public sealed class RecipeCoordinator : IDisposable
 	private bool _disposed;
 	private bool _initialized;
 	private bool _isLinkLossExplainedByTake;
-
-	// UI thread only: a save command holds every take until it ends.
-	private int _takeHolds;
-	private TaskCompletionSource _takesAllowed = CompletedTakesAllowed();
 	private IDisposable? _plcFaultsSubscription;
 	private IDisposable? _plcStateSubscription;
 	private IDisposable? _syncTurnOffsSubscription;
@@ -53,6 +49,7 @@ public sealed class RecipeCoordinator : IDisposable
 		CsvService csvService,
 		AppConfiguration appConfiguration,
 		RecipeMetadataRegistry recipeMetadataRegistry,
+		AppFlows appFlows,
 		MessagePanelViewModel messagePanel,
 		ILogger<RecipeCoordinator> logger)
 	{
@@ -60,6 +57,7 @@ public sealed class RecipeCoordinator : IDisposable
 		_plc = plc;
 		_csvService = csvService;
 		_appConfiguration = appConfiguration;
+		_appFlows = appFlows;
 		_recipeMetadataRegistry = recipeMetadataRegistry;
 		_messagePanel = messagePanel;
 		_logger = logger;
@@ -215,7 +213,9 @@ public sealed class RecipeCoordinator : IDisposable
 		_logger.LogInformation("PLC sync disabled");
 	}
 
-	/// <summary>An answer that turns sync off is reported by Core on <see cref="PlcLifecycleManager.SyncTurnOffs"/>.</summary>
+	/// <summary>
+	/// An answer that turns sync off is reported by Core on <see cref="PlcLifecycleManager.SyncTurnOffs"/>.
+	/// </summary>
 	public void ResolveConflict(long comparisonId, PlcConflictAnswer answer)
 	{
 		_logger.LogInformation(
@@ -237,26 +237,12 @@ public sealed class RecipeCoordinator : IDisposable
 	}
 
 	/// <summary>
-	/// Holds every take of the PLC recipe until the returned scope ends, so a save that outlives a take cannot give
-	/// the taken recipe the saved file name. UI thread only.
+	/// Compares again against the current screen recipe once the app flow a conflict waited for has ended.
 	/// </summary>
-	public IDisposable HoldTakes()
+	public void CompareAgain(long conflictComparisonId)
 	{
-		if (_takeHolds++ == 0)
-		{
-			_takesAllowed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		}
-
-		return Disposable.Create(ReleaseTakeHold);
-	}
-
-	/// <summary>Completes on the UI thread once no save holds takes.</summary>
-	public async Task WaitForTakesAllowedAsync()
-	{
-		while (_takeHolds > 0)
-		{
-			await _takesAllowed.Task;
-		}
+		_logger.LogInformation("PLC conflict {ComparisonId} compares again after an app flow", conflictComparisonId);
+		_plc.CompareAgain(conflictComparisonId);
 	}
 
 	/// <summary>
@@ -440,13 +426,13 @@ public sealed class RecipeCoordinator : IDisposable
 		return result;
 	}
 
+	/// <summary>A save runs inside an app flow, so a take during a save waits as a conflict.</summary>
 	private async Task<Result> ApplyReconnectPlcRecipeAsync(Recipe recipe)
 	{
 		// Reconnect reconciliation resumes off-thread; marshal to the UI dispatcher before mutating.
-		return await Dispatcher.UIThread.InvokeAsync(async () =>
+		return await Dispatcher.UIThread.InvokeAsync(() =>
 		{
-			await WaitForTakesAllowedAsync();
-			var applyResult = _plc.ApplyRecipeFromPlc(recipe);
+			var applyResult = _plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: !_appFlows.IsIdle);
 			if (applyResult.IsFailed)
 			{
 				// Core turns sync off and reports the reason on Faults.
@@ -471,21 +457,6 @@ public sealed class RecipeCoordinator : IDisposable
 
 			return applyResult.ToResult();
 		});
-	}
-
-	private static TaskCompletionSource CompletedTakesAllowed()
-	{
-		var completed = new TaskCompletionSource();
-		completed.SetResult();
-		return completed;
-	}
-
-	private void ReleaseTakeHold()
-	{
-		if (--_takeHolds == 0)
-		{
-			_takesAllowed.TrySetResult();
-		}
 	}
 
 	private void CompleteTake()

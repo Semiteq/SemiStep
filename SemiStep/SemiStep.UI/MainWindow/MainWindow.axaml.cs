@@ -1,4 +1,5 @@
 ﻿using System.Reactive;
+using System.Reactive.Disposables;
 using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
 
@@ -23,7 +24,6 @@ namespace SemiStep.UI.MainWindow;
 internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 {
 	private bool _forceClose;
-	private bool _exitChoiceInProgress;
 
 	public MainWindow()
 	{
@@ -57,12 +57,17 @@ internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 				.RegisterHandler(HandleStyleEditorDialogAsync)
 				.DisposeWith(disposables);
 
-			ViewModel.ResolveConflictInteraction
+			ViewModel.ConflictFlow.ResolveConflictInteraction
 				.RegisterHandler(HandleResolveConflictDialogAsync)
 				.DisposeWith(disposables);
 
 			ViewModel.RequestCloseInteraction
 				.RegisterHandler(HandleRequestCloseAsync)
+				.DisposeWith(disposables);
+
+			var appFlows = ViewModel.AppFlows;
+			appFlows.KeptCloseDue += OnKeptCloseDue;
+			Disposable.Create(() => appFlows.KeptCloseDue -= OnKeptCloseDue)
 				.DisposeWith(disposables);
 
 			ViewModel.RecipeFile.NewRecipeCommand
@@ -129,10 +134,8 @@ internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 			return;
 		}
 
-		if (_exitChoiceInProgress || ViewModel is { IsBusy: true })
+		if (ViewModel is { } viewModel && HoldCloseForAppFlow(viewModel, e))
 		{
-			e.Cancel = true;
-
 			return;
 		}
 
@@ -146,12 +149,68 @@ internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 		await ShowExitChoiceAsync();
 	}
 
+	/// <summary>
+	/// While a dialog, a picker or the busy look is in front, a close request is ignored and that window comes forward.
+	/// In a flow phase with nothing in front, the request is kept and runs the exit checks when the flow ends.
+	/// </summary>
+	private bool HoldCloseForAppFlow(MainWindowViewModel viewModel, WindowClosingEventArgs e)
+	{
+		if (viewModel.AppFlows.IsDialogShown || viewModel.IsBusy)
+		{
+			e.Cancel = true;
+			ActivateTopmostWindow();
+
+			return true;
+		}
+
+		if (!viewModel.AppFlows.IsIdle)
+		{
+			e.Cancel = true;
+			viewModel.AppFlows.KeepCloseRequest();
+
+			return true;
+		}
+
+		return false;
+	}
+
+	/// <summary>A native picker is not an app window; activating its owner brings it forward.</summary>
+	private void ActivateTopmostWindow()
+	{
+		Window topmost = this;
+		while (topmost.OwnedWindows.LastOrDefault(owned => owned.IsVisible) is { } owned)
+		{
+			topmost = owned;
+		}
+
+		topmost.Activate();
+	}
+
+	/// <summary>Nothing that waited for the app flows may act on a closed window.</summary>
+	protected override void OnClosed(EventArgs e)
+	{
+		ViewModel?.AppFlows.ShutDown();
+		base.OnClosed(e);
+	}
+
+	private void OnKeptCloseDue()
+	{
+		if (IsVisible)
+		{
+			Close();
+		}
+	}
+
 	internal async Task ShowExitChoiceAsync()
 	{
-		_exitChoiceInProgress = true;
+		using var flow = ViewModel?.AppFlows.Begin();
 		try
 		{
-			var result = await ShowUnsavedChangesDialogAsync();
+			UnsavedChangesChoice result;
+			using (ViewModel?.AppFlows.ShowDialog())
+			{
+				result = await ShowUnsavedChangesDialogAsync();
+			}
 
 			await HandleExitChoiceAsync(result);
 		}
@@ -162,26 +221,20 @@ internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 			// and keep the window open (e.Cancel is already true at the call site).
 			ViewModel?.MessagePanel.ReportError($"{LocalizationResources.ExitFailed}: {ex.Message}");
 		}
-		finally
-		{
-			_exitChoiceInProgress = false;
-		}
 	}
 
 	internal async Task HandleExitChoiceAsync(UnsavedChangesChoice result)
 	{
-		_exitChoiceInProgress = true;
-		try
+		if (ViewModel is null)
 		{
-			if (ViewModel is not null && await ViewModel.RecipeFile.ResolveUnsavedChangesAsync(result))
-			{
-				_forceClose = true;
-				Close();
-			}
+			return;
 		}
-		finally
+
+		using var flow = ViewModel.AppFlows.Begin();
+		if (await ViewModel.RecipeFile.ResolveUnsavedChangesAsync(result))
 		{
-			_exitChoiceInProgress = false;
+			_forceClose = true;
+			Close();
 		}
 	}
 
@@ -237,11 +290,12 @@ internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 		context.SetOutput(Unit.Default);
 	}
 
-	private async Task HandleResolveConflictDialogAsync(IInteractionContext<PlcConflictDialogViewModel, bool?> context)
+	private async Task HandleResolveConflictDialogAsync(
+		IInteractionContext<PlcConflictDialogViewModel, PlcConflictChoice> context)
 	{
 		var dialog = new PlcConflictDialog(context.Input);
 		await dialog.ShowDialog(this);
-		context.SetOutput(dialog.Confirmed ? dialog.KeepLocal : null);
+		context.SetOutput(dialog.Choice);
 	}
 
 	private Task HandleRequestCloseAsync(IInteractionContext<Unit, Unit> context)

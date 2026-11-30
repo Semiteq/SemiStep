@@ -52,7 +52,8 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task KeepLocal_EndsThePauseWithAWriteOfTheScreenRecipe()
 	{
-		_viewModel.ResolveConflictInteraction.RegisterHandler(context => context.SetOutput(true));
+		_viewModel.ConflictFlow.ResolveConflictInteraction
+			.RegisterHandler(context => context.SetOutput(PlcConflictChoice.KeepLocal));
 
 		await RaiseConflictAsync();
 		await WaitUntilAsync(() => _fixture.PlcSyncService.WritePauseEnds.Count > 0);
@@ -66,7 +67,8 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task LoadFromPlc_TakesThePlcRecipe_AndEndsThePauseWithoutAWrite()
 	{
-		_viewModel.ResolveConflictInteraction.RegisterHandler(context => context.SetOutput(false));
+		_viewModel.ConflictFlow.ResolveConflictInteraction
+			.RegisterHandler(context => context.SetOutput(PlcConflictChoice.LoadFromPlc));
 		_fixture.Session.MarkSaved();
 
 		var plcRecipe = await RaiseConflictAsync();
@@ -81,7 +83,8 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task LoadFromPlc_FailingTheCheck_TurnsSyncOff_AndKeepsTheScreenRecipe()
 	{
-		_viewModel.ResolveConflictInteraction.RegisterHandler(context => context.SetOutput(false));
+		_viewModel.ConflictFlow.ResolveConflictInteraction
+			.RegisterHandler(context => context.SetOutput(PlcConflictChoice.LoadFromPlc));
 		_fixture.Session.MarkSaved();
 		var recipeBefore = _fixture.Coordinator.CurrentRecipe;
 
@@ -96,7 +99,8 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task ClosedWithoutAChoice_TurnsSyncOff_AndReportsTheUnresolvedConflict()
 	{
-		_viewModel.ResolveConflictInteraction.RegisterHandler(context => context.SetOutput(null));
+		_viewModel.ConflictFlow.ResolveConflictInteraction
+			.RegisterHandler(context => context.SetOutput(PlcConflictChoice.Closed));
 		var recipeBefore = _fixture.Coordinator.CurrentRecipe;
 
 		await RaiseConflictAsync();
@@ -114,7 +118,8 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task SyncTurnedOffMessage_OutlivesEdits_UntilSyncTurnsOnAgain()
 	{
-		_viewModel.ResolveConflictInteraction.RegisterHandler(context => context.SetOutput(null));
+		_viewModel.ConflictFlow.ResolveConflictInteraction
+			.RegisterHandler(context => context.SetOutput(PlcConflictChoice.Closed));
 		var message = ReasonLocalizer.Localize(new ConflictUnresolvedError(dialogShowFailed: false));
 		await RaiseConflictAsync();
 		await WaitForSyncOffAsync();
@@ -136,7 +141,7 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task DialogThatThrows_TurnsSyncOff_AndReportsTheShowFailure()
 	{
-		_viewModel.ResolveConflictInteraction.RegisterHandler(
+		_viewModel.ConflictFlow.ResolveConflictInteraction.RegisterHandler(
 			_ => throw new InvalidOperationException("dialog boom"));
 
 		await RaiseConflictAsync();
@@ -162,13 +167,13 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task KeepLocal_ClickedAfterALinkDrop_WritesNothing()
 	{
-		var answer = new TaskCompletionSource<bool?>();
-		_viewModel.ResolveConflictInteraction.RegisterHandler(async context =>
+		var answer = new TaskCompletionSource<PlcConflictChoice>();
+		_viewModel.ConflictFlow.ResolveConflictInteraction.RegisterHandler(async context =>
 			context.SetOutput(await answer.Task));
 
 		await RaiseConflictAsync();
 		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Disconnected);
-		answer.SetResult(true);
+		answer.SetResult(PlcConflictChoice.KeepLocal);
 		Dispatcher.UIThread.RunJobs();
 
 		_fixture.PlcSyncService.WritePauseEnds.Should().BeEmpty("the answer belongs to a comparison the drop made stale");
@@ -179,14 +184,14 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task OpenConflict_ShowsConflictInTheLinkSlot_OverComparing_UntilAnswered()
 	{
-		var answer = new TaskCompletionSource<bool?>();
-		_viewModel.ResolveConflictInteraction.RegisterHandler(async context =>
+		var answer = new TaskCompletionSource<PlcConflictChoice>();
+		_viewModel.ConflictFlow.ResolveConflictInteraction.RegisterHandler(async context =>
 			context.SetOutput(await answer.Task));
 
 		await RaiseConflictAsync();
 		PushLink(isWritePaused: true);
 		var whileOpen = _viewModel.PlcLink.View;
-		answer.SetResult(true);
+		answer.SetResult(PlcConflictChoice.KeepLocal);
 		await WaitUntilAsync(() => _fixture.PlcSyncService.WritePauseEnds.Count > 0);
 		PushLink(isWritePaused: false);
 
@@ -199,18 +204,20 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task OpenConflict_GivesWayToNoLink()
 	{
-		var answer = new TaskCompletionSource<bool?>();
-		_viewModel.ResolveConflictInteraction.RegisterHandler(async context =>
+		var answer = new TaskCompletionSource<PlcConflictChoice>();
+		_viewModel.ConflictFlow.ResolveConflictInteraction.RegisterHandler(async context =>
 			context.SetOutput(await answer.Task));
 
 		await RaiseConflictAsync();
 		PushLink(isWritePaused: true, PlcConnectionState.Disconnected);
 
 		_viewModel.PlcLink.View.Kind.Should().Be(PlcLinkKind.NoLink);
-		answer.SetResult(true);
+		answer.SetResult(PlcConflictChoice.KeepLocal);
 	}
 
-	/// <summary>The stub sync service emits no snapshots, so a test pushes the one the real coordinator would.</summary>
+	/// <summary>
+	/// The stub sync service emits no snapshots, so a test pushes the one the real coordinator would.
+	/// </summary>
 	private void PushLink(bool isWritePaused, PlcConnectionState connection = PlcConnectionState.Connected)
 	{
 		_fixture.PlcSyncService.PushPlcState(new PlcSessionSnapshot(

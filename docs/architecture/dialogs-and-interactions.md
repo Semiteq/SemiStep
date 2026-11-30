@@ -16,21 +16,26 @@ The view supplies the window. `MainWindow.WhenActivated` registers one handler p
 file pickers already use (`RecipeFileViewModel.OpenFileInteraction` / `SaveFileInteraction`), so a new
 VM-driven dialog follows an established pattern rather than inventing one.
 
-`MainWindowViewModel` routes three dialogs this way:
+`MainWindowViewModel` routes three dialogs this way, the conflict dialog through its `ConflictFlow`
+(`PlcConflictFlow`):
 
 - `ShowStyleEditorInteraction` (`Interaction<GridStyleEditorViewModel, Unit>`) — the grid style editor.
   The VM builds and `LoadAsync`es the editor view model, then hands it to the interaction; the handler
   news `GridStyleEditorWindow { DataContext = context.Input }`.
-- `ResolveConflictInteraction` (`Interaction<PlcConflictDialogViewModel, bool?>`) — the PLC recipe
-  conflict dialog. Output encodes the three outcomes: `null` = closed without a choice (title bar X,
-  Esc, Alt+F4), `true` = keep local, `false` = load from PLC. The handler news
-  `PlcConflictDialog(context.Input)` and reports `dialog.Confirmed ? dialog.KeepLocal : null`;
-  `PlcConflictDialog.OnKeyDown` closes the dialog on Esc. `MainWindowViewModel.HandleConflictAsync` maps
-  `true` to `KeepLocal` and `null` to `Dismissed`, and passes the answer to
-  `PlcLifecycleManager.ResolveConflict` with the conflict's comparison ID. A handler that throws or is
-  missing, and a throw during the take, is `DialogShowFailed`. `Dismissed` and `DialogShowFailed` turn sync
-  off. An answer whose comparison a link drop, a newer comparison or sync off made stale changes nothing.
-- `false` runs `PlcRecipeTake.RunAsync`, the conflict take. On a dirty recipe it first asks through
+- `ResolveConflictInteraction` (`Interaction<PlcConflictDialogViewModel, PlcConflictChoice>`) — the PLC
+  recipe conflict dialog. `PlcConflictChoice` has four values: `Closed` (the default: title bar X, Esc,
+  Alt+F4), `KeepLocal`, `LoadFromPlc` and `LinkLost`. The handler news `PlcConflictDialog(context.Input)`
+  and reports `dialog.Choice`; `PlcConflictDialog.OnKeyDown` closes the dialog on Esc.
+  `PlcConflictFlow.HandleConflictAsync` maps `KeepLocal` to `KeepLocal` and `Closed` to `Dismissed`,
+  and passes the answer to `PlcLifecycleManager.ResolveConflict` with the conflict's comparison ID. A
+  handler that throws or is missing, and a throw during the take, is `DialogShowFailed`. `Dismissed` and
+  `DialogShowFailed` turn sync off. An answer whose comparison a link drop, a newer comparison or sync off
+  made stale changes nothing.
+- `LinkLost`: when `RecipeCoordinator.PlcConflictOpenChanges` reports the conflict closed while its dialog
+  is open, the view model calls `PlcConflictDialogViewModel.Withdraw`, and the dialog closes itself with
+  `LinkLost`. The view model sends no answer, so sync stays on, the write pause holds, and the next
+  connect compares again. A conflict that went stale before its dialog opened shows no dialog.
+- `LoadFromPlc` runs `PlcRecipeTake.RunAsync`, the conflict take. On a dirty recipe it first asks through
   `RecipeFileViewModel.ConfirmDiscardAsync` (see "Unsaved changes"); a `false` answer there shows the
   conflict dialog again. Then `IsReading` turns on the busy look (`MainWindow`'s transparent `BusyOverlay`
   with a wait cursor, and a tunnel `KeyDown` handler that marks every key handled) and the link slot's
@@ -45,10 +50,12 @@ VM-driven dialog follows an established pattern rather than inventing one.
   write and sets the sync status to `Synced`. `RecipeCoordinator` then raises `PlcRecipeTaken`, and
   `RecipeFileViewModel` drops the file name and sets `IsTakenFromPlc`, so the title shows the
   `WindowTitlePlcRecipe` name (Recipe from PLC) and Save opens save-as until a save-as, New or Open succeeds.
-  A save command holds every take (`RecipeCoordinator.HoldTakes`) until it ends, and a take that lands during
-  the write keeps the recipe untitled. Before the read the take checks that its conflict is still current;
-  a conflict a link drop made stale during the prompt ends the take without a read and without showing the
-  dialog again. A close request while `IsBusy` is cancelled.
+  A conflict or a reconnect take that arrives during a save waits for the save to end (see "App flows"), so
+  a saved file name never lands on a taken recipe. Before the read the take checks that its conflict is still
+  current;
+  a conflict a link drop made stale during the prompt or its save ends the take without a read and without
+  showing the dialog again; a save the operator chose still runs. A close request while `IsBusy` is ignored
+  (see "App flows").
 - `RequestCloseInteraction` (`Interaction<Unit, Unit>`) — `File > Exit`. The handler calls `Close()`,
   which runs `OnWindowClosing`'s dirty-close guard (see `exit-flow.md`).
 
@@ -59,6 +66,48 @@ Because the dialog now goes through an interaction, the flow is unit-testable he
 registers a fake handler and asserts the VM behavior with no `Window` in play. A missing handler
 raises `UnhandledInteractionException` instead of silently dropping the dialog, so the conflict flow's
 try/catch turns that into the `DialogShowFailed` answer rather than a no-op.
+
+## App flows
+
+An app flow is an operator command that can open a dialog, from its start to its end: New, Open, Save,
+Save As, the style settings window, the conflict dialog with its take, and the exit flow. The gaps between
+chained dialogs and the native file pickers belong to the flow. A native picker is not an app window, so
+counting open windows would read the gap between a prompt and its picker, and the picker itself, as idle.
+
+`AppFlows` (`SemiStep.UI/Coordinator`, one DI singleton, UI thread only) is the one counter.
+
+- `Begin()` opens a flow scope. Each command takes it at its first line with `using`, so the scope ends in
+  a `finally` even when the command throws. Scopes nest: exit, then prompt, then Save, then Save As.
+- `ShowDialog()` wraps each `Interaction.Handle` that shows a dialog or a picker, and the exit dialog in
+  `MainWindow.ShowExitChoiceAsync`. It also counts as a flow. `IsDialogShown` is true inside it. The scope
+  sits at the call site in the view model, not in the window handler, so a test handler that replaces the
+  window handler still counts.
+- When the count reaches zero, `AppFlows` raises `KeptCloseDue` first (only for a kept close request) and
+  then `Idle`, if the count is still zero.
+- `ShowDialog()` drops a kept close request: the flow now has a window in front for the operator to answer.
+- `MainWindow.OnClosed` calls `ShutDown()`. From then on `IsIdle` stays false and no event is raised, so
+  a scope that ends after the exit closed the window starts no comparison and no close.
+
+Who reads it:
+
+- A conflict that arrives while a flow runs waits: `PlcConflictFlow` keeps it and shows no dialog. The
+  unanswered offer keeps `IsConflictOpen` true, so the link slot shows the conflict and the write pause
+  holds. On `Idle`, `RecipeCoordinator.CompareAgain` asks Core for a new comparison against the current
+  screen recipe. It may end the conflict, take the PLC recipe, or raise a conflict that shows the dialog
+  with current step counts. Core starts nothing when a link drop or sync off made the waiting conflict
+  stale, skips the version read, because the link has not dropped since, and runs the comparison on the
+  thread pool.
+- The conflict dialog itself runs inside a flow, so a second conflict waits too. At most one conflict
+  dialog exists.
+- A reconnect take while a flow runs becomes a waiting conflict: `RecipeCoordinator` passes
+  `isAppFlowRunning` to `PlcLifecycleManager.ApplyRecipeFromPlc`.
+- `MainWindow.OnWindowClosing`, after the `_forceClose` and shutdown checks: while `IsDialogShown` or
+  `IsBusy`, the close request is ignored and the topmost owned window is activated, which also brings a
+  native picker forward with its owner. In a flow phase with neither, for example a save's file write, the
+  request is kept with `KeepCloseRequest`. `KeptCloseDue` then calls `Close()`, which runs the normal exit
+  checks. The exit flow uses the same scopes; there is no second guard flag.
+
+Covered by `AppFlowConflictTests` and `AppFlowCloseTests`.
 
 ## The view-side boundary
 

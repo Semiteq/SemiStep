@@ -63,6 +63,7 @@ public sealed class RecipeRowSelectorEditTests : IAsyncLifetime
 			services.GetRequiredService<CsvService>(),
 			services.GetRequiredService<AppConfiguration>(),
 			_registry,
+			new AppFlows(),
 			_messagePanel,
 			NullLogger<RecipeCoordinator>.Instance);
 		_coordinator.Initialize();

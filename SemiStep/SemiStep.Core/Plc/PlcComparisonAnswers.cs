@@ -35,10 +35,10 @@ internal sealed class PlcComparisonAnswers(
 	private readonly ILogger _logger = logger;
 
 	/// <summary>
-	/// The comparison saw an empty screen recipe off the UI thread. A screen that has steps or unsaved changes by now
-	/// gets the conflict instead of the take.
+	/// The comparison saw an empty screen recipe off the UI thread. A screen that has steps or unsaved changes by now,
+	/// or an app flow in progress, gets the conflict instead of the take.
 	/// </summary>
-	public Result<bool> ApplyRecipeFromPlc(Recipe recipe)
+	public Result<bool> ApplyRecipeFromPlc(Recipe recipe, bool isAppFlowRunning)
 	{
 		PlcRecipeConflict? conflict = null;
 		Result<bool> result;
@@ -51,7 +51,7 @@ internal sealed class PlcComparisonAnswers(
 				return Result.Ok(false);
 			}
 
-			if (_session.Current.Steps.Count > 0 || _session.IsDirty)
+			if (isAppFlowRunning || _session.Current.Steps.Count > 0 || _session.IsDirty)
 			{
 				_state.ConvertTakeToConflictLocked(offer);
 				conflict = new PlcRecipeConflict(offer.ComparisonId, _session.Current, recipe);

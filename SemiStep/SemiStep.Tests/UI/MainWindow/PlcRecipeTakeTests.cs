@@ -71,7 +71,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 	{
 		_fixture.Session.MarkSaved();
 		var newerPlcRecipe = RecipeStubs.WithSteps(RecipeTestDriver.WaitActionId, PlcStepCount + 1);
-		AnswerConflict(() => _fixture.S7Service.RecipeToReturn = newerPlcRecipe, false);
+		AnswerConflict(() => _fixture.S7Service.RecipeToReturn = newerPlcRecipe, PlcConflictChoice.LoadFromPlc);
 
 		await RaiseConflictAsync();
 		await WaitForPauseEndAsync();
@@ -93,7 +93,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 		_fixture.Coordinator.Undo().IsSuccess.Should().BeTrue();
 		_fixture.Coordinator.CanRedo.Should().BeTrue();
 		AnswerPrompt(UnsavedChangesChoice.DontSave);
-		AnswerConflict(null, false);
+		AnswerConflict(null, PlcConflictChoice.LoadFromPlc);
 
 		await RaiseConflictAsync();
 		await WaitForPauseEndAsync();
@@ -111,7 +111,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 		var screenStepCount = _fixture.Coordinator.CurrentRecipe.StepCount;
 		AnswerPrompt(UnsavedChangesChoice.Save);
 		_viewModel.RecipeFile.SaveFileInteraction.RegisterHandler(context => context.SetOutput(_savedAsFilePath));
-		AnswerConflict(null, false);
+		AnswerConflict(null, PlcConflictChoice.LoadFromPlc);
 
 		await RaiseConflictAsync();
 		await WaitForPauseEndAsync();
@@ -128,7 +128,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 	{
 		var screenRecipe = _fixture.Coordinator.CurrentRecipe;
 		AnswerPrompt(UnsavedChangesChoice.Cancel);
-		AnswerConflict(null, false, true);
+		AnswerConflict(null, PlcConflictChoice.LoadFromPlc, PlcConflictChoice.KeepLocal);
 
 		await RaiseConflictAsync();
 		await WaitForPauseEndAsync();
@@ -147,7 +147,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 			: Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}", "recipe.csv");
 		AnswerPrompt(UnsavedChangesChoice.Save);
 		_viewModel.RecipeFile.SaveFileInteraction.RegisterHandler(context => context.SetOutput(path));
-		AnswerConflict(null, false, true);
+		AnswerConflict(null, PlcConflictChoice.LoadFromPlc, PlcConflictChoice.KeepLocal);
 
 		await RaiseConflictAsync();
 		await WaitForPauseEndAsync();
@@ -161,7 +161,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 		_fixture.Session.MarkSaved();
 		var gate = new ReadGate();
 		AnswerPrompt(UnsavedChangesChoice.DontSave);
-		AnswerConflict(() => _fixture.S7Service.ManagingAreaReadGate = gate, false);
+		AnswerConflict(() => _fixture.S7Service.ManagingAreaReadGate = gate, PlcConflictChoice.LoadFromPlc);
 		await RaiseConflictAsync();
 		await WaitUntilAsync(() => _viewModel.IsBusy);
 
@@ -180,7 +180,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 		_fixture.Session.MarkSaved();
 		var screenRecipe = _fixture.Coordinator.CurrentRecipe;
 		var titleBefore = _viewModel.WindowTitle;
-		AnswerConflict(() => _fixture.S7Service.ManagingAreaToReturn = null, false);
+		AnswerConflict(() => _fixture.S7Service.ManagingAreaToReturn = null, PlcConflictChoice.LoadFromPlc);
 
 		await RaiseConflictAsync();
 		await WaitUntilAsync(() => _fixture.S7Service.DeclareLinkLostCallCount > 0);
@@ -210,7 +210,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 				_fixture.S7Service.ManagingAreaReadGate = gate;
 				_fixture.S7Service.ManagingAreaReadIgnoresCancellation = true;
 			},
-			false);
+			PlcConflictChoice.LoadFromPlc);
 		await RaiseConflictAsync();
 		await WaitUntilAsync(() => _viewModel.IsBusy);
 		_viewModel.PlcLink.View.Kind.Should().Be(PlcLinkKind.TakeReading);
@@ -233,7 +233,9 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 	{
 		_fixture.Session.MarkSaved();
 		var screenRecipe = _fixture.Coordinator.CurrentRecipe;
-		AnswerConflict(() => _fixture.S7Service.RecipeToReturn = RecipeStubs.DeepCopy(screenRecipe), false);
+		AnswerConflict(
+			() => _fixture.S7Service.RecipeToReturn = RecipeStubs.DeepCopy(screenRecipe),
+			PlcConflictChoice.LoadFromPlc);
 
 		await RaiseConflictAsync();
 		await WaitForPauseEndAsync();
@@ -257,7 +259,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 				_fixture.S7Service.ManagingAreaToReturn = new PlcManagingAreaState(committed, RecipeLines: 0);
 				_fixture.S7Service.RecipeToReturn = Recipe.Empty;
 			},
-			false);
+			PlcConflictChoice.LoadFromPlc);
 
 		await RaiseConflictAsync();
 		await WaitForPauseEndAsync();
@@ -277,7 +279,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 		var titleBefore = _viewModel.WindowTitle;
 		AnswerConflict(
 			() => _fixture.S7Service.RecipeToReturn = RecipeStubs.LoopsNestedDeeperThanLimit(),
-			false);
+			PlcConflictChoice.LoadFromPlc);
 
 		await RaiseConflictAsync();
 		await WaitForSyncOffAsync();
@@ -296,7 +298,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 		AnswerConflict(
 			() => _fixture.PlcSyncService.PushPlcState(
 				new PlcSessionSnapshot(PlcConnectionState.Connected, PlcSyncStatus.Failed, IsSyncEnabled: true)),
-			false);
+			PlcConflictChoice.LoadFromPlc);
 
 		await RaiseConflictAsync();
 		await WaitForPauseEndAsync();
@@ -352,7 +354,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 		{
 			_fixture.Session.MarkSaved();
 			var gate = new ReadGate();
-			AnswerConflict(() => _fixture.S7Service.ManagingAreaReadGate = gate, false);
+			AnswerConflict(() => _fixture.S7Service.ManagingAreaReadGate = gate, PlcConflictChoice.LoadFromPlc);
 			await RaiseConflictAsync();
 			await WaitUntilAsync(() => _viewModel.IsBusy);
 			var overlay = window.FindControl<Panel>("BusyOverlay");
@@ -401,7 +403,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 	{
 		_fixture.Session.MarkSaved();
 		_fixture.Coordinator.RemoveSteps([0, 1]).IsSuccess.Should().BeTrue();
-		AnswerConflict(null, true);
+		AnswerConflict(null, PlcConflictChoice.KeepLocal);
 		ArrangePlcRecipe(RecipeStubs.WithSteps(RecipeTestDriver.WaitActionId, PlcStepCount));
 
 		await ReconnectAsync();
@@ -438,7 +440,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 		{
 			_fixture.Session.MarkSaved();
 			var gate = new ReadGate();
-			AnswerConflict(() => _fixture.S7Service.ManagingAreaReadGate = gate, false);
+			AnswerConflict(() => _fixture.S7Service.ManagingAreaReadGate = gate, PlcConflictChoice.LoadFromPlc);
 			await RaiseConflictAsync();
 			await WaitUntilAsync(() => _viewModel.IsBusy);
 
@@ -471,7 +473,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 			_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Disconnected);
 			context.SetOutput(choice);
 		});
-		AnswerConflict(null, false, true);
+		AnswerConflict(null, PlcConflictChoice.LoadFromPlc, PlcConflictChoice.KeepLocal);
 
 		await RaiseConflictAsync();
 		await WaitUntilAsync(() => _promptCount == 1);
@@ -489,7 +491,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 	{
 		_fixture.Session.MarkSaved();
 		var gate = new ReadGate();
-		AnswerConflict(() => _fixture.S7Service.ManagingAreaReadGate = gate, false);
+		AnswerConflict(() => _fixture.S7Service.ManagingAreaReadGate = gate, PlcConflictChoice.LoadFromPlc);
 		await RaiseConflictAsync();
 		await WaitUntilAsync(() => _viewModel.IsBusy);
 
@@ -510,7 +512,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 	public async Task LinkLossAfterTheDroppedOne_IsReported()
 	{
 		_fixture.Session.MarkSaved();
-		AnswerConflict(() => _fixture.S7Service.ManagingAreaToReturn = null, false);
+		AnswerConflict(() => _fixture.S7Service.ManagingAreaToReturn = null, PlcConflictChoice.LoadFromPlc);
 		await RaiseConflictAsync();
 		await WaitUntilAsync(() => _fixture.S7Service.DeclareLinkLostCallCount > 0);
 		_fixture.PlcSyncService.PushFault(new ConnectionLostError());
@@ -541,7 +543,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 			context.SetOutput(null);
 		});
 		AnswerPrompt(UnsavedChangesChoice.Save);
-		AnswerConflict(null, false);
+		AnswerConflict(null, PlcConflictChoice.LoadFromPlc);
 
 		await RaiseConflictAsync();
 		await WaitForPauseEndAsync();
@@ -556,7 +558,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 	private async Task TakeCleanAsync()
 	{
 		_fixture.Session.MarkSaved();
-		AnswerConflict(null, false);
+		AnswerConflict(null, PlcConflictChoice.LoadFromPlc);
 		await RaiseConflictAsync();
 		await WaitForPauseEndAsync();
 		_viewModel.WindowTitle.Should().Be(PlcRecipeTitle);
@@ -595,10 +597,10 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 	}
 
 	/// <summary>Answers each conflict dialog in turn; <paramref name="beforeAnswer"/> runs inside every one.</summary>
-	private void AnswerConflict(Action? beforeAnswer, params bool?[] answers)
+	private void AnswerConflict(Action? beforeAnswer, params PlcConflictChoice[] answers)
 	{
-		var pending = new Queue<bool?>(answers);
-		_viewModel.ResolveConflictInteraction.RegisterHandler(context =>
+		var pending = new Queue<PlcConflictChoice>(answers);
+		_viewModel.ConflictFlow.ResolveConflictInteraction.RegisterHandler(context =>
 		{
 			_conflictDialogCount++;
 			beforeAnswer?.Invoke();

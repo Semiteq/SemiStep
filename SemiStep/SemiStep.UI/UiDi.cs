@@ -24,6 +24,7 @@ public static class UiDi
 		services.AddSingleton<IGridStyleEditorFacade, GridStyleEditorFacade>();
 		services.AddSingleton(_ => RxSchedulers.MainThreadScheduler);
 		services.AddSingleton<MessagePanelViewModel>();
+		services.AddSingleton<AppFlows>();
 		services.AddSingleton<RecipeCoordinator>();
 		services.AddSingleton<ChangeMarkClearBroadcaster>();
 		services.AddSingleton<ComboBoxItemsProvider>();

@@ -108,11 +108,21 @@ internal sealed class PlcComparisonState : IDisposable
 				return null;
 			}
 
-			_currentComparisonId = ++_lastComparisonId;
-			_isComparisonRunning = true;
-			SetOfferLocked(null);
+			return BeginComparisonLocked();
+		}
+	}
 
-			return _currentComparisonId;
+	/// <summary>
+	/// Null unless the conflict of <paramref name="conflictComparisonId"/> is still current; the new comparison makes
+	/// it stale, and the pause holds.
+	/// </summary>
+	public long? TryBeginComparisonAgain(long conflictComparisonId)
+	{
+		lock (Gate)
+		{
+			return HasOfferLocked(offer => offer.IsConflict && offer.ComparisonId == conflictComparisonId)
+				? BeginComparisonLocked()
+				: null;
 		}
 	}
 
@@ -233,6 +243,15 @@ internal sealed class PlcComparisonState : IDisposable
 		return _failedComparisonsInRow >= FailedComparisonLimit
 			? new SyncTurnOff(_syncPeriod, new ComparisonReadsFailedError(), IsFailureCap: true)
 			: null;
+	}
+
+	private long BeginComparisonLocked()
+	{
+		_currentComparisonId = ++_lastComparisonId;
+		_isComparisonRunning = true;
+		SetOfferLocked(null);
+
+		return _currentComparisonId;
 	}
 
 	private void InvalidateLocked()

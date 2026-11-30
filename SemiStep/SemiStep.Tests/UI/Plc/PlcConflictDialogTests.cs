@@ -30,7 +30,7 @@ public sealed class PlcConflictDialogTests
 		Dispatcher.UIThread.RunJobs();
 
 		shown.IsCompleted.Should().BeTrue("Esc closes the dialog");
-		dialog.Confirmed.Should().BeFalse("closing without a choice is neither answer");
+		dialog.Choice.Should().Be(PlcConflictChoice.Closed, "closing without a choice is neither answer");
 		owner.Close();
 	}
 }

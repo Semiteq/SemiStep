@@ -65,6 +65,7 @@ public sealed class TransposedSelectorEditTests : IAsyncLifetime
 			services.GetRequiredService<CsvService>(),
 			services.GetRequiredService<SemiStep.Core.Configuration.AppConfiguration>(),
 			registry,
+			new AppFlows(),
 			_messagePanel,
 			NullLogger<RecipeCoordinator>.Instance);
 		_coordinator.Initialize();

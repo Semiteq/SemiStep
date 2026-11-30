@@ -10,7 +10,6 @@ using Microsoft.Extensions.Logging;
 using ReactiveUI;
 
 using SemiStep.Core.Configuration;
-using SemiStep.Core.Plc;
 
 using SemiStep.UI.Clipboard;
 using SemiStep.UI.Coordinator;
@@ -44,6 +43,7 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		MessagePanelViewModel messagePanel,
 		PlcMonitorViewModel plcMonitor,
 		PlcLinkAddress linkAddress,
+		AppFlows appFlows,
 		Func<GridStyleEditorViewModel> gridStyleEditorViewModelFactory,
 		IScheduler scheduler,
 		ILogger<MainWindowViewModel> logger)
@@ -57,9 +57,9 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		RecipeFile = recipeFile;
 		MessagePanel = messagePanel;
 		PlcMonitor = plcMonitor;
+		AppFlows = appFlows;
 
 		ShowStyleEditorInteraction = new Interaction<GridStyleEditorViewModel, Unit>();
-		ResolveConflictInteraction = new Interaction<PlcConflictDialogViewModel, bool?>();
 		RequestCloseInteraction = new Interaction<Unit, Unit>();
 
 		ExitCommand = ReactiveCommand.CreateFromTask(RequestCloseAsync);
@@ -69,6 +69,8 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		ToggleOrientationCommand = ReactiveCommand.Create(recipeGrid.ToggleOrientation);
 
 		PlcTake = new PlcRecipeTake(coordinator, recipeFile, scheduler, logger);
+		ConflictFlow = new PlcConflictFlow(coordinator, appFlows, PlcTake, messagePanel, logger)
+			.DisposeWith(_disposables);
 		var isTakeReading = PlcTake.WhenAnyValue(x => x.IsReading);
 
 		PlcLink = new PlcLinkViewModel(coordinator, linkAddress, _syncToggle.AsObservable(), isTakeReading, scheduler)
@@ -84,16 +86,20 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 			.ToProperty(this, x => x.IsTransposedOrientation)
 			.DisposeWith(_disposables);
 
-		ToggleSyncCommand.ReportThrownExceptions(MessagePanel, _logger, new LocalizedText(nameof(Resources.SyncToggleFailed)))
+		ToggleSyncCommand
+			.ReportThrownExceptions(MessagePanel, _logger, new LocalizedText(nameof(Resources.SyncToggleFailed)))
 			.DisposeWith(_disposables);
 
-		OpenStyleEditorCommand.ReportThrownExceptions(MessagePanel, _logger, new LocalizedText(nameof(Resources.StyleEditorFailed)))
+		OpenStyleEditorCommand
+			.ReportThrownExceptions(MessagePanel, _logger, new LocalizedText(nameof(Resources.StyleEditorFailed)))
 			.DisposeWith(_disposables);
 
-		ExitCommand.ReportThrownExceptions(MessagePanel, _logger, new LocalizedText(nameof(Resources.ExitFailed)))
+		ExitCommand
+			.ReportThrownExceptions(MessagePanel, _logger, new LocalizedText(nameof(Resources.ExitFailed)))
 			.DisposeWith(_disposables);
 
-		ToggleOrientationCommand.ReportThrownExceptions(MessagePanel, _logger, new LocalizedText(nameof(Resources.OrientationToggleFailed)))
+		ToggleOrientationCommand
+			.ReportThrownExceptions(MessagePanel, _logger, new LocalizedText(nameof(Resources.OrientationToggleFailed)))
 			.DisposeWith(_disposables);
 
 		var isDirty = Observable.FromEvent<MutationSignal>(
@@ -119,20 +125,9 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 				_ => Guarded(new LocalizedText(nameof(Resources.PlcStateUpdateFailed)), RaiseConnectionStateProperties),
 				OnSubscriptionError(new LocalizedText(nameof(Resources.PlcStateUpdateFailed))))
 			.DisposeWith(_disposables);
-
-		_coordinator.PlcRecipeConflictDetected
-			.Subscribe(
-				conflict => Guarded(
-					new LocalizedText(nameof(Resources.PlcConflictHandlingFailed)),
-					() => _ = HandleConflictAsync(conflict)),
-				OnSubscriptionError(new LocalizedText(nameof(Resources.PlcConflictHandlingFailed))))
-			.DisposeWith(_disposables);
 	}
 
 	public Interaction<GridStyleEditorViewModel, Unit> ShowStyleEditorInteraction { get; }
-
-	// Result: null = closed without a choice, true = keep local, false = load from PLC.
-	internal Interaction<PlcConflictDialogViewModel, bool?> ResolveConflictInteraction { get; }
 
 	public Interaction<Unit, Unit> RequestCloseInteraction { get; }
 
@@ -151,6 +146,10 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 	public PlcLinkViewModel PlcLink { get; }
 
 	public PlcRecipeTake PlcTake { get; }
+
+	public PlcConflictFlow ConflictFlow { get; }
+
+	public AppFlows AppFlows { get; }
 
 	public ReactiveCommand<Unit, Unit> ExitCommand { get; }
 
@@ -207,10 +206,14 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 
 	private async Task ExecuteOpenStyleEditorAsync()
 	{
+		using var flow = AppFlows.Begin();
 		var viewModel = _gridStyleEditorViewModelFactory();
 		await viewModel.LoadAsync();
 
-		await ShowStyleEditorInteraction.Handle(viewModel);
+		using (AppFlows.ShowDialog())
+		{
+			await ShowStyleEditorInteraction.Handle(viewModel);
+		}
 	}
 
 	/// <summary>
@@ -245,44 +248,6 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		RaiseConnectionStateProperties();
 	}
 
-	/// <summary>
-	/// Every way out of the dialog ends the conflict: closing it without a choice, or failing to show it, turns sync
-	/// off, and a throw during the take counts as a dialog that could not be shown. Cancel in the take prompt shows
-	/// the dialog again. Core reports each turn-off reason, a failed take check included.
-	/// </summary>
-	internal async Task HandleConflictAsync(PlcRecipeConflict conflict)
-	{
-		PlcConflictAnswer answer;
-		try
-		{
-			bool? keepLocal;
-			do
-			{
-				keepLocal = await ResolveConflictInteraction.Handle(
-					new PlcConflictDialogViewModel(conflict.Local.StepCount, conflict.Plc.StepCount));
-			}
-			while (keepLocal is false && !await PlcTake.RunAsync(conflict.ComparisonId));
-
-			if (keepLocal is false)
-			{
-				return;
-			}
-
-			answer = keepLocal is true ? PlcConflictAnswer.KeepLocal : PlcConflictAnswer.Dismissed;
-		}
-		catch (Exception ex)
-		{
-			_logger.LogWarning(ex, "Unexpected error while showing the PLC conflict dialog or taking the PLC recipe");
-			answer = PlcConflictAnswer.DialogShowFailed;
-		}
-
-		// The conflict callback runs fire-and-forget, so a throw in the post-dialog resolution would
-		// fault the discarded task and surface only through the nondeterministic TaskScheduler hook.
-		Guarded(
-			new LocalizedText(nameof(Resources.PlcConflictResolutionFailed)),
-			() => _coordinator.ResolveConflict(conflict.ComparisonId, answer));
-	}
-
 	private void OnCoordinatorMutated(MutationSignal signal)
 	{
 		_ = signal;
@@ -294,19 +259,9 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		return ex => ExceptionReporter.ReportAndLog(MessagePanel, _logger, context, ex);
 	}
 
-	// A throw inside a subscription's onNext body is NOT routed to onError: Rx disposes the
-	// subscription and rethrows up the pipeline (fatal for a dispatcher-scheduled tick). Wrapping
-	// the body here contains it on the same report + log path as a source-observable error.
 	internal void Guarded(LocalizedText context, Action body)
 	{
-		try
-		{
-			body();
-		}
-		catch (Exception ex)
-		{
-			ExceptionReporter.ReportAndLog(MessagePanel, _logger, context, ex);
-		}
+		ExceptionReporter.Guard(MessagePanel, _logger, context, body);
 	}
 
 	private void RaiseAllStateProperties()

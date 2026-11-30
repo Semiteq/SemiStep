@@ -145,15 +145,13 @@ public sealed class RecipeFileUnsavedChangesTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task New_Dirty_SaveFails_KeepsRecipe()
 	{
-		new RecipeTestDriver(_fixture.Session).AddFor(3);
-		_fixture.Session.IsValid.Should().BeFalse("the recipe has an unclosed For loop");
 		var stepCountBefore = StepCount;
 		_answer = UnsavedChangesChoice.Save;
-		_saveAsAnswer = _savePath;
+		_saveAsAnswer = UnwritableSavePath;
 
 		await _recipeFile.NewRecipeCommand.Execute();
 
-		File.Exists(_savePath).Should().BeFalse();
+		File.Exists(UnwritableSavePath).Should().BeFalse();
 		StepCount.Should().Be(stepCountBefore, "a failed save aborts the new recipe");
 		_fixture.MessagePanel.Entries.Count(e => e.IsError).Should().Be(1, "the failed save is reported once");
 	}
@@ -241,17 +239,16 @@ public sealed class RecipeFileUnsavedChangesTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task Open_Dirty_SaveFails_KeepsRecipeWithoutPicker()
 	{
-		new RecipeTestDriver(_fixture.Session).AddFor(3);
-		_fixture.Session.IsValid.Should().BeFalse("the recipe has an unclosed For loop");
 		var stepCountBefore = StepCount;
 		_answer = UnsavedChangesChoice.Save;
-		_saveAsAnswer = _savePath;
+		_saveAsAnswer = UnwritableSavePath;
 
 		await _recipeFile.LoadRecipeCommand.Execute();
 
-		File.Exists(_savePath).Should().BeFalse();
+		File.Exists(UnwritableSavePath).Should().BeFalse();
 		_openPickerCount.Should().Be(0, "a failed save aborts the open");
 		StepCount.Should().Be(stepCountBefore);
+		_fixture.MessagePanel.Entries.Count(e => e.IsError).Should().Be(1, "the failed save is reported once");
 	}
 
 	[AvaloniaFact]
@@ -309,6 +306,9 @@ public sealed class RecipeFileUnsavedChangesTests : IAsyncLifetime
 	}
 
 	private int StepCount => _fixture.Coordinator.CurrentRecipe.StepCount;
+
+	/// <summary>A path below an existing file, so the file system rejects the write.</summary>
+	private string UnwritableSavePath => Path.Combine(_openPath, "recipe.csv");
 
 	private async Task<int> SavedStepCountAsync(string path)
 	{

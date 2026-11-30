@@ -7,7 +7,6 @@ using AwesomeAssertions;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
-using SemiStep.Tests.Core.Helpers;
 using SemiStep.Tests.UI.Helpers;
 
 using SemiStep.UI.Localization;
@@ -45,6 +44,11 @@ public sealed class RecipeFileViewModelSaveResultTests : IAsyncLifetime
 		{
 			File.Delete(_tempFilePath);
 		}
+
+		if (Directory.Exists(_tempFilePath))
+		{
+			Directory.Delete(_tempFilePath, recursive: true);
+		}
 	}
 
 	[AvaloniaFact]
@@ -62,16 +66,15 @@ public sealed class RecipeFileViewModelSaveResultTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task SaveRecipe_FailedCoordinatorSave_EmitsFalseAndKeepsCurrentFilePathUnset()
 	{
-		var driver = new RecipeTestDriver(_fixture.Session);
-		driver.AddFor(3).AddWait(1f);
-		_fixture.Session.IsValid.Should().BeFalse("the recipe has an unclosed For loop");
-		_recipeFile.SaveFileInteraction.RegisterHandler(context => context.SetOutput(_tempFilePath));
+		await File.WriteAllTextAsync(_tempFilePath, "blocker");
+		var unwritablePath = Path.Combine(_tempFilePath, "recipe.csv");
+		_recipeFile.SaveFileInteraction.RegisterHandler(context => context.SetOutput(unwritablePath));
 
 		var saved = await _recipeFile.SaveRecipeCommand.Execute();
 
-		saved.Should().BeFalse("the coordinator rejects saving a structurally defective recipe");
+		saved.Should().BeFalse("the file system rejects a path below an existing file");
 		_recipeFile.CurrentFilePath.Should().BeNull("a failed save must not adopt the target path");
-		File.Exists(_tempFilePath).Should().BeFalse();
+		File.Exists(unwritablePath).Should().BeFalse();
 	}
 
 	[AvaloniaFact]
@@ -140,9 +143,8 @@ public sealed class RecipeFileViewModelSaveResultTests : IAsyncLifetime
 			context.SetOutput(_tempFilePath);
 		});
 		(await _recipeFile.SaveRecipeCommand.Execute()).Should().BeTrue("the arrange save establishes the file path");
-		var driver = new RecipeTestDriver(_fixture.Session);
-		driver.AddFor(3).AddWait(1f);
-		_fixture.Session.IsValid.Should().BeFalse("the recipe has an unclosed For loop");
+		File.Delete(_tempFilePath);
+		Directory.CreateDirectory(_tempFilePath);
 
 		var saved = await _recipeFile.SaveRecipeCommand.Execute();
 

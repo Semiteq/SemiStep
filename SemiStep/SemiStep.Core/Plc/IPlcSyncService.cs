@@ -34,6 +34,8 @@ public interface IPlcSyncService
 
 	PlcSyncStatus Status { get; }
 
+	PlcSessionSnapshot Snapshot { get; }
+
 	IObservable<PlcSessionSnapshot> PlcState { get; }
 
 	IObservable<IError> Faults { get; }

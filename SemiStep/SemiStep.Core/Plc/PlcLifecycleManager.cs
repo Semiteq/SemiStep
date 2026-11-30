@@ -27,6 +27,7 @@ public sealed class PlcLifecycleManager : IDisposable
 	private readonly IPlcSyncService _syncService;
 	private readonly ILogger<PlcLifecycleManager> _logger;
 	private readonly CancellationTokenSource _lifetimeCts = new();
+	private readonly PlcComparisonState _comparisonState = new();
 	private readonly PlcSyncSwitch _syncSwitch;
 	private readonly PlcConflictNotifier _conflictNotifier;
 	private readonly PlcReconnectTake _reconnectTake;
@@ -54,23 +55,35 @@ public sealed class PlcLifecycleManager : IDisposable
 		_logger = logger;
 
 		var lifetime = _lifetimeCts.Token;
-		var state = new PlcComparisonState();
-		_syncSwitch = new PlcSyncSwitch(connection, reader, syncService, syncOwnership, state, logger, lifetime);
-		_conflictNotifier = new PlcConflictNotifier(state, _syncSwitch, logger);
-		_reconnectTake = new PlcReconnectTake(state, _syncSwitch, logger);
+		_syncSwitch = new PlcSyncSwitch(
+			connection,
+			reader,
+			syncService,
+			syncOwnership,
+			_comparisonState,
+			logger,
+			lifetime);
+		_conflictNotifier = new PlcConflictNotifier(_comparisonState, _syncSwitch, logger);
+		_reconnectTake = new PlcReconnectTake(_comparisonState, _syncSwitch, logger);
 		_comparison = new PlcReconnectComparison(
 			session,
 			connection,
 			reader,
 			syncService,
-			state,
+			_comparisonState,
 			_syncSwitch,
 			_conflictNotifier,
 			_reconnectTake,
 			new RecipeConverter(recipeMetadataRegistry),
 			logger,
 			lifetime);
-		_answers = new PlcComparisonAnswers(session, syncService, state, _syncSwitch, _conflictNotifier, logger);
+		_answers = new PlcComparisonAnswers(
+			session,
+			syncService,
+			_comparisonState,
+			_syncSwitch,
+			_conflictNotifier,
+			logger);
 	}
 
 	public bool IsSyncEnabled => _syncService.IsSyncEnabled;
@@ -81,7 +94,14 @@ public sealed class PlcLifecycleManager : IDisposable
 	public PlcSyncStatus SyncStatus => _syncService.Status;
 	public DateTimeOffset? LastExchangeTime => _connection.LastExchangeTime;
 
+	public PlcSessionSnapshot PlcSnapshot => _syncService.Snapshot;
 	public IObservable<PlcSessionSnapshot> PlcState => _syncService.PlcState;
+
+	/// <summary>True from a comparison that found a conflict until it is answered or made stale.</summary>
+	public bool IsConflictOpen => _comparisonState.IsConflictOpen;
+
+	/// <summary>Emits on the thread that changed the offer; the current value first.</summary>
+	public IObservable<bool> ConflictOpenChanges => _comparisonState.ConflictOpenChanges;
 
 	public IObservable<IError> Faults => _syncService.Faults;
 
@@ -123,6 +143,7 @@ public sealed class PlcLifecycleManager : IDisposable
 		_lifetimeCts.Cancel();
 		_lifetimeCts.Dispose();
 		_syncSwitch.Dispose();
+		_comparisonState.Dispose();
 	}
 
 	public async Task<Result> EnableSync(PlcConfiguration config)

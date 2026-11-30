@@ -1,4 +1,7 @@
-﻿using FluentResults;
+﻿using System.Reactive.Linq;
+using System.Reactive.Subjects;
+
+using FluentResults;
 
 using SemiStep.Core.Plc.Sync;
 
@@ -8,7 +11,7 @@ namespace SemiStep.Core.Plc;
 /// The comparison bookkeeping under one lock: the sync-on flag and period, the current comparison ID, its offer and
 /// the failures in a row. A member named *Locked expects the caller to hold <see cref="Gate"/>.
 /// </summary>
-internal sealed class PlcComparisonState
+internal sealed class PlcComparisonState : IDisposable
 {
 	internal const int FailedComparisonLimit = 3;
 
@@ -24,8 +27,26 @@ internal sealed class PlcComparisonState
 	private int _failedComparisonsInRow;
 	private PlcRecipeOffer? _offer;
 	private long _takeConvertedToConflictId;
+	private bool _disposed;
+
+	// Written under Gate only, so the values reach subscribers in the order the offer changes.
+	private readonly BehaviorSubject<bool> _isConflictOpen = new(false);
 
 	public Lock Gate { get; } = new();
+
+	/// <summary>True from a comparison that found a conflict until it is answered or made stale.</summary>
+	public bool IsConflictOpen
+	{
+		get
+		{
+			lock (Gate)
+			{
+				return _offer is { IsConflict: true };
+			}
+		}
+	}
+
+	public IObservable<bool> ConflictOpenChanges => _isConflictOpen.AsObservable();
 
 	/// <summary>Starts a sync-on period; <paramref name="turnOnLocked"/> runs under the same lock.</summary>
 	public void TurnOn(Action turnOnLocked)
@@ -89,7 +110,7 @@ internal sealed class PlcComparisonState
 
 			_currentComparisonId = ++_lastComparisonId;
 			_isComparisonRunning = true;
-			_offer = null;
+			SetOfferLocked(null);
 
 			return _currentComparisonId;
 		}
@@ -152,13 +173,13 @@ internal sealed class PlcComparisonState
 
 	public void OfferLocked(PlcRecipeOffer offer)
 	{
-		_offer = offer;
+		SetOfferLocked(offer);
 	}
 
 	/// <summary>The screen changed before the reconnect take, so the same comparison offers a conflict instead.</summary>
 	public void ConvertTakeToConflictLocked(PlcRecipeOffer takeOffer)
 	{
-		_offer = takeOffer with { IsConflict = true };
+		SetOfferLocked(takeOffer with { IsConflict = true });
 		_takeConvertedToConflictId = takeOffer.ComparisonId;
 	}
 
@@ -178,7 +199,7 @@ internal sealed class PlcComparisonState
 			return null;
 		}
 
-		_offer = null;
+		SetOfferLocked(null);
 		return offer;
 	}
 
@@ -213,6 +234,33 @@ internal sealed class PlcComparisonState
 	{
 		_currentComparisonId = 0;
 		_isComparisonRunning = false;
-		_offer = null;
+		SetOfferLocked(null);
+	}
+
+	/// <summary>A comparison task can still answer after the dispose; its offer then reaches nobody.</summary>
+	public void Dispose()
+	{
+		lock (Gate)
+		{
+			if (_disposed)
+			{
+				return;
+			}
+
+			_disposed = true;
+			_isConflictOpen.OnCompleted();
+			_isConflictOpen.Dispose();
+		}
+	}
+
+	private void SetOfferLocked(PlcRecipeOffer? offer)
+	{
+		var wasConflictOpen = _offer is { IsConflict: true };
+		_offer = offer;
+		var isConflictOpen = offer is { IsConflict: true };
+		if (!_disposed && isConflictOpen != wasConflictOpen)
+		{
+			_isConflictOpen.OnNext(isConflictOpen);
+		}
 	}
 }

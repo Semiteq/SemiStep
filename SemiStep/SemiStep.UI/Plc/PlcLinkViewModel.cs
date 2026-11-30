@@ -12,7 +12,7 @@ using SemiStep.UI.Coordinator;
 
 namespace SemiStep.UI.Plc;
 
-/// <summary>The status-bar link slot: one state over the PLC snapshots and the sync toggle's execution.</summary>
+/// <summary>The status-bar link slot: one state over the PLC snapshots, the open conflict and the sync toggle.</summary>
 public sealed class PlcLinkViewModel : ReactiveObject, IDisposable
 {
 	private readonly CompositeDisposable _disposables = [];
@@ -25,13 +25,14 @@ public sealed class PlcLinkViewModel : ReactiveObject, IDisposable
 		IScheduler scheduler)
 	{
 		var latchedSnapshots = coordinator.PlcStateChanged
-			.StartWith(new PlcSessionSnapshot(
-				coordinator.IsConnected ? PlcConnectionState.Connected : PlcConnectionState.Disconnected,
-				coordinator.SyncStatus,
-				coordinator.IsSyncEnabled))
+			.StartWith(coordinator.PlcSnapshot)
 			.Scan(
 				new LatchedSnapshot(PlcSessionSnapshot.InitialState, IsErrorLatched: false),
 				(previous, snapshot) => new LatchedSnapshot(snapshot, Latch(previous.IsErrorLatched, snapshot.SyncStatus)));
+
+		var conflictOpen = coordinator.PlcConflictOpenChanges
+			.StartWith(coordinator.IsPlcConflictOpen)
+			.DistinctUntilChanged();
 
 		var toggleDirection = syncToggle
 			.StartWith(SyncToggleDirection.None)
@@ -42,14 +43,19 @@ public sealed class PlcLinkViewModel : ReactiveObject, IDisposable
 			.StartWith(Unit.Default);
 
 		_view = latchedSnapshots
-			.CombineLatest(toggleDirection, ageTicks, (latched, direction, _) => (latched, direction))
+			.CombineLatest(
+				conflictOpen,
+				toggleDirection,
+				ageTicks,
+				(latched, isConflictOpen, direction, _) => (latched, isConflictOpen, direction))
 			.Select(input => PlcLinkView.Build(
-				Resolve(input.latched, input.direction),
+				Resolve(input.latched, input.isConflictOpen, input.direction),
+				input.latched.Snapshot.NotWrittenCause,
 				address,
 				coordinator.LastExchangeTime,
 				scheduler.Now))
 			.ToProperty(this, x => x.View, initialValue: PlcLinkView.Build(
-				PlcLinkKind.SyncOff, address, lastExchange: null, scheduler.Now))
+				PlcLinkKind.SyncOff, PlcNotWrittenCause.None, address, lastExchange: null, scheduler.Now))
 			.DisposeWith(_disposables);
 	}
 
@@ -70,18 +76,23 @@ public sealed class PlcLinkViewModel : ReactiveObject, IDisposable
 		};
 	}
 
-	private static PlcLinkKind Resolve(LatchedSnapshot latched, SyncToggleDirection direction)
+	/// <summary>The first matching row wins; the order is the one in docs/readme.md, section 4.4.</summary>
+	private static PlcLinkKind Resolve(LatchedSnapshot latched, bool isConflictOpen, SyncToggleDirection direction)
 	{
 		var snapshot = latched.Snapshot;
+		var isLinkUp = snapshot.ConnectionState == PlcConnectionState.Connected;
 
 		return direction switch
 		{
 			SyncToggleDirection.Disabling when snapshot.ConnectionState != PlcConnectionState.Disconnected
 				=> PlcLinkKind.Disconnecting,
-			SyncToggleDirection.Enabling when snapshot.IsSyncEnabled => PlcLinkKind.Connecting,
 			_ when !snapshot.IsSyncEnabled => PlcLinkKind.SyncOff,
-			_ when snapshot.ConnectionState != PlcConnectionState.Connected => PlcLinkKind.NoLink,
+			SyncToggleDirection.Enabling when !isLinkUp => PlcLinkKind.Connecting,
+			_ when !isLinkUp => PlcLinkKind.NoLink,
+			_ when isConflictOpen => PlcLinkKind.Conflict,
+			_ when snapshot.IsWritePaused => PlcLinkKind.Comparing,
 			_ when latched.IsErrorLatched => PlcLinkKind.SyncError,
+			_ when snapshot.NotWrittenCause != PlcNotWrittenCause.None => PlcLinkKind.NotWritten,
 			_ => PlcLinkKind.Connected
 		};
 	}

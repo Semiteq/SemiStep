@@ -17,6 +17,7 @@ using SemiStep.Tests.UI.Helpers;
 using SemiStep.UI.Localization;
 using SemiStep.UI.MainWindow;
 using SemiStep.UI.MessageService;
+using SemiStep.UI.Plc;
 
 using Xunit;
 
@@ -171,6 +172,51 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 		_fixture.PlcSyncService.WritePauseEnds.Should().BeEmpty("the answer belongs to a comparison the drop made stale");
 		_fixture.PlcSyncService.IsWritePaused.Should().BeTrue();
 		_fixture.Coordinator.IsSyncEnabled.Should().BeTrue();
+	}
+
+	[AvaloniaFact]
+	public async Task OpenConflict_ShowsConflictInTheLinkSlot_OverComparing_UntilAnswered()
+	{
+		var answer = new TaskCompletionSource<bool?>();
+		_viewModel.ResolveConflictInteraction.RegisterHandler(async context =>
+			context.SetOutput(await answer.Task));
+
+		await RaiseConflictAsync();
+		PushLink(isWritePaused: true);
+		var whileOpen = _viewModel.PlcLink.View;
+		answer.SetResult(true);
+		await WaitUntilAsync(() => _fixture.PlcSyncService.WritePauseEnds.Count > 0);
+		PushLink(isWritePaused: false);
+
+		whileOpen.Kind.Should().Be(PlcLinkKind.Conflict);
+		whileOpen.IsRedDot.Should().BeTrue();
+		whileOpen.ToolTip.Should().Contain(Resources.LinkConflictHint);
+		_viewModel.PlcLink.View.Kind.Should().Be(PlcLinkKind.Connected);
+	}
+
+	[AvaloniaFact]
+	public async Task OpenConflict_GivesWayToNoLink()
+	{
+		var answer = new TaskCompletionSource<bool?>();
+		_viewModel.ResolveConflictInteraction.RegisterHandler(async context =>
+			context.SetOutput(await answer.Task));
+
+		await RaiseConflictAsync();
+		PushLink(isWritePaused: true, PlcConnectionState.Disconnected);
+
+		_viewModel.PlcLink.View.Kind.Should().Be(PlcLinkKind.NoLink);
+		answer.SetResult(true);
+	}
+
+	/// <summary>The stub sync service emits no snapshots, so a test pushes the one the real coordinator would.</summary>
+	private void PushLink(bool isWritePaused, PlcConnectionState connection = PlcConnectionState.Connected)
+	{
+		_fixture.PlcSyncService.PushPlcState(new PlcSessionSnapshot(
+			connection,
+			PlcSyncStatus.Idle,
+			IsSyncEnabled: true,
+			IsWritePaused: isWritePaused));
+		Dispatcher.UIThread.RunJobs();
 	}
 
 	/// <summary>Turns sync on over a local recipe and raises a reconnect whose PLC recipe differs.</summary>

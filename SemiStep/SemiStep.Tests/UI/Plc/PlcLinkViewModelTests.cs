@@ -182,22 +182,132 @@ public sealed class PlcLinkViewModelTests : IAsyncLifetime
 	{
 		Push(PlcConnectionState.Connected, PlcSyncStatus.Failed, isSyncEnabled: true);
 		Push(PlcConnectionState.Disconnected, PlcSyncStatus.Idle, isSyncEnabled: false);
-		Push(PlcConnectionState.Connected, PlcSyncStatus.OutOfSync, isSyncEnabled: true);
+		Push(new PlcSessionSnapshot(
+			PlcConnectionState.Connected,
+			PlcSyncStatus.OutOfSync,
+			IsSyncEnabled: true,
+			NotWrittenCause: PlcNotWrittenCause.Warnings));
 
-		_viewModel.View.Kind.Should().Be(PlcLinkKind.Connected);
+		_viewModel.View.Kind.Should().Be(PlcLinkKind.NotWritten, "sync off cleared the latch, so the warnings show");
 	}
 
 	[AvaloniaFact]
-	public void RecipeActiveAtConnect_KeepsConnected_AndLogsAnInfoEntry()
+	public void WriteParkedByARun_ShowsNotWritten_AndLogsAnInfoEntry()
 	{
-		Push(PlcConnectionState.Connected, PlcSyncStatus.Idle, isSyncEnabled: true);
+		Push(new PlcSessionSnapshot(
+			PlcConnectionState.Connected,
+			PlcSyncStatus.Synced,
+			IsSyncEnabled: true,
+			NotWrittenCause: PlcNotWrittenCause.RunActive));
 
 		_fixture.PlcSyncService.PushFault(new RecipeActiveError());
 		Dispatcher.UIThread.RunJobs();
 
-		_viewModel.View.Kind.Should().Be(PlcLinkKind.Connected);
+		_viewModel.View.Kind.Should().Be(PlcLinkKind.NotWritten);
 		_fixture.MessagePanel.Entries.Should().ContainSingle()
 			.Which.Severity.Should().Be(MessageSeverity.Info);
+	}
+
+	[AvaloniaFact]
+	public void WritePauseWithTheLinkUp_ShowsComparingWithAHollowDot()
+	{
+		Push(Paused(PlcSyncStatus.Idle));
+
+		_viewModel.View.Kind.Should().Be(PlcLinkKind.Comparing);
+		_viewModel.View.IsHollowDot.Should().BeTrue();
+		_viewModel.View.ToolTip.Should().Contain(Resources.LinkComparingHint);
+	}
+
+	[AvaloniaFact]
+	public void EnableInFlight_WithTheLinkUp_ShowsComparing_NotConnecting()
+	{
+		StartToggle(SyncToggleDirection.Enabling);
+		Push(Paused(PlcSyncStatus.Idle));
+
+		_viewModel.View.Kind.Should().Be(PlcLinkKind.Comparing);
+	}
+
+	[AvaloniaFact]
+	public void WritePauseAfterALinkLoss_ShowsNoLink()
+	{
+		Push(Paused(PlcSyncStatus.Synced) with { ConnectionState = PlcConnectionState.Disconnected });
+
+		_viewModel.View.Kind.Should().Be(PlcLinkKind.NoLink);
+	}
+
+	[AvaloniaFact]
+	public void Comparing_OutranksTheSyncError_AndTheWarnings()
+	{
+		Push(Paused(PlcSyncStatus.Failed));
+		var overTheError = _viewModel.View.Kind;
+
+		Push(Paused(PlcSyncStatus.OutOfSync) with { NotWrittenCause = PlcNotWrittenCause.Warnings });
+
+		new[] { overTheError, _viewModel.View.Kind }.Should().Equal(PlcLinkKind.Comparing, PlcLinkKind.Comparing);
+	}
+
+	[AvaloniaFact]
+	public void SyncError_OutranksNotWritten()
+	{
+		Push(new PlcSessionSnapshot(
+			PlcConnectionState.Connected,
+			PlcSyncStatus.Failed,
+			IsSyncEnabled: true,
+			NotWrittenCause: PlcNotWrittenCause.RunActive));
+
+		_viewModel.View.Kind.Should().Be(PlcLinkKind.SyncError);
+	}
+
+	[AvaloniaTheory]
+	[InlineData(PlcNotWrittenCause.Warnings, PlcSyncStatus.OutOfSync, nameof(Resources.PlcNotWrittenReasonWarnings))]
+	[InlineData(PlcNotWrittenCause.RunActive, PlcSyncStatus.Synced, nameof(Resources.PlcNotWrittenReasonRunActive))]
+	public void NotWritten_ShowsAGreyDot_AndNamesTheCauseInTheToolTip(
+		PlcNotWrittenCause cause,
+		PlcSyncStatus status,
+		string reasonKey)
+	{
+		Push(new PlcSessionSnapshot(PlcConnectionState.Connected, status, IsSyncEnabled: true, NotWrittenCause: cause));
+		var reason = Resources.ResourceManager.GetString(reasonKey, Resources.Culture)!;
+
+		_viewModel.View.Kind.Should().Be(PlcLinkKind.NotWritten);
+		_viewModel.View.Should().Match<PlcLinkView>(view => view.IsGreyDot && !view.IsRedDot && !view.IsHollowDot);
+		_viewModel.View.ToolTip.Should()
+			.Contain(string.Format(CultureInfo.InvariantCulture, Resources.LinkNotWrittenReasonFormat, reason));
+	}
+
+	[AvaloniaFact]
+	public void NewViewModel_StartsFromTheCurrentSnapshot_WithItsPause()
+	{
+		Push(Paused(PlcSyncStatus.Idle));
+
+		using var created = Create(_presetAddress);
+
+		created.View.Kind.Should().Be(PlcLinkKind.Comparing);
+	}
+
+	[AvaloniaFact]
+	public void NotWritten_WithoutACause_NamesNoReason()
+	{
+		var view = PlcLinkView.Build(
+			PlcLinkKind.NotWritten,
+			PlcNotWrittenCause.None,
+			_presetAddress,
+			lastExchange: null,
+			_fixture.Scheduler.Now);
+
+		view.ToolTip.Should().NotContain(Resources.PlcNotWrittenReasonWarnings)
+			.And.NotContain(Resources.PlcNotWrittenReasonRunActive);
+	}
+
+	[AvaloniaTheory]
+	[InlineData(PlcSyncStatus.Idle)]
+	[InlineData(PlcSyncStatus.Syncing)]
+	public void WriteInItsDebounceOrInFlight_StaysConnected(PlcSyncStatus status)
+	{
+		Push(PlcConnectionState.Connected, PlcSyncStatus.Synced, isSyncEnabled: true);
+		Push(PlcConnectionState.Connected, status, isSyncEnabled: true);
+
+		_viewModel.View.Kind.Should().Be(PlcLinkKind.Connected);
 	}
 
 	[AvaloniaTheory]
@@ -267,10 +377,20 @@ public sealed class PlcLinkViewModelTests : IAsyncLifetime
 
 	private void Push(PlcConnectionState connection, PlcSyncStatus status, bool isSyncEnabled)
 	{
-		_fixture.PlcSyncService.SetSyncEnabled(isSyncEnabled);
-		_fixture.PlcSyncService.Status = status;
-		_fixture.PlcSyncService.PushPlcState(new PlcSessionSnapshot(connection, status, isSyncEnabled));
+		Push(new PlcSessionSnapshot(connection, status, isSyncEnabled));
+	}
+
+	private void Push(PlcSessionSnapshot snapshot)
+	{
+		_fixture.PlcSyncService.SetSyncEnabled(snapshot.IsSyncEnabled);
+		_fixture.PlcSyncService.Status = snapshot.SyncStatus;
+		_fixture.PlcSyncService.PushPlcState(snapshot);
 		Dispatcher.UIThread.RunJobs();
+	}
+
+	private static PlcSessionSnapshot Paused(PlcSyncStatus status)
+	{
+		return new PlcSessionSnapshot(PlcConnectionState.Connected, status, IsSyncEnabled: true, IsWritePaused: true);
 	}
 
 	private void StartToggle(SyncToggleDirection direction)

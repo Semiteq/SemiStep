@@ -139,6 +139,49 @@ public sealed class PlcSyncCoordinatorRunEndTests : IDisposable
 		_transport.WriteLog.Should().BeEmpty("disabling sync clears the park");
 	}
 
+	[Fact]
+	public async Task ParkedWrite_ReportsRunActive_UntilTheRunEndWritesIt()
+	{
+		await ParkAsync();
+		var whileParked = PlcSyncCoordinatorNotWrittenTests.Latest(_coordinator).NotWrittenCause;
+
+		PushRecipeActive(false);
+		await TestHelpers.WaitUntilAsync(
+			() => _coordinator.Status == PlcSyncStatus.Synced,
+			_waitTimeout,
+			_pollInterval,
+			TestToken);
+
+		new[] { whileParked, PlcSyncCoordinatorNotWrittenTests.Latest(_coordinator).NotWrittenCause }
+			.Should().Equal(PlcNotWrittenCause.RunActive, PlcNotWrittenCause.None);
+	}
+
+	[Fact]
+	public async Task ResetForDisable_WhileParkedAfterAWrite_ClearsRunActive()
+	{
+		var executionDb = PlcSyncCoordinatorTests.BuildTestConfiguration().Layout.ExecutionDb;
+		var isRunActive = false;
+		_transport.SetReadResponseForDb(executionDb.DbNumber, (_, count) =>
+		{
+			var bytes = new byte[count];
+			bytes[executionDb.RecipeActiveOffset] = Volatile.Read(ref isRunActive) ? (byte)1 : (byte)0;
+			return bytes;
+		});
+		_coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
+		await TestHelpers.WaitUntilAsync(
+			() => _coordinator.Status == PlcSyncStatus.Synced,
+			_waitTimeout,
+			_pollInterval,
+			TestToken);
+		Volatile.Write(ref isRunActive, true);
+		_coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
+		await WaitForRecipeActiveFaultAsync();
+
+		_coordinator.ResetForDisable();
+
+		PlcSyncCoordinatorNotWrittenTests.Latest(_coordinator).NotWrittenCause.Should().Be(PlcNotWrittenCause.None);
+	}
+
 	private async Task ParkAsync()
 	{
 		ReportRunOnFirstPrecheckOnly();

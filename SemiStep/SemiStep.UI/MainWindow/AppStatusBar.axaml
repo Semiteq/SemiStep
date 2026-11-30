@@ -67,6 +67,8 @@
                         <Ellipse Stroke="{DynamicResource SecondaryForegroundBrush}"
                                  StrokeThickness="1"
                                  IsVisible="{Binding PlcLink.View.IsHollowDot}" />
+                        <Ellipse Fill="{DynamicResource SecondaryForegroundBrush}"
+                                 IsVisible="{Binding PlcLink.View.IsGreyDot}" />
                     </Panel>
                     <TextBlock Name="LinkText"
                                Grid.Column="1"

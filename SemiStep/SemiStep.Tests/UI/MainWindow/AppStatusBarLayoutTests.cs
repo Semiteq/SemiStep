@@ -79,6 +79,23 @@ public sealed class AppStatusBarLayoutTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
+	public async Task Slots_KeepTheirWidthAndPosition_WithAConflictOpen()
+	{
+		_window = new StatusBarWindow(_viewModel);
+		var baseline = MeasureSlots();
+		var answer = new TaskCompletionSource<bool?>();
+		_viewModel.ResolveConflictInteraction.RegisterHandler(async context => context.SetOutput(await answer.Task));
+		await RaiseConflictAsync();
+		PushLink(new PlcSessionSnapshot(
+			PlcConnectionState.Connected, PlcSyncStatus.Idle, IsSyncEnabled: true, IsWritePaused: true));
+		_window.Settle();
+
+		_viewModel.PlcLink.View.Kind.Should().Be(PlcLinkKind.Conflict);
+		MeasureSlots().Should().Equal(baseline, "no slot moves or resizes while a conflict is open");
+		answer.SetResult(true);
+	}
+
+	[AvaloniaFact]
 	public void CountsSlotClick_TogglesTheLog()
 	{
 		_window = new StatusBarWindow(_viewModel);
@@ -168,6 +185,25 @@ public sealed class AppStatusBarLayoutTests : IAsyncLifetime
 		(linkText.FontSize, linkText.FontWeight).Should().Be((stateText.FontSize, stateText.FontWeight));
 	}
 
+	private async Task RaiseConflictAsync()
+	{
+		_fixture.SeedRecipe(2);
+		var plcRecipe = RecipeStubs.WithSteps(RecipeTestDriver.WaitActionId, 1);
+		_fixture.S7Service.ManagingAreaToReturn =
+			new PlcManagingAreaState(Committed: true, RecipeLines: plcRecipe.StepCount);
+		_fixture.S7Service.RecipeToReturn = plcRecipe;
+		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+
+		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Connected);
+		await TestHelpers.WaitUntilAsync(
+			() =>
+			{
+				Dispatcher.UIThread.RunJobs();
+				return _fixture.Coordinator.IsPlcConflictOpen;
+			},
+			TestContext.Current.CancellationToken);
+	}
+
 	private void ShowMessages(int errors, int warnings)
 	{
 		var reasons = Enumerable.Range(0, errors).Select(i => (IReason)new Error($"e{i}"))
@@ -185,6 +221,13 @@ public sealed class AppStatusBarLayoutTests : IAsyncLifetime
 		yield return ("sync off", () => PushLink(PlcConnectionState.Disconnected, PlcSyncStatus.Idle, isSyncEnabled: false));
 		yield return ("connecting", () => StartEnable(enableGate));
 		yield return ("connected", () => FinishEnable(enableGate));
+		yield return ("comparing", () => PushLink(new PlcSessionSnapshot(
+			PlcConnectionState.Connected, PlcSyncStatus.Idle, IsSyncEnabled: true, IsWritePaused: true)));
+		yield return ("not written", () => PushLink(new PlcSessionSnapshot(
+			PlcConnectionState.Connected,
+			PlcSyncStatus.OutOfSync,
+			IsSyncEnabled: true,
+			NotWrittenCause: PlcNotWrittenCause.Warnings)));
 		yield return ("sync error", () => PushLink(PlcConnectionState.Connected, PlcSyncStatus.Failed, isSyncEnabled: true));
 		yield return ("no link", () => PushLink(PlcConnectionState.Disconnected, PlcSyncStatus.Synced, isSyncEnabled: true));
 		yield return ("connected again", () => PushLink(PlcConnectionState.Connected, PlcSyncStatus.Synced, isSyncEnabled: true));
@@ -226,8 +269,13 @@ public sealed class AppStatusBarLayoutTests : IAsyncLifetime
 
 	private void PushLink(PlcConnectionState connection, PlcSyncStatus status, bool isSyncEnabled)
 	{
-		_fixture.PlcSyncService.SetSyncEnabled(isSyncEnabled);
-		_fixture.PlcSyncService.PushPlcState(new PlcSessionSnapshot(connection, status, isSyncEnabled));
+		PushLink(new PlcSessionSnapshot(connection, status, isSyncEnabled));
+	}
+
+	private void PushLink(PlcSessionSnapshot snapshot)
+	{
+		_fixture.PlcSyncService.SetSyncEnabled(snapshot.IsSyncEnabled);
+		_fixture.PlcSyncService.PushPlcState(snapshot);
 	}
 
 	private Dictionary<string, Rect> MeasureSlots()

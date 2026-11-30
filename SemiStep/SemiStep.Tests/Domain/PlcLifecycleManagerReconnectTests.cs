@@ -14,6 +14,7 @@ using SemiStep.Core.Plc.State;
 using SemiStep.Core.Plc.Sync.Ownership;
 using SemiStep.Core.Recipes;
 using SemiStep.Core.Recipes.Clipboard;
+using SemiStep.Core.Recipes.Errors;
 using SemiStep.Core.Recipes.Import;
 using SemiStep.Tests.Core.Helpers;
 using SemiStep.Tests.Helpers;
@@ -30,6 +31,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 	private const int WaitActionId = 10;
 	private const int RieEtchActionId = 300;
 	private const string CommentKey = "comment";
+	private const float DurationAboveTimeMaximum = 100_000f;
 
 	private static async Task<(
 		PlcLifecycleManager Plc,
@@ -537,5 +539,56 @@ public sealed class PlcLifecycleManagerReconnectTests
 		var conflictFired = await ReconcileAndReportConflictAsync(plc, s7Service, syncService, plcRecipe);
 
 		conflictFired.Should().BeTrue("a missing local key matches only the type default, not a value the PLC holds");
+	}
+
+	[Fact]
+	public async Task ResolveConflict_TakePlcRecipeFailingAnalysis_LeavesSessionUnchanged()
+	{
+		var (plc, session, s7Service, syncService, _, _) = await BuildAsync();
+
+		var result = await TakeConflictingPlcRecipeAsync(
+			plc, session, s7Service, syncService, RecipeStubs.LoopsNestedDeeperThanLimit());
+
+		result.HasError<MaxLoopNestingDepthExceededError>().Should().BeTrue();
+	}
+
+	[Fact]
+	public async Task ResolveConflict_TakePlcRecipeFailingImportCheck_LeavesSessionUnchanged()
+	{
+		var (plc, session, s7Service, syncService, _, _) = await BuildAsync();
+		var plcRecipe = Recipe.Empty.AppendStep(
+			new Step(WaitActionId, []).WithProperty(
+				RecipeTestDriver.StepDurationColumn, PropertyValue.FromFloat(DurationAboveTimeMaximum)));
+
+		var result = await TakeConflictingPlcRecipeAsync(plc, session, s7Service, syncService, plcRecipe);
+
+		result.HasError<AtStepError>(error => error.StepNumber == 1).Should().BeTrue();
+	}
+
+	/// <summary>Raises a conflict over a saved local recipe with undo history, then takes the PLC recipe.</summary>
+	private static async Task<Result> TakeConflictingPlcRecipeAsync(
+		PlcLifecycleManager plc,
+		RecipeSession session,
+		StubS7Service s7Service,
+		StubPlcSyncService syncService,
+		Recipe plcRecipe)
+	{
+		session.AppendStep(WaitActionId).IsSuccess.Should().BeTrue();
+		session.AppendStep(WaitActionId).IsSuccess.Should().BeTrue();
+		session.MarkSaved();
+		var snapshotBefore = session.Snapshot;
+		var conflictFired = await ReconcileAndReportConflictAsync(plc, s7Service, syncService, plcRecipe);
+		conflictFired.Should().BeTrue();
+		var notificationsBefore = syncService.NotifyRecipeChangedCallCount;
+
+		var result = plc.ResolveConflict(keepLocal: false);
+
+		result.IsFailed.Should().BeTrue();
+		session.Snapshot.Should().BeSameAs(snapshotBefore);
+		session.CanUndo.Should().BeTrue();
+		session.IsDirty.Should().BeFalse();
+		syncService.NotifyRecipeChangedCallCount.Should().Be(notificationsBefore);
+
+		return result;
 	}
 }

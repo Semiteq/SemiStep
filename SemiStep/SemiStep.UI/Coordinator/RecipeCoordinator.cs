@@ -228,7 +228,11 @@ public sealed class RecipeCoordinator : IDisposable
 
 		var result = _plc.ResolveConflict(keepLocal);
 
-		if (!keepLocal && result.IsSuccess)
+		if (result.IsFailed)
+		{
+			_logger.LogWarning("PLC recipe conflict resolution failed: {Errors}", result.FormatErrors());
+		}
+		else if (!keepLocal)
 		{
 			DispatchMutation(new MutationSignal.RecipeReplaced());
 		}

@@ -103,8 +103,8 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 		{
 			// A recipe whose loop nesting exceeds RecipeAnalyzer.MaxLoopDepth (3) passes
 			// ImportedRecipeValidator (which only checks per-step property validity, not loop
-			// structure) but FAILS RecipeAnalyzer.Analyze. Such a load stores a FAILED snapshot
-			// as the current one, whose IError reasons must NOT leak into the validation panel.
+			// structure) but FAILS RecipeAnalyzer.Analyze. Such a load leaves the session
+			// unchanged, and its IError reasons must NOT leak into the validation panel.
 			var deeplyNestedRecipe = BuildRecipeWithLoopNesting(4);
 			(await csvService.SaveAsync(deeplyNestedRecipe, tempFilePath))
 				.EnsureSuccess("Writing the deeply-nested CSV fixture");

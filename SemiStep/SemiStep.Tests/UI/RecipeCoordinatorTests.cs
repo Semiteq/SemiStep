@@ -5,6 +5,7 @@ using AwesomeAssertions;
 using SemiStep.Core.Plc.State;
 using SemiStep.Core.Plc.Sync;
 using SemiStep.Core.Recipes;
+using SemiStep.Core.Recipes.Errors;
 using SemiStep.Tests.Core.Helpers;
 using SemiStep.Tests.Helpers;
 using SemiStep.Tests.UI.Helpers;
@@ -488,5 +489,32 @@ public sealed class RecipeCoordinatorTests : IAsyncLifetime
 		_fixture.MessagePanel.Entries.Should().ContainSingle(
 				"a rejected mutation never reaches RaiseMutatedSafely, so the operation error survives")
 			.Which.Severity.Should().Be(MessageSeverity.Error);
+	}
+
+	[AvaloniaFact]
+	public async Task ResolveConflict_TakePlcRecipeFailingAnalysis_EmitsNoSignalAndLeavesSessionUnchanged()
+	{
+		_fixture.SeedRecipe(2);
+		var recipeBefore = _fixture.Coordinator.CurrentRecipe;
+		var conflictFired = false;
+		_fixture.Plc.PlcRecipeConflictDetected += (_, _) => conflictFired = true;
+		var plcRecipe = RecipeStubs.LoopsNestedDeeperThanLimit();
+		_fixture.S7Service.ManagingAreaToReturn =
+			new PlcManagingAreaState(Committed: true, RecipeLines: plcRecipe.StepCount);
+		_fixture.S7Service.RecipeToReturn = plcRecipe;
+		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Connected);
+		await TestHelpers.WaitUntilAsync(
+			() => conflictFired,
+			cancellationToken: TestContext.Current.CancellationToken);
+		var sink = new RecordingRecipeSink();
+		_fixture.Coordinator.Mutated += sink.OnMutation;
+
+		var result = _fixture.Coordinator.ResolveConflict(keepLocal: false);
+
+		result.HasError<MaxLoopNestingDepthExceededError>().Should().BeTrue();
+		sink.Signals.Should().BeEmpty();
+		_fixture.Coordinator.CurrentRecipe.Should().BeSameAs(recipeBefore);
+		_fixture.Coordinator.CanUndo.Should().BeTrue();
 	}
 }

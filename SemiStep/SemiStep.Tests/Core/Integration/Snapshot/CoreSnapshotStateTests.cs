@@ -23,18 +23,16 @@ public sealed class CoreSnapshotStateTests(CoreFixture fixture) : IClassFixture<
 		driver.IsValid.Should().BeFalse("unclosed For loops block validity");
 
 		var stepCountBeforeRejection = fixture.Session.Current.StepCount;
-		var lastValidStepCountBeforeRejection = fixture.Session.LastValidRecipe.StepCount;
 
 		var result = fixture.Session.AppendStep(RecipeTestDriver.EndForLoopActionId);
 
 		result.IsFailed.Should().BeTrue("closing a 4th nested loop exceeds the maximum nesting depth");
 		driver.IsValid.Should().BeFalse("mutation was rejected, state still has unclosed For loops");
 		fixture.Session.Current.StepCount.Should().Be(stepCountBeforeRejection, "rejected mutation must not change the recipe");
-		fixture.Session.LastValidRecipe.StepCount.Should().Be(lastValidStepCountBeforeRejection, "last valid recipe must not change when mutation is rejected");
 	}
 
 	[Fact]
-	public void LastValidRecipe_UpdatesAfterFix()
+	public void ClosingTheLoop_MakesTheRecipeValid()
 	{
 		fixture.Session.Reset();
 		var driver = new RecipeTestDriver(fixture.Session);
@@ -45,6 +43,6 @@ public sealed class CoreSnapshotStateTests(CoreFixture fixture) : IClassFixture<
 		driver.AddEndFor();
 		driver.IsValid.Should().BeTrue("adding EndFor closes the loop");
 
-		fixture.Session.LastValidRecipe.StepCount.Should().Be(3);
+		fixture.Session.Current.StepCount.Should().Be(3);
 	}
 }

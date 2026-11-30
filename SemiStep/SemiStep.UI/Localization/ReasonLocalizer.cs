@@ -52,6 +52,15 @@ public static class ReasonLocalizer
 			WriteVerificationFailedError error => Format(
 				Resources.ErrorWriteVerificationFailed, error.Attempts),
 			PlcCommandFailedError => Resources.ErrorPlcCommandFailed,
+			ComparisonReadsFailedError => Resources.SyncOffComparisonReadsFailed,
+			ConflictUnresolvedError { DialogShowFailed: true } => Format(
+				Resources.SyncOffConflictDialogShowFailedFormat,
+				Resources.PlcConflictDialogShowFailed,
+				Resources.SyncOffConflictUnresolved),
+			ConflictUnresolvedError => Resources.SyncOffConflictUnresolved,
+			PlcRecipeNotLoadedError error => Format(
+				Resources.SyncOffPlcRecipeNotLoadedFormat,
+				string.Join("; ", error.Causes.Select(Localize))),
 			OwnedByAnotherInstanceError error => Format(
 				Resources.ErrorOwnedByAnotherInstance,
 				error.Holder.UserName,

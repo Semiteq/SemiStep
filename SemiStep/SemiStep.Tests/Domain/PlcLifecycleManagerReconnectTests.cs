@@ -88,7 +88,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 		return converter.ToRecipe(converter.FromRecipe(recipe).Value).Value;
 	}
 
-	private static async Task<bool> ReconcileAndReportConflictAsync(
+	private static async Task<PlcRecipeConflict?> ReconcileAndReportConflictAsync(
 		PlcLifecycleManager plc,
 		StubS7Service s7Service,
 		StubPlcSyncService syncService,
@@ -100,17 +100,17 @@ public sealed class PlcLifecycleManagerReconnectTests
 		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
 		enableResult.IsSuccess.Should().BeTrue();
 
-		var conflictFired = false;
-		plc.PlcRecipeConflictDetected += (_, _) => conflictFired = true;
-		var countBeforeStateChange = syncService.NotifyRecipeChangedCallCount;
+		PlcRecipeConflict? conflict = null;
+		plc.PlcRecipeConflictDetected += raised => conflict = raised;
+		var endsBeforeStateChange = syncService.WritePauseEnds.Count;
 
 		s7Service.RaiseStateChanged(PlcConnectionState.Connected);
 
 		await TestHelpers.WaitUntilAsync(
-			() => conflictFired || syncService.NotifyRecipeChangedCallCount > countBeforeStateChange,
+			() => conflict is not null || syncService.WritePauseEnds.Count > endsBeforeStateChange,
 			cancellationToken: TestContext.Current.CancellationToken);
 
-		return conflictFired;
+		return conflict;
 	}
 
 	private static async Task AssertIdenticalOutcomeLoggedAsync(RecordingLogger<PlcLifecycleManager> logger)
@@ -146,10 +146,10 @@ public sealed class PlcLifecycleManagerReconnectTests
 
 		Recipe? conflictLocalRecipe = null;
 		Recipe? conflictPlcRecipe = null;
-		plc.PlcRecipeConflictDetected += (local, plcRec) =>
+		plc.PlcRecipeConflictDetected += conflict =>
 		{
-			conflictLocalRecipe = local;
-			conflictPlcRecipe = plcRec;
+			conflictLocalRecipe = conflict.Local;
+			conflictPlcRecipe = conflict.Plc;
 		};
 
 		s7Service.RaiseStateChanged(PlcConnectionState.Connected);
@@ -180,16 +180,15 @@ public sealed class PlcLifecycleManagerReconnectTests
 		enableResult.IsSuccess.Should().BeTrue();
 
 		var conflictFired = false;
-		plc.PlcRecipeConflictDetected += (_, _) => conflictFired = true;
-
-		var countBeforeStateChange = syncService.NotifyRecipeChangedCallCount;
+		plc.PlcRecipeConflictDetected += _ => conflictFired = true;
 
 		s7Service.RaiseStateChanged(PlcConnectionState.Connected);
 
 		await TestHelpers.WaitUntilAsync(
-			() => syncService.NotifyRecipeChangedCallCount > countBeforeStateChange,
+			() => syncService.WritePauseEnds.Count > 0,
 			cancellationToken: TestContext.Current.CancellationToken);
 
+		syncService.WritePauseEnds.Should().ContainSingle().Which.Recipe.Should().BeSameAs(session.Current);
 		conflictFired.Should().BeFalse(
 			"identical PLC and PC recipe content must not raise PlcRecipeConflictDetected");
 	}
@@ -204,16 +203,14 @@ public sealed class PlcLifecycleManagerReconnectTests
 		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
 		enableResult.IsSuccess.Should().BeTrue();
 
-		var countBeforeStateChange = syncService.NotifyRecipeChangedCallCount;
-
 		s7Service.RaiseStateChanged(PlcConnectionState.Connected);
 
 		await TestHelpers.WaitUntilAsync(
-			() => syncService.NotifyRecipeChangedCallCount > countBeforeStateChange,
+			() => syncService.WritePauseEnds.Count > 0,
 			cancellationToken: TestContext.Current.CancellationToken);
 
-		syncService.NotifyRecipeChangedCallCount.Should().BeGreaterThan(countBeforeStateChange,
-			"when committed=false the manager must push the local recipe to the PLC via NotifyRecipeChanged");
+		syncService.WritePauseEnds.Should().ContainSingle().Which.Recipe.Should().NotBeNull(
+			"when committed=false the comparison ends the write pause with a write of the local recipe");
 	}
 
 	[Fact]
@@ -364,10 +361,10 @@ public sealed class PlcLifecycleManagerReconnectTests
 	[Fact]
 	public async Task EnableSync_WhenConnectedFiresDuringConnect_AndVersionMismatches_DoesNotReadOrApply()
 	{
-		var (plc, _, s7Service, _, _, _) = await BuildAsync();
+		var (plc, _, s7Service, syncService, _, _) = await BuildAsync();
 
-		// Mirror the real S7Service: Connected is published synchronously inside ConnectAsync,
-		// triggering reconnect reconciliation before the EnableSync version handshake finishes.
+		// Mirror the real S7Service: Connected is published synchronously inside ConnectAsync, before the
+		// EnableSync version handshake finishes.
 		s7Service.RaiseConnectedDuringConnect = true;
 		s7Service.ProtocolVersionToReturn = Result.Ok(2);
 		s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 1);
@@ -377,18 +374,10 @@ public sealed class PlcLifecycleManagerReconnectTests
 
 		enableResult.IsFailed.Should().BeTrue("a version mismatch must fail EnableSync");
 		enableResult.HasError<ProtocolVersionMismatchError>().Should().BeTrue();
-
-		// Wait until both the EnableSync handshake and the fire-and-forget reconciliation triggered
-		// during connect have disconnected on the version mismatch. Both abort via the same
-		// FailProtocolVersionHandshakeAsync path that disconnects before reading the managing area,
-		// so two disconnects deterministically signal that reconciliation has fully aborted.
-		await TestHelpers.WaitUntilAsync(
-			() => s7Service.DisconnectCallCount == 2,
-			cancellationToken: TestContext.Current.CancellationToken);
-
+		s7Service.DisconnectCallCount.Should().Be(1, "only the switch reports the mismatch and disconnects");
 		s7Service.ReadManagingAreaCallCount.Should().Be(0,
-			"reconnect reconciliation triggered by Connected-during-connect must gate on the version "
-			+ "check and never read the managing area or apply a recipe on a version mismatch");
+			"the first-connect comparison starts only after the version read passed");
+		syncService.WritePauseEnds.Should().BeEmpty("nothing is written to a mismatched PLC");
 	}
 
 	[Fact]
@@ -466,9 +455,9 @@ public sealed class PlcLifecycleManagerReconnectTests
 
 		var plcRecipe = RoundTripThroughPlcData(converter, localRecipe);
 
-		var conflictFired = await ReconcileAndReportConflictAsync(plc, s7Service, syncService, plcRecipe);
+		var conflict = await ReconcileAndReportConflictAsync(plc, s7Service, syncService, plcRecipe);
 
-		conflictFired.Should().BeFalse(
+		conflict.Should().BeNull(
 			"a blank comment cell and the empty string the PLC holds are the same PLC data");
 		await AssertIdenticalOutcomeLoggedAsync(logger);
 	}
@@ -484,9 +473,9 @@ public sealed class PlcLifecycleManagerReconnectTests
 		var plcRecipe = Recipe.Empty.AppendStep(
 			roundTrip.Steps[0].WithProperty(RecipeTestDriver.StepDurationColumn, PropertyValue.FromFloat(11f)));
 
-		var conflictFired = await ReconcileAndReportConflictAsync(plc, s7Service, syncService, plcRecipe);
+		var conflict = await ReconcileAndReportConflictAsync(plc, s7Service, syncService, plcRecipe);
 
-		conflictFired.Should().BeTrue("a step duration that differs in the PLC is a different recipe");
+		conflict.Should().NotBeNull("a step duration that differs in the PLC is a different recipe");
 	}
 
 	[Fact]
@@ -498,9 +487,9 @@ public sealed class PlcLifecycleManagerReconnectTests
 
 		var plcRecipe = RoundTripThroughPlcData(converter, session.Current);
 
-		var conflictFired = await ReconcileAndReportConflictAsync(plc, s7Service, syncService, plcRecipe);
+		var conflict = await ReconcileAndReportConflictAsync(plc, s7Service, syncService, plcRecipe);
 
-		conflictFired.Should().BeFalse(
+		conflict.Should().BeNull(
 			"inactive capacitor columns are written as zero, which is what the PLC holds");
 		await AssertIdenticalOutcomeLoggedAsync(logger);
 	}
@@ -516,9 +505,9 @@ public sealed class PlcLifecycleManagerReconnectTests
 		session.LoadAsCurrent(localRecipe).IsSuccess.Should().BeTrue();
 		var plcRecipe = RoundTripThroughPlcData(converter, BuildWaitRecipeWithoutCommentKey());
 
-		var conflictFired = await ReconcileAndReportConflictAsync(plc, s7Service, syncService, plcRecipe);
+		var conflict = await ReconcileAndReportConflictAsync(plc, s7Service, syncService, plcRecipe);
 
-		conflictFired.Should().BeTrue("a local recipe the PC cannot encode is not proven equal to the PLC");
+		conflict.Should().NotBeNull("a local recipe the PC cannot encode is not proven equal to the PLC");
 		logger.Snapshot()
 			.Where(entry => entry.Level == LogLevel.Warning && entry.Properties.ContainsKey("StepNumber"))
 			.Should().ContainSingle()
@@ -536,9 +525,9 @@ public sealed class PlcLifecycleManagerReconnectTests
 		var plcRecipe = Recipe.Empty.AppendStep(
 			roundTrip.Steps[0].WithProperty(CommentKey, PropertyValue.FromString("x")));
 
-		var conflictFired = await ReconcileAndReportConflictAsync(plc, s7Service, syncService, plcRecipe);
+		var conflict = await ReconcileAndReportConflictAsync(plc, s7Service, syncService, plcRecipe);
 
-		conflictFired.Should().BeTrue("a missing local key matches only the type default, not a value the PLC holds");
+		conflict.Should().NotBeNull("a missing local key matches only the type default, not a value the PLC holds");
 	}
 
 	[Fact]
@@ -566,7 +555,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 	}
 
 	/// <summary>Raises a conflict over a saved local recipe with undo history, then takes the PLC recipe.</summary>
-	private static async Task<Result> TakeConflictingPlcRecipeAsync(
+	private static async Task<Result<bool>> TakeConflictingPlcRecipeAsync(
 		PlcLifecycleManager plc,
 		RecipeSession session,
 		StubS7Service s7Service,
@@ -577,11 +566,11 @@ public sealed class PlcLifecycleManagerReconnectTests
 		session.AppendStep(WaitActionId).IsSuccess.Should().BeTrue();
 		session.MarkSaved();
 		var snapshotBefore = session.Snapshot;
-		var conflictFired = await ReconcileAndReportConflictAsync(plc, s7Service, syncService, plcRecipe);
-		conflictFired.Should().BeTrue();
+		var conflict = await ReconcileAndReportConflictAsync(plc, s7Service, syncService, plcRecipe);
+		conflict.Should().NotBeNull();
 		var notificationsBefore = syncService.NotifyRecipeChangedCallCount;
 
-		var result = plc.ResolveConflict(keepLocal: false);
+		var result = plc.ResolveConflict(conflict.ComparisonId, PlcConflictAnswer.TakePlc);
 
 		result.IsFailed.Should().BeTrue();
 		session.Snapshot.Should().BeSameAs(snapshotBefore);

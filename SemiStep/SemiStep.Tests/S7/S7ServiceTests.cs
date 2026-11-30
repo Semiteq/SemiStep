@@ -115,6 +115,48 @@ public sealed class S7ServiceTests
 	}
 
 	[Fact]
+	public async Task DeclareLinkLost_ClosesTheClient_EmitsDisconnected_AndReconnects()
+	{
+		var configuration = BuildConfiguration(keepAliveIntervalMs: 100000, pollingIntervalMs: 100000);
+		var (service, driver) = BuildService(configuration);
+		var emittedStates = new List<PlcConnectionState>();
+		service.StateChanged += emittedStates.Add;
+		await service.ConnectAsync(PlcConnectionSettings.Default);
+
+		service.DeclareLinkLost();
+
+		await TestHelpers.WaitUntilAsync(
+			() => emittedStates.Contains(PlcConnectionState.Disconnected),
+			cancellationToken: TestContext.Current.CancellationToken);
+		driver.IsConnected.Should().BeFalse("a failed comparison read closes the client, as a passed deadline does");
+		await TestHelpers.WaitUntilAsync(
+			() => driver.ConnectCount >= 2,
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		await service.DisposeAsync();
+	}
+
+	[Fact]
+	public async Task DeclareLinkLost_WhenTheCloseThrows_StillEmitsDisconnected_AndReconnects()
+	{
+		var configuration = BuildConfiguration(keepAliveIntervalMs: 100000, pollingIntervalMs: 100000);
+		var (service, driver) = BuildService(configuration);
+		var emittedStates = new List<PlcConnectionState>();
+		service.StateChanged += emittedStates.Add;
+		await service.ConnectAsync(PlcConnectionSettings.Default);
+		driver.DisconnectException = new IOException("close failed");
+
+		service.DeclareLinkLost();
+
+		await TestHelpers.WaitUntilAsync(
+			() => emittedStates.Contains(PlcConnectionState.Disconnected) && driver.ConnectCount >= 2,
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		driver.DisconnectException = null;
+		await service.DisposeAsync();
+	}
+
+	[Fact]
 	public async Task ExecutionMonitorCallback_WhenPlcNotConnected_EmitsDisconnected()
 	{
 		var configuration = BuildConfiguration(keepAliveIntervalMs: 100000, pollingIntervalMs: 50);

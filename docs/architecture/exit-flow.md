@@ -34,7 +34,11 @@ app exit now routes through `MainWindow.Close()` and runs the dirty guard.
 A recipe write runs on its own cancellation token, separate from the sync debounce. A sync disable
 does not cancel it: `PlcLifecycleManager.DisableSync` waits for it up to 5 s, then disconnects, then
 releases the sync ownership lease. The write therefore ends whole unless the connection drops, the
-PLC stalls past the bound, or the process dies. The exit keeps the same order, see
+PLC stalls past the bound, or the process dies. Sync on and sync off run one at a time behind one gate
+in `PlcSyncSwitch`. A turn-off the app makes by itself takes the same path; it is posted to the thread
+pool, so neither the reconnect comparison nor the reconnect loop waits for it. When it runs,
+`PlcComparisonState.IsDue` checks it again: it does nothing when sync is already off, when sync was
+turned off and on since it was posted, or, for the three-failure cap, when a later comparison decided. The exit keeps the same order, see
 [Service teardown at exit](#service-teardown-at-exit).
 
 ## Service teardown at exit

@@ -18,7 +18,7 @@ and the PLC disagree without saying so:
 After this work, one rule holds everywhere: while sync is on, the PLC gets only the screen recipe,
 and only after the operator could see any difference. The link slot never claims the PLC matches
 when it does not. When the app cannot keep this true, it turns sync off and says why in the
-notification panel, which keeps the message until the operator dismisses it. A dialog appears only
+notification panel, which keeps the message until sync is turned on again. A dialog appears only
 when the operator has a choice to make. A local file changes only when the operator saves.
 
 Scope guard:

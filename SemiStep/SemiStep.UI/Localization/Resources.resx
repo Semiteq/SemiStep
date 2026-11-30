@@ -475,9 +475,6 @@
   <data name="RunBlocksOpenOrNew" xml:space="preserve">
     <value>A recipe is running: a recipe cannot be opened or created.</value>
   </data>
-  <data name="PlcReconnect" xml:space="preserve">
-    <value>PLC reconnect</value>
-  </data>
   <data name="StepFormat" xml:space="preserve">
     <value>Step {0}</value>
   </data>
@@ -807,5 +804,20 @@
   </data>
   <data name="EditorEnterNumber" xml:space="preserve">
     <value>enter a number from {0} to {1}</value>
+  </data>
+  <data name="SyncOffComparisonReadsFailed" xml:space="preserve">
+    <value>Could not read the recipe from the PLC. Sync is turned off.</value>
+  </data>
+  <data name="SyncOffConflictUnresolved" xml:space="preserve">
+    <value>Sync is turned off: the recipe conflict is not resolved.</value>
+  </data>
+  <data name="SyncOffConflictDialogShowFailedFormat" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="SyncOffPlcRecipeNotLoadedFormat" xml:space="preserve">
+    <value>The PLC recipe was not loaded: {0}. Sync is turned off.</value>
+  </data>
+  <data name="PlcFaultReportFailed" xml:space="preserve">
+    <value>Failed to report a PLC fault</value>
   </data>
 </root>

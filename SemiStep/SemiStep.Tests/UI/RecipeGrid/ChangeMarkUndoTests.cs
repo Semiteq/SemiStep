@@ -189,6 +189,9 @@ public sealed class ChangeMarkUndoTests : IAsyncLifetime
 		var plcRecipe = new Recipe([.. CurrentRecipe.Steps]);
 		ChangeAction(0, RecipeTestDriver.ForLoopActionId);
 		_fixture.Coordinator.RemoveSteps([0, 1, 2]);
+
+		// An empty recipe with unsaved changes gets the conflict, not the take.
+		_fixture.Session.MarkSaved();
 		_fixture.S7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 3);
 		_fixture.S7Service.RecipeToReturn = plcRecipe;
 		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();

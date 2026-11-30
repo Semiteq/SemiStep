@@ -12,8 +12,8 @@ using SemiStep.Core.Recipes;
 namespace SemiStep.Core.Plc.Sync;
 
 /// <summary>
-/// The sync state machine: status, debounce, pending recipe, in-flight attempt and its write token
-/// under one state lock.
+/// The sync state machine: status, debounce, pending recipe, in-flight attempt, its write token and the write
+/// pause under one state lock.
 /// </summary>
 internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 {
@@ -41,6 +41,8 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 	private bool _isLatestRecipeValid;
 	private bool _isParkedUntilRunEnd;
 	private bool _hasRunEndedDuringAttempt;
+	private bool _isWritePaused;
+	private bool _hasRecipeSincePauseStart;
 	private CancellationTokenSource? _debounceCts;
 	private CancellationTokenSource? _runningAttempt;
 	private CancellationTokenSource? _writeCts;
@@ -94,14 +96,23 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 
 	public IObservable<IError> Faults => _faults;
 
+	/// <summary>
+	/// Ignored while sync is off: the caller checks the flag before it notifies, and a turn-off can land in between.
+	/// </summary>
 	public void NotifyRecipeChanged(Recipe recipe, bool isValid)
 	{
 		if (!isValid)
 		{
 			Transition(() =>
 			{
+				if (!_isSyncEnabled)
+				{
+					return default;
+				}
+
 				_pendingRecipe = null;
 				_isLatestRecipeValid = false;
+				_hasRecipeSincePauseStart = true;
 				return new TransitionResult(SetStatusLocked(PlcSyncStatus.OutOfSync), null, null);
 			});
 			return;
@@ -109,8 +120,20 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 
 		StartDebounceWhen(() =>
 		{
+			if (!_isSyncEnabled)
+			{
+				return false;
+			}
+
 			_pendingRecipe = recipe;
 			_isLatestRecipeValid = true;
+			_hasRecipeSincePauseStart = true;
+			if (_isWritePaused)
+			{
+				_logger.LogDebug("Write pause holds, keeping the new recipe");
+				return false;
+			}
+
 			if (_runningAttempt is null)
 			{
 				return true;
@@ -121,12 +144,43 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 		});
 	}
 
+	/// <summary>Sync on starts a write pause; only a comparison outcome ends it.</summary>
 	public void SetSyncEnabled(bool value)
 	{
 		Transition(() =>
 		{
 			_isSyncEnabled = value;
-			return new TransitionResult(SnapshotLocked(), null, null);
+			var retired = value ? BeginWritePauseLocked() : null;
+			_isWritePaused = value;
+			return new TransitionResult(SnapshotLocked(), null, retired);
+		});
+	}
+
+	public void EndWritePause(Recipe screenRecipe, bool isValid)
+	{
+		Transition(() =>
+		{
+			var isNotifiedDuringPause = _isWritePaused && _hasRecipeSincePauseStart;
+			_isWritePaused = false;
+			if (!isNotifiedDuringPause)
+			{
+				_pendingRecipe = isValid ? screenRecipe : null;
+				_isLatestRecipeValid = isValid;
+			}
+
+			var snapshot = _isLatestRecipeValid ? null : SetStatusLocked(PlcSyncStatus.OutOfSync);
+			var retired = _pendingRecipe is not null && _runningAttempt is null ? StartDebounceLocked() : null;
+			return new TransitionResult(snapshot, null, retired);
+		});
+	}
+
+	public void EndWritePauseWithoutWrite()
+	{
+		Transition(() =>
+		{
+			_isWritePaused = false;
+			_pendingRecipe = null;
+			return default;
 		});
 	}
 
@@ -152,9 +206,18 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 			return new TransitionResult(
 				snapshot,
 				new ConnectionLostError(),
-				CancelAttemptLocked(),
+				BeginWritePauseLocked(),
 				TakeWriteSourceLocked());
 		});
+	}
+
+	/// <summary>Drops a debounced write; the caller decides whether to cancel the token of a write in flight.</summary>
+	private CancellationTokenSource? BeginWritePauseLocked()
+	{
+		_isWritePaused = true;
+		_hasRecipeSincePauseStart = false;
+
+		return CancelAttemptLocked();
 	}
 
 	public async Task WaitForPendingSyncAsync(CancellationToken ct = default)
@@ -439,7 +502,7 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 	private TransitionResult CompleteWriteLocked()
 	{
 		var snapshot = SetStatusLocked(PlcSyncStatus.Synced);
-		if (_pendingRecipe is null)
+		if (_pendingRecipe is null || _isWritePaused)
 		{
 			_runningAttempt = null;
 			return new TransitionResult(snapshot, null, null);
@@ -484,7 +547,7 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 			_pendingRecipe ??= recipeToSync;
 		}
 
-		if (_hasRunEndedDuringAttempt && _pendingRecipe is not null)
+		if (_hasRunEndedDuringAttempt && _pendingRecipe is not null && !_isWritePaused)
 		{
 			return new TransitionResult(null, recipeActive, StartDebounceLocked());
 		}
@@ -504,7 +567,7 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 				return false;
 			}
 
-			return _isParkedUntilRunEnd && _pendingRecipe is not null;
+			return _isParkedUntilRunEnd && _pendingRecipe is not null && !_isWritePaused;
 		});
 	}
 
@@ -518,7 +581,7 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 			}
 
 			_runningAttempt = null;
-			return _pendingRecipe is not null;
+			return _pendingRecipe is not null && !_isWritePaused;
 		});
 	}
 

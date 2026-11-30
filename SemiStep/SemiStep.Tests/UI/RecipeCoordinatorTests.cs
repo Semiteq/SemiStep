@@ -2,6 +2,7 @@
 
 using AwesomeAssertions;
 
+using SemiStep.Core.Plc;
 using SemiStep.Core.Plc.State;
 using SemiStep.Core.Plc.Sync;
 using SemiStep.Core.Recipes;
@@ -496,8 +497,8 @@ public sealed class RecipeCoordinatorTests : IAsyncLifetime
 	{
 		_fixture.SeedRecipe(2);
 		var recipeBefore = _fixture.Coordinator.CurrentRecipe;
-		var conflictFired = false;
-		_fixture.Plc.PlcRecipeConflictDetected += (_, _) => conflictFired = true;
+		PlcRecipeConflict? conflict = null;
+		_fixture.Plc.PlcRecipeConflictDetected += raised => conflict = raised;
 		var plcRecipe = RecipeStubs.LoopsNestedDeeperThanLimit();
 		_fixture.S7Service.ManagingAreaToReturn =
 			new PlcManagingAreaState(Committed: true, RecipeLines: plcRecipe.StepCount);
@@ -505,12 +506,12 @@ public sealed class RecipeCoordinatorTests : IAsyncLifetime
 		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
 		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Connected);
 		await TestHelpers.WaitUntilAsync(
-			() => conflictFired,
+			() => conflict is not null,
 			cancellationToken: TestContext.Current.CancellationToken);
 		var sink = new RecordingRecipeSink();
 		_fixture.Coordinator.Mutated += sink.OnMutation;
 
-		var result = _fixture.Coordinator.ResolveConflict(keepLocal: false);
+		var result = _fixture.Coordinator.ResolveConflict(conflict!.ComparisonId, PlcConflictAnswer.TakePlc);
 
 		result.HasError<MaxLoopNestingDepthExceededError>().Should().BeTrue();
 		sink.Signals.Should().BeEmpty();

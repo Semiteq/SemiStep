@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 using ReactiveUI;
 
 using SemiStep.Core.Configuration;
-using SemiStep.Core.Recipes;
+using SemiStep.Core.Plc;
 
 using SemiStep.UI.Clipboard;
 using SemiStep.UI.Coordinator;
@@ -32,6 +32,7 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 	private readonly Func<GridStyleEditorViewModel> _gridStyleEditorViewModelFactory;
 	private readonly ObservableAsPropertyHelper<bool> _isTransposedOrientation;
 	private readonly ObservableAsPropertyHelper<string> _windowTitle;
+	private bool _isSyncShownEnabled;
 
 	public MainWindowViewModel(
 		RecipeCoordinator coordinator,
@@ -114,14 +115,14 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 			.Subscribe(
 				conflict => Guarded(
 					new LocalizedText(nameof(Resources.PlcConflictHandlingFailed)),
-					() => _ = HandleConflictAsync(conflict.Local, conflict.Plc)),
+					() => _ = HandleConflictAsync(conflict)),
 				OnSubscriptionError(new LocalizedText(nameof(Resources.PlcConflictHandlingFailed))))
 			.DisposeWith(_disposables);
 	}
 
 	public Interaction<GridStyleEditorViewModel, Unit> ShowStyleEditorInteraction { get; }
 
-	// Result: null = cancel, true = keep local, false = load from PLC.
+	// Result: null = closed without a choice, true = keep local, false = load from PLC.
 	internal Interaction<PlcConflictDialogViewModel, bool?> ResolveConflictInteraction { get; }
 
 	public Interaction<Unit, Unit> RequestCloseInteraction { get; }
@@ -198,9 +199,13 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		await ShowStyleEditorInteraction.Handle(viewModel);
 	}
 
+	/// <summary>
+	/// The direction is the one the switch showed at the press: an app turn-off in progress has already cleared the
+	/// sync flag, and reading it would turn a press to turn off into a turn-on.
+	/// </summary>
 	private async Task ExecuteToggleSyncAsync()
 	{
-		var isDisabling = _coordinator.IsSyncEnabled;
+		var isDisabling = _isSyncShownEnabled;
 		_syncToggle.OnNext(isDisabling ? SyncToggleDirection.Disabling : SyncToggleDirection.Enabling);
 		try
 		{
@@ -226,38 +231,35 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		RaiseConnectionStateProperties();
 	}
 
-	internal async Task HandleConflictAsync(Recipe local, Recipe plc)
+	/// <summary>
+	/// Every way out of the dialog answers the conflict: closing it without a choice, or failing to show it, turns
+	/// sync off. Core reports each turn-off reason, a failed take check included.
+	/// </summary>
+	internal async Task HandleConflictAsync(PlcRecipeConflict conflict)
 	{
-		bool? keepLocal;
+		PlcConflictAnswer answer;
 		try
 		{
-			keepLocal = await ResolveConflictInteraction.Handle(
-				new PlcConflictDialogViewModel(local.StepCount, plc.StepCount));
+			var keepLocal = await ResolveConflictInteraction.Handle(
+				new PlcConflictDialogViewModel(conflict.Local.StepCount, conflict.Plc.StepCount));
+			answer = keepLocal switch
+			{
+				true => PlcConflictAnswer.KeepLocal,
+				false => PlcConflictAnswer.TakePlc,
+				null => PlcConflictAnswer.Dismissed
+			};
 		}
 		catch (Exception ex)
 		{
 			_logger.LogWarning("Unexpected error while showing PLC conflict dialog: {Message}", ex.Message);
-			MessagePanel.ReportError(Resources.PlcConflictDialogShowFailed);
-
-			return;
-		}
-
-		if (keepLocal is null)
-		{
-			return;
+			answer = PlcConflictAnswer.DialogShowFailed;
 		}
 
 		// The conflict callback runs fire-and-forget, so a throw in the post-dialog resolution would
 		// fault the discarded task and surface only through the nondeterministic TaskScheduler hook.
-		Guarded(new LocalizedText(nameof(Resources.PlcConflictResolutionFailed)), () =>
-		{
-			var result = _coordinator.ResolveConflict(keepLocal.Value);
-
-			if (result.IsFailed)
-			{
-				MessagePanel.ReportFailure(result);
-			}
-		});
+		Guarded(
+			new LocalizedText(nameof(Resources.PlcConflictResolutionFailed)),
+			() => _coordinator.ResolveConflict(conflict.ComparisonId, answer));
 	}
 
 	private void OnCoordinatorMutated(MutationSignal signal)
@@ -296,6 +298,7 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 
 	private void RaiseConnectionStateProperties()
 	{
+		_isSyncShownEnabled = _coordinator.IsSyncEnabled;
 		this.RaisePropertyChanged(nameof(IsSyncEnabled));
 	}
 

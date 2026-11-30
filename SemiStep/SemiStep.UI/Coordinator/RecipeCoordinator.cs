@@ -30,7 +30,7 @@ public sealed class RecipeCoordinator : IDisposable
 	private readonly ILogger<RecipeCoordinator> _logger;
 	private readonly MessagePanelViewModel _messagePanel;
 	private readonly PlcLifecycleManager _plc;
-	private readonly Subject<(Recipe Local, Recipe Plc)> _plcRecipeConflictDetected = new();
+	private readonly Subject<PlcRecipeConflict> _plcRecipeConflictDetected = new();
 	private readonly Subject<PlcSessionSnapshot> _plcStateChanged = new();
 	private readonly RecipeMetadataRegistry _recipeMetadataRegistry;
 	private readonly RecipeSession _session;
@@ -39,6 +39,7 @@ public sealed class RecipeCoordinator : IDisposable
 	private bool _initialized;
 	private IDisposable? _plcFaultsSubscription;
 	private IDisposable? _plcStateSubscription;
+	private IDisposable? _syncTurnOffsSubscription;
 
 	public RecipeCoordinator(
 		RecipeSession session,
@@ -81,7 +82,7 @@ public sealed class RecipeCoordinator : IDisposable
 
 	// PlcRecipeConflictDetected, PlcStateChanged and ExecutionState hop to MainThreadScheduler once and are
 	// shared via Publish().RefCount(); subscribers add no ObserveOn.
-	public IObservable<(Recipe Local, Recipe Plc)> PlcRecipeConflictDetected { get; }
+	public IObservable<PlcRecipeConflict> PlcRecipeConflictDetected { get; }
 	public IObservable<PlcSessionSnapshot> PlcStateChanged { get; }
 	public IObservable<PlcExecutionInfo> ExecutionState { get; }
 
@@ -122,11 +123,15 @@ public sealed class RecipeCoordinator : IDisposable
 
 			_plcStateSubscription = _plc.PlcState
 				.ObserveOn(RxSchedulers.MainThreadScheduler)
-				.Subscribe(OnPlcStateChanged);
+				.Subscribe(OnPlcStateChanged, OnPlcStreamError);
 
 			_plcFaultsSubscription = _plc.Faults
 				.ObserveOn(RxSchedulers.MainThreadScheduler)
-				.Subscribe(OnPlcFault);
+				.Subscribe(OnPlcFault, OnPlcStreamError);
+
+			_syncTurnOffsSubscription = _plc.SyncTurnOffs
+				.ObserveOn(RxSchedulers.MainThreadScheduler)
+				.Subscribe(OnSyncTurnedOff, OnPlcStreamError);
 		}
 		catch
 		{
@@ -154,6 +159,7 @@ public sealed class RecipeCoordinator : IDisposable
 
 			_plcStateSubscription?.Dispose();
 			_plcFaultsSubscription?.Dispose();
+			_syncTurnOffsSubscription?.Dispose();
 			_canEditRecipeConnection.Dispose();
 
 			_plcRecipeConflictDetected.Dispose();
@@ -193,24 +199,28 @@ public sealed class RecipeCoordinator : IDisposable
 		_logger.LogInformation("PLC sync disabled");
 	}
 
-	public Result ResolveConflict(bool keepLocal)
+	/// <summary>A take whose check fails turns sync off; Core reports the reason on <see cref="PlcLifecycleManager.Faults"/>.</summary>
+	public Result ResolveConflict(long comparisonId, PlcConflictAnswer answer)
 	{
-		_logger.LogInformation("PLC recipe conflict resolution: KeepLocal={KeepLocal}", keepLocal);
+		_logger.LogInformation(
+			"PLC recipe conflict resolution: Comparison={ComparisonId}, Answer={Answer}",
+			comparisonId,
+			answer);
 
-		var result = _plc.ResolveConflict(keepLocal);
+		var result = _plc.ResolveConflict(comparisonId, answer);
 
 		if (result.IsFailed)
 		{
 			_logger.LogWarning("PLC recipe conflict resolution failed: {Errors}", result.FormatErrors());
 		}
-		else if (!keepLocal)
+		else if (result.Value)
 		{
 			DispatchMutation(new MutationSignal.RecipeReplaced());
 		}
 
 		RebuildMessagePanel();
 
-		return result;
+		return result.ToResult();
 	}
 
 	public Result<int?> AppendStep(int actionId)
@@ -370,12 +380,17 @@ public sealed class RecipeCoordinator : IDisposable
 			var applyResult = _plc.ApplyRecipeFromPlc(recipe);
 			if (applyResult.IsFailed)
 			{
+				// Core turns sync off and reports the reason on Faults.
 				RebuildMessagePanel();
 				_logger.LogWarning(
 					"Reconnect reconciliation failed to apply PLC recipe: {Errors}",
 					applyResult.FormatErrors());
-				_messagePanel.ReportFailure(applyResult, Resources.PlcReconnect);
-				return applyResult;
+				return applyResult.ToResult();
+			}
+
+			if (!applyResult.Value)
+			{
+				return Result.Ok();
 			}
 
 			_logger.LogInformation(
@@ -385,7 +400,7 @@ public sealed class RecipeCoordinator : IDisposable
 			DispatchMutation(new MutationSignal.RecipeReplaced());
 			RebuildMessagePanel();
 
-			return applyResult;
+			return applyResult.ToResult();
 		});
 	}
 
@@ -461,6 +476,10 @@ public sealed class RecipeCoordinator : IDisposable
 			// Cache before the emit: the VM subscriber re-reads IsConnecting synchronously on this
 			// snapshot, so assigning after OnNext would surface a value stale by one snapshot.
 			_connectionState = snapshot.ConnectionState;
+			if (snapshot.IsSyncEnabled)
+			{
+				_messagePanel.ClearSyncTurnedOff();
+			}
 
 			_plcStateChanged.OnNext(snapshot);
 		}
@@ -487,6 +506,30 @@ public sealed class RecipeCoordinator : IDisposable
 		}
 	}
 
+	/// <summary>The reason stays in the panel until sync is turned on again.</summary>
+	private void OnSyncTurnedOff(IError reason)
+	{
+		lock (_disposeLock)
+		{
+			if (_disposed)
+			{
+				return;
+			}
+
+			_logger.LogWarning("PLC sync turned off: {Reason}", reason.Message);
+			_messagePanel.ReportSyncTurnedOff(ReasonLocalizer.Localize(reason));
+		}
+	}
+
+	private void OnPlcStreamError(Exception exception)
+	{
+		ExceptionReporter.ReportAndLog(
+			_messagePanel,
+			_logger,
+			new LocalizedText(nameof(Resources.PlcFaultReportFailed)),
+			exception);
+	}
+
 	private void LogPlcStateChange(PlcSessionSnapshot snapshot)
 	{
 		_logger.LogInformation(
@@ -496,7 +539,7 @@ public sealed class RecipeCoordinator : IDisposable
 			snapshot.IsSyncEnabled);
 	}
 
-	private void OnPlcRecipeConflictDetected(Recipe local, Recipe plc)
+	private void OnPlcRecipeConflictDetected(PlcRecipeConflict conflict)
 	{
 		lock (_disposeLock)
 		{
@@ -505,7 +548,7 @@ public sealed class RecipeCoordinator : IDisposable
 				return;
 			}
 
-			_plcRecipeConflictDetected.OnNext((local, plc));
+			_plcRecipeConflictDetected.OnNext(conflict);
 		}
 	}
 

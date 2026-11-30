@@ -341,6 +341,17 @@ always English; only the panel seams localize.
   recipe-active, write-verification, not-committed, command — see "PLC faults localize by type"); an
   untyped fault still falls through to its English `.Message`. The persistent "disconnected" label stays
   in the status bar.
+- **Sync turned off by the app** arrives on its own stream, `PlcLifecycleManager.SyncTurnOffs`, which
+  carries the reason of each turn-off the app makes by itself. The reasons are typed:
+  `ComparisonReadsFailedError` (three failed comparisons in a row), `ConflictUnresolvedError` (the
+  conflict dialog closed without a choice, or could not be shown, `DialogShowFailed`),
+  `PlcRecipeNotLoadedError` (the taken PLC recipe failed the check or the take threw, its `Causes`
+  localize one by one) and `ProtocolVersionMismatchError` (a mismatch on reconnect). Core emits the
+  reason after the turn-off ends, so no view model reports the failed take or the closed dialog itself.
+  `RecipeCoordinator.OnSyncTurnedOff` puts the localized reason into a third panel slot,
+  `MessagePanelViewModel.ReportSyncTurnedOff`. Edits and `ClearOperation` leave that slot alone; the
+  first snapshot with sync on clears it (`ClearSyncTurnedOff`). Like the operation slot, it is not
+  counted in the status-bar totals.
 - **Command exceptions** (a `ReactiveCommand` fault on `ThrownExceptions`) are not `Result`-based;
   they route through `ReportThrownExceptions` (see below) rather than a hand-written handler.
 - **One deliberate exception** to the `"; "` idiom: the clipboard *paste* failure lists each error on

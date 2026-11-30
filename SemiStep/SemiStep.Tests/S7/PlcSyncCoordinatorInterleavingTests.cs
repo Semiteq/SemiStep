@@ -156,6 +156,7 @@ public sealed class PlcSyncCoordinatorInterleavingTests
 	{
 		var (coordinator, transport, hold) = BuildHeld();
 		coordinator.SetSyncEnabled(true);
+		coordinator.EndWritePauseWithoutWrite();
 
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
 		await hold.Reached.WaitAsync(_waitTimeout, TestToken);
@@ -163,6 +164,7 @@ public sealed class PlcSyncCoordinatorInterleavingTests
 		coordinator.SetSyncEnabled(false);
 		coordinator.ResetForDisable();
 		coordinator.SetSyncEnabled(true);
+		coordinator.EndWritePauseWithoutWrite();
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
 
 		hold.Release();

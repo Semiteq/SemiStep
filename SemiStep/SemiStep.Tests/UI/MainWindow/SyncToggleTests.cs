@@ -171,6 +171,24 @@ public sealed class SyncToggleTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
+	public async Task Toggle_PressedWhileTheAppTurnsSyncOff_KeepsTheDirectionItShowed()
+	{
+		var window = ShowMainWindow();
+		await _viewModel.ToggleSyncCommand.Execute();
+		Dispatcher.UIThread.RunJobs();
+		ToggleOf(window).IsChecked.Should().BeTrue("precondition: sync is on");
+		var connectsBefore = _fixture.StubS7.ConnectCallCount;
+
+		// An app turn-off has cleared the sync flag, and its snapshot has not reached the switch yet.
+		_fixture.PlcSyncService.SetSyncEnabled(false);
+		await _viewModel.ToggleSyncCommand.Execute();
+		Dispatcher.UIThread.RunJobs();
+
+		_fixture.StubS7.ConnectCallCount.Should().Be(connectsBefore, "the operator pressed a switch that showed on");
+		_viewModel.IsSyncEnabled.Should().BeFalse();
+	}
+
+	[AvaloniaFact]
 	public void Toggle_CheckedTrack_IsNeutralGrey()
 	{
 		var window = ShowMainWindow();

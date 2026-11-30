@@ -62,6 +62,12 @@ public sealed class CoreErrorLocalizationCoverageTests
 			new WriteVerificationFailedError(3),
 		[typeof(PlcCommandFailedError)] =
 			new PlcCommandFailedError(),
+		[typeof(ComparisonReadsFailedError)] =
+			new ComparisonReadsFailedError(),
+		[typeof(ConflictUnresolvedError)] =
+			new ConflictUnresolvedError(dialogShowFailed: false),
+		[typeof(PlcRecipeNotLoadedError)] =
+			new PlcRecipeNotLoadedError([new Error("x")]),
 		[typeof(OwnedByAnotherInstanceError)] =
 			new OwnedByAnotherInstanceError(new OwnerInfo(1, "MACHINE", "alice", DateTimeOffset.UnixEpoch)),
 		[typeof(FormulaComputationFailedError)] =

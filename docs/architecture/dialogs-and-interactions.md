@@ -22,9 +22,14 @@ VM-driven dialog follows an established pattern rather than inventing one.
   The VM builds and `LoadAsync`es the editor view model, then hands it to the interaction; the handler
   news `GridStyleEditorWindow { DataContext = context.Input }`.
 - `ResolveConflictInteraction` (`Interaction<PlcConflictDialogViewModel, bool?>`) — the PLC recipe
-  conflict dialog. Output encodes the three outcomes: `null` = cancelled, `true` = keep local,
-  `false` = load from PLC. The handler news `PlcConflictDialog(context.Input)` and reports
-  `dialog.Confirmed ? dialog.KeepLocal : null`.
+  conflict dialog. Output encodes the three outcomes: `null` = closed without a choice (title bar X,
+  Esc, Alt+F4), `true` = keep local, `false` = load from PLC. The handler news
+  `PlcConflictDialog(context.Input)` and reports `dialog.Confirmed ? dialog.KeepLocal : null`;
+  `PlcConflictDialog.OnKeyDown` closes the dialog on Esc. `MainWindowViewModel.HandleConflictAsync` maps
+  the output to a `PlcConflictAnswer` and passes it to `PlcLifecycleManager.ResolveConflict` with the
+  conflict's comparison ID: `null` is `Dismissed`, and a handler that throws or is missing is
+  `DialogShowFailed`. Both turn sync off. An answer whose comparison a link drop, a newer comparison or
+  sync off made stale changes nothing.
 - `RequestCloseInteraction` (`Interaction<Unit, Unit>`) — `File > Exit`. The handler calls `Close()`,
   which runs `OnWindowClosing`'s dirty-close guard (see `exit-flow.md`).
 
@@ -34,7 +39,7 @@ before "Создать рецепт" or "Открыть рецепт" drops a di
 Because the dialog now goes through an interaction, the flow is unit-testable headless: a test
 registers a fake handler and asserts the VM behavior with no `Window` in play. A missing handler
 raises `UnhandledInteractionException` instead of silently dropping the dialog, so the conflict flow's
-try/catch turns that into a reported failure rather than a no-op.
+try/catch turns that into the `DialogShowFailed` answer rather than a no-op.
 
 ## The view-side boundary
 

@@ -475,9 +475,6 @@
   <data name="RunBlocksOpenOrNew" xml:space="preserve">
     <value>Идёт выполнение рецепта: открыть или создать рецепт нельзя.</value>
   </data>
-  <data name="PlcReconnect" xml:space="preserve">
-    <value>Переподключение ПЛК</value>
-  </data>
   <data name="StepFormat" xml:space="preserve">
     <value>Шаг {0}</value>
   </data>
@@ -807,5 +804,20 @@
   </data>
   <data name="EditorEnterNumber" xml:space="preserve">
     <value>введите число от {0} до {1}</value>
+  </data>
+  <data name="SyncOffComparisonReadsFailed" xml:space="preserve">
+    <value>Не удалось прочитать рецепт из ПЛК. Синхронизация выключена.</value>
+  </data>
+  <data name="SyncOffConflictUnresolved" xml:space="preserve">
+    <value>Синхронизация выключена: конфликт рецептов не решён.</value>
+  </data>
+  <data name="SyncOffConflictDialogShowFailedFormat" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="SyncOffPlcRecipeNotLoadedFormat" xml:space="preserve">
+    <value>Рецепт из ПЛК не загружен: {0}. Синхронизация выключена.</value>
+  </data>
+  <data name="PlcFaultReportFailed" xml:space="preserve">
+    <value>Не удалось сообщить об ошибке ПЛК</value>
   </data>
 </root>

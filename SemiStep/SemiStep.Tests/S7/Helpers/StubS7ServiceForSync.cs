@@ -44,6 +44,10 @@ internal sealed class StubS7ServiceForSync(bool connected) : IS7Connection, IS7E
 		return Task.CompletedTask;
 	}
 
+	public void DeclareLinkLost()
+	{
+	}
+
 	public ValueTask DisposeAsync()
 	{
 		_executionState.Dispose();

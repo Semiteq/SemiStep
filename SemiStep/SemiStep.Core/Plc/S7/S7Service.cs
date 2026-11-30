@@ -181,16 +181,28 @@ internal sealed class S7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 
 	internal void OnConnectionLost()
 	{
+		if (TryMarkLinkLost())
+		{
+			CompleteLinkLoss();
+		}
+	}
+
+	private bool TryMarkLinkLost()
+	{
 		lock (_stateLock)
 		{
 			if (_state != PlcConnectionState.Connected)
 			{
-				return;
+				return false;
 			}
 
 			_state = PlcConnectionState.Disconnected;
+			return true;
 		}
+	}
 
+	private void CompleteLinkLoss()
+	{
 		StateChanged?.Invoke(PlcConnectionState.Disconnected);
 
 		_ = StopKeepAlive();
@@ -198,6 +210,34 @@ internal sealed class S7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 		_logger.LogWarning("PLC connection lost");
 
 		StartReconnectLoop();
+	}
+
+	public void DeclareLinkLost()
+	{
+		// The caller can be a StateChanged subscriber, and OnConnectionLost raises StateChanged synchronously.
+		_ = Task.Run(CloseAndDeclareLinkLostAsync).ContinueWith(
+			task => _logger.LogError(task.Exception, "Declaring PLC link loss after a failed read failed"),
+			CancellationToken.None,
+			TaskContinuationOptions.OnlyOnFaulted,
+			TaskScheduler.Default);
+	}
+
+	/// <summary>The reconnect loop starts only after the close, so the close cannot hit a new link.</summary>
+	private async Task CloseAndDeclareLinkLostAsync()
+	{
+		if (!TryMarkLinkLost())
+		{
+			return;
+		}
+
+		try
+		{
+			await _s7Driver.DisconnectAsync();
+		}
+		finally
+		{
+			CompleteLinkLoss();
+		}
 	}
 
 	private void OnRequestDeadlinePassed()

@@ -83,15 +83,15 @@ public sealed class MainWindowExitFlowTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task HandleExitChoice_Save_FailedCoordinatorSave_KeepsWindowOpen()
 	{
-		var driver = new RecipeTestDriver(_fixture.Session);
-		driver.AddFor(3).AddWait(1f);
-		_fixture.Session.IsValid.Should().BeFalse("the recipe has an unclosed For loop");
-		_viewModel.RecipeFile.SaveFileInteraction.RegisterHandler(context => context.SetOutput(_tempFilePath));
+		await File.WriteAllTextAsync(_tempFilePath, "blocker");
+		var unwritablePath = Path.Combine(_tempFilePath, "recipe.csv");
+		_viewModel.RecipeFile.SaveFileInteraction.RegisterHandler(context => context.SetOutput(unwritablePath));
 
 		await _window.HandleExitChoiceAsync(UnsavedChangesChoice.Save);
 
 		_window.IsVisible.Should().BeTrue("a failed save must not discard the recipe by closing the window");
-		File.Exists(_tempFilePath).Should().BeFalse();
+		File.Exists(unwritablePath).Should().BeFalse();
+		_fixture.MessagePanel.Entries.Count(e => e.IsError).Should().Be(1, "the failed save is reported once");
 	}
 
 	[AvaloniaFact]

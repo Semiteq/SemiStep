@@ -2,9 +2,12 @@
 
 How a failed operation reaches the user. Read this before adding a new error-surfacing site.
 
-## The two MessagePanel channels
+## The MessagePanel channels
 
-`MessagePanelViewModel` holds two independent channels that it merges into one `Entries` list:
+`MessagePanelViewModel` holds three independent channels that it merges into one `Entries` list, in this order:
+the sync turn-off slot, the operation slot, then the validation entries. The sync turn-off slot
+(`_syncTurnedOffEntry`) holds the reason the app turned sync off; see "Sync turned off by the app" under
+"Routing rules". The other two:
 
 ![Connection error surfaced in the notification panel](../img/app_net_error_example.png)
 
@@ -219,7 +222,9 @@ on the fault channel the same way recipe failures do on the panel. Eight typed f
 with the value arrays: a negative count, an array that ends early, or an array with leftover values), and the
 Rule-B envelope `PlcCommandFailedError`. `NotConnectedError`, `ProtocolVersionMismatchError` and
 `RecipeLengthMismatchError` live in `SemiStep.Core/Plc/S7/Protocol/`; the five sync-side faults in
-`SemiStep.Core/Plc/Sync/`.
+`SemiStep.Core/Plc/Sync/`. That folder also holds reasons that do not travel on the fault channel: the sync turn-off
+reasons and the conflict take reasons (see "Routing rules"), and `WriteNotAllowedError` of the exit send (see
+`exit-flow.md`).
 
 `PlcTransactionExecutor` returns `NotConnectedError` from two places: its `IsConnected` pre-check, and its
 catch sites when `S7Driver` raises `DriverNotConnectedException` because a disconnect dropped the PLC

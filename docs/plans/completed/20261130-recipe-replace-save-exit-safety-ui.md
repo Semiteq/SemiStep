@@ -1,6 +1,6 @@
 # Save safety: UI spec
 
-This spec covers the plan `docs/plans/20261130-recipe-replace-save-exit-safety.md`, section "UI design". The implementer builds it as written. Existing values are cited as file:line.
+This spec covers the plan `docs/plans/completed/20261130-recipe-replace-save-exit-safety.md`, section "UI design". The implementer builds it as written. Existing values are cited as file:line.
 
 ## 1. Link slot states
 

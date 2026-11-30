@@ -12,7 +12,7 @@ using SemiStep.Core.Shared;
 namespace SemiStep.Core.Recipes;
 
 /// <summary>
-/// Owns the live recipe, its dirty flag and the mutations that produce new revisions; runs analyzer and
+/// Owns the live recipe, its saved point and the mutations that produce new revisions; runs analyzer and
 /// formula passes and notifies PLC sync. History lives in <see cref="RecipeHistory"/>, input checks in
 /// <see cref="StepMutationValidator"/>.
 /// </summary>
@@ -33,11 +33,14 @@ public sealed class RecipeSession(
 	private readonly StepMutationValidator _stepMutationValidator = new(recipeMetadataRegistry);
 	private readonly IPlcSyncService _syncService = syncService;
 
+	// Compared by identity, not equality: a retyped old value stays unsaved, as in text editors.
+	private Recipe _savedRecipe = Recipe.Empty;
+
 	public Recipe Current => Snapshot.IsSuccess
 		? Snapshot.Value.Recipe
 		: Recipe.Empty;
 
-	public bool IsDirty { get; private set; }
+	public bool IsDirty => !ReferenceEquals(Current, _savedRecipe);
 
 	public bool IsValid =>
 		Snapshot.IsSuccess && !Snapshot.Reasons.OfType<Warning>().Any();
@@ -59,7 +62,7 @@ public sealed class RecipeSession(
 		}
 
 		_history.Push(Current);
-		UpdateSnapshot(snapshot);
+		Snapshot = snapshot;
 		NotifySyncIfEnabled();
 
 		return Result.Ok().WithReasons(snapshot.Reasons);
@@ -104,10 +107,10 @@ public sealed class RecipeSession(
 	public Result Reset()
 	{
 		_history.Clear();
-		ResetSnapshotToEmpty();
 
 		var snapshot = _analyzer.Analyze(Recipe.Empty);
-		UpdateSnapshot(snapshot, markDirty: false);
+		Snapshot = snapshot;
+		_savedRecipe = Current;
 
 		if (snapshot.IsFailed)
 		{
@@ -124,8 +127,14 @@ public sealed class RecipeSession(
 
 	public void MarkSaved()
 	{
-		IsDirty = false;
-		_logger.LogInformation("Recipe marked as saved");
+		MarkSaved(Current);
+	}
+
+	/// <summary>Marks the given revision as the one on disk; a later revision stays unsaved.</summary>
+	public void MarkSaved(Recipe savedRecipe)
+	{
+		_savedRecipe = savedRecipe;
+		_logger.LogInformation("Recipe marked as saved: unsaved changes remain={IsDirty}", IsDirty);
 	}
 
 	/// <summary>
@@ -145,7 +154,7 @@ public sealed class RecipeSession(
 		}
 
 		_history.Clear();
-		UpdateSnapshot(snapshot);
+		Snapshot = snapshot;
 		NotifySyncIfEnabled();
 
 		_logger.LogInformation("Recipe loaded as current: {StepCount} steps", recipe.StepCount);
@@ -435,27 +444,6 @@ public sealed class RecipeSession(
 		return recalcResult;
 	}
 
-	private void UpdateSnapshot(Result<RecipeSnapshot> snapshot)
-	{
-		UpdateSnapshot(snapshot, markDirty: true);
-	}
-
-	private void UpdateSnapshot(Result<RecipeSnapshot> snapshot, bool markDirty)
-	{
-		Snapshot = snapshot;
-
-		if (markDirty)
-		{
-			IsDirty = true;
-		}
-	}
-
-	private void ResetSnapshotToEmpty()
-	{
-		Snapshot = RecipeSnapshot.Empty;
-		IsDirty = false;
-	}
-
 	private Result RestoreFromHistory(Recipe target, Action<Recipe> commitMove)
 	{
 		var snapshot = _analyzer.Analyze(target);
@@ -465,7 +453,7 @@ public sealed class RecipeSession(
 		}
 
 		commitMove(Current);
-		UpdateSnapshot(snapshot);
+		Snapshot = snapshot;
 		NotifySyncIfEnabled();
 
 		return Result.Ok().WithReasons(snapshot.Reasons);

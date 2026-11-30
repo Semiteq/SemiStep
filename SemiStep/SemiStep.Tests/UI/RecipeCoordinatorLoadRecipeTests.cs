@@ -235,6 +235,41 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 	}
 
 	[AvaloniaFact]
+	public async Task SaveRecipeAsync_EditWhileWriting_KeepsTheEditUnsaved()
+	{
+		HeldCsvService? heldCsvService = null;
+		var (coordinator, panel) = await BuildCoordinatorAsync(services =>
+		{
+			services.AddCsv();
+			services.AddSingleton<CsvService>(sp =>
+				heldCsvService = new HeldCsvService(sp.GetRequiredService<CsvFileSerializer>()));
+		});
+		var tempFilePath = Path.Combine(Path.GetTempPath(), $"{TempFilePrefix}.{Guid.NewGuid():N}.csv");
+		coordinator.AppendStep(RecipeTestDriver.WaitActionId);
+
+		try
+		{
+			var saveTask = coordinator.SaveRecipeAsync(tempFilePath);
+			await heldCsvService!.SaveEntered;
+
+			coordinator.AppendStep(RecipeTestDriver.WaitActionId).IsSuccess.Should().BeTrue();
+			heldCsvService.Release();
+			(await saveTask).IsSuccess.Should().BeTrue();
+
+			coordinator.IsDirty.Should().BeTrue("the edit made during the write is not in the file");
+			coordinator.Undo().IsSuccess.Should().BeTrue();
+			coordinator.IsDirty.Should().BeFalse("undo returned to the state the save wrote");
+		}
+		finally
+		{
+			heldCsvService?.Release();
+			coordinator.Dispose();
+			panel.Dispose();
+			File.Delete(tempFilePath);
+		}
+	}
+
+	[AvaloniaFact]
 	public async Task SaveRecipeAsync_IoException_ConvertsToFailedResult()
 	{
 		var (coordinator, panel) = await BuildCoordinatorAsync(services => services.AddCsv());

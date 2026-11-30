@@ -133,7 +133,40 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 
 		harness.Session.IsDirty.Should().BeFalse("MarkSaved is the persistence-confirmation signal");
 		harness.Session.CanUndo.Should().BeTrue("MarkSaved must not erase the undo stack");
-		harness.Session.Current.StepCount.Should().Be(2, "MarkSaved is a flag flip; the recipe stays put");
+		harness.Session.Current.StepCount.Should().Be(2, "MarkSaved moves the saved point");
+	}
+
+	[Fact]
+	public async Task UndoBackToSavedState_ClearsDirty_AndRedoAwaySetsItAgain()
+	{
+		var harness = await BuildHarnessAsync();
+		AppendWait(harness, 10f);
+		harness.Session.MarkSaved();
+		harness.Session.AppendStep(WaitActionId).IsSuccess.Should().BeTrue();
+
+		harness.Session.Undo().IsSuccess.Should().BeTrue();
+		harness.Session.IsDirty.Should().BeFalse("undo returned to the saved state");
+
+		harness.Session.Redo().IsSuccess.Should().BeTrue();
+		harness.Session.IsDirty.Should().BeTrue("redo stepped away from the saved state");
+	}
+
+	[Fact]
+	public async Task RedoBackToSavedState_ClearsDirty_AndUndoAwaySetsItAgain()
+	{
+		var harness = await BuildHarnessAsync();
+		AppendWait(harness, 10f);
+		harness.Session.AppendStep(WaitActionId).IsSuccess.Should().BeTrue();
+		harness.Session.MarkSaved();
+
+		harness.Session.Undo().IsSuccess.Should().BeTrue();
+		harness.Session.IsDirty.Should().BeTrue("undo stepped away from the saved state");
+
+		harness.Session.Redo().IsSuccess.Should().BeTrue();
+		harness.Session.IsDirty.Should().BeFalse("redo returned to the saved state");
+
+		harness.Session.Undo().IsSuccess.Should().BeTrue();
+		harness.Session.IsDirty.Should().BeTrue("undo stepped away from the saved state again");
 	}
 
 	#endregion

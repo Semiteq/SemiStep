@@ -155,17 +155,6 @@ public sealed class ChangeMarkUndoTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
-	public async Task PlcLoad_StartsWithoutMarks()
-	{
-		_fixture.S7Service.RecipeToReturn = new Recipe([.. CurrentRecipe.Steps]);
-		ChangeAction(0, RecipeTestDriver.ForLoopActionId);
-
-		(await _fixture.Coordinator.LoadRecipeFromPlcAsync()).IsSuccess.Should().BeTrue();
-
-		ShouldShowNoMarks();
-	}
-
-	[AvaloniaFact]
 	public void NewRecipe_StartsWithoutMarks()
 	{
 		ChangeAction(0, RecipeTestDriver.ForLoopActionId);

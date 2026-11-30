@@ -193,35 +193,6 @@ public sealed class RecipeCoordinator : IDisposable
 		_logger.LogInformation("PLC sync disabled");
 	}
 
-	public async Task<Result> LoadRecipeFromPlcAsync()
-	{
-		_logger.LogInformation("Loading recipe from PLC");
-
-		var readResult = await _plc.ReadRecipeFromPlcAsync();
-		var result = readResult.IsFailed
-			? readResult.ToResult()
-			: await Dispatcher.UIThread.InvokeAsync(() => _plc.ApplyRecipeFromPlc(readResult.Value));
-
-		if (result.IsFailed)
-		{
-			RebuildMessagePanel();
-			_logger.LogWarning(
-				"Failed to load recipe from PLC: {Errors}",
-				result.FormatErrors());
-			return result;
-		}
-
-		_session.MarkSaved();
-		_logger.LogInformation(
-			"Loaded recipe from PLC: {StepCount} steps",
-			_session.Current.StepCount);
-
-		DispatchMutation(new MutationSignal.RecipeReplaced());
-		RebuildMessagePanel();
-
-		return result;
-	}
-
 	public Result ResolveConflict(bool keepLocal)
 	{
 		_logger.LogInformation("PLC recipe conflict resolution: KeepLocal={KeepLocal}", keepLocal);
@@ -364,12 +335,13 @@ public sealed class RecipeCoordinator : IDisposable
 
 	public async Task<Result> SaveRecipeAsync(string filePath)
 	{
+		var recipe = _session.Current;
 		_logger.LogInformation(
 			"Saving recipe to file: {FilePath}, StepCount={StepCount}",
 			filePath,
-			_session.Current.StepCount);
+			recipe.StepCount);
 
-		var result = await _csvService.SaveAsync(_session.Current, filePath);
+		var result = await _csvService.SaveAsync(recipe, filePath);
 
 		if (result.IsFailed)
 		{
@@ -379,7 +351,7 @@ public sealed class RecipeCoordinator : IDisposable
 		}
 		else
 		{
-			await Dispatcher.UIThread.InvokeAsync(_session.MarkSaved);
+			await Dispatcher.UIThread.InvokeAsync(() => _session.MarkSaved(recipe));
 			_logger.LogInformation("Saved recipe to {FilePath}", filePath);
 			// Not a step-graph mutation; subscribers refresh window-title / IsDirty / status.
 			DispatchMutation(new MutationSignal.StateRefreshed());

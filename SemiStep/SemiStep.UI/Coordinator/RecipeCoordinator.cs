@@ -1,4 +1,5 @@
-﻿using System.Reactive.Linq;
+﻿using System.Reactive.Disposables;
+using System.Reactive.Linq;
 using System.Reactive.Subjects;
 
 using Avalonia.Threading;
@@ -37,6 +38,11 @@ public sealed class RecipeCoordinator : IDisposable
 	private PlcConnectionState _connectionState = PlcConnectionState.Disconnected;
 	private bool _disposed;
 	private bool _initialized;
+	private bool _isLinkLossExplainedByTake;
+
+	// UI thread only: a save command holds every take until it ends.
+	private int _takeHolds;
+	private TaskCompletionSource _takesAllowed = CompletedTakesAllowed();
 	private IDisposable? _plcFaultsSubscription;
 	private IDisposable? _plcStateSubscription;
 	private IDisposable? _syncTurnOffsSubscription;
@@ -94,6 +100,9 @@ public sealed class RecipeCoordinator : IDisposable
 	public IObservable<bool> CanEditRecipe { get; }
 
 	public event Action<MutationSignal>? Mutated;
+
+	/// <summary>The session recipe was replaced by the PLC recipe, by a conflict take or a reconnect take.</summary>
+	public event Action? PlcRecipeTaken;
 
 	public Recipe CurrentRecipe => _session.Current;
 
@@ -206,28 +215,80 @@ public sealed class RecipeCoordinator : IDisposable
 		_logger.LogInformation("PLC sync disabled");
 	}
 
-	/// <summary>A take whose check fails turns sync off; Core reports the reason on <see cref="PlcLifecycleManager.Faults"/>.</summary>
-	public Result ResolveConflict(long comparisonId, PlcConflictAnswer answer)
+	/// <summary>An answer that turns sync off is reported by Core on <see cref="PlcLifecycleManager.SyncTurnOffs"/>.</summary>
+	public void ResolveConflict(long comparisonId, PlcConflictAnswer answer)
 	{
 		_logger.LogInformation(
 			"PLC recipe conflict resolution: Comparison={ComparisonId}, Answer={Answer}",
 			comparisonId,
 			answer);
 
-		var result = _plc.ResolveConflict(comparisonId, answer);
+		_plc.ResolveConflict(comparisonId, answer);
+	}
 
-		if (result.IsFailed)
+	public Task<Result<Recipe>> ReadRecipeForTakeAsync(CancellationToken ct)
+	{
+		return _plc.ReadRecipeForTakeAsync(ct);
+	}
+
+	public bool IsConflictCurrent(long comparisonId)
+	{
+		return _plc.IsConflictCurrent(comparisonId);
+	}
+
+	/// <summary>
+	/// Holds every take of the PLC recipe until the returned scope ends, so a save that outlives a take cannot give
+	/// the taken recipe the saved file name. UI thread only.
+	/// </summary>
+	public IDisposable HoldTakes()
+	{
+		if (_takeHolds++ == 0)
 		{
-			_logger.LogWarning("PLC recipe conflict resolution failed: {Errors}", result.FormatErrors());
+			_takesAllowed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		}
-		else if (result.Value)
+
+		return Disposable.Create(ReleaseTakeHold);
+	}
+
+	/// <summary>Completes on the UI thread once no save holds takes.</summary>
+	public async Task WaitForTakesAllowedAsync()
+	{
+		while (_takeHolds > 0)
 		{
-			DispatchMutation(new MutationSignal.RecipeReplaced());
+			await _takesAllowed.Task;
+		}
+	}
+
+	/// <summary>
+	/// The conflict take after its read. A failed read is reported here; a take whose check fails turns sync off, and
+	/// Core reports that reason.
+	/// </summary>
+	public Result<PlcTakeOutcome> TakeConflictRecipe(long comparisonId, Recipe screenRecipe, Result<Recipe> read)
+	{
+		_logger.LogInformation("PLC recipe conflict take: Comparison={ComparisonId}", comparisonId);
+
+		var result = _plc.TakeConflictRecipe(comparisonId, screenRecipe, read);
+		if (result.Errors.OfType<PlcTakeReadFailedError>().FirstOrDefault() is { } readFailed)
+		{
+			_isLinkLossExplainedByTake = readFailed.IsLinkLossDeclared;
+			_messagePanel.ReportFailure(result);
+		}
+		else if (result.IsFailed)
+		{
+			_logger.LogWarning("PLC recipe conflict take failed: {Errors}", result.FormatErrors());
+		}
+		else if (result.Value == PlcTakeOutcome.Replaced)
+		{
+			CompleteTake();
+		}
+		else
+		{
+			_messagePanel.ReportWarnings(result);
 		}
 
 		RebuildMessagePanel();
 
-		return result.ToResult();
+		return result;
 	}
 
 	public Result<int?> AppendStep(int actionId)
@@ -382,8 +443,9 @@ public sealed class RecipeCoordinator : IDisposable
 	private async Task<Result> ApplyReconnectPlcRecipeAsync(Recipe recipe)
 	{
 		// Reconnect reconciliation resumes off-thread; marshal to the UI dispatcher before mutating.
-		return await Dispatcher.UIThread.InvokeAsync(() =>
+		return await Dispatcher.UIThread.InvokeAsync(async () =>
 		{
+			await WaitForTakesAllowedAsync();
 			var applyResult = _plc.ApplyRecipeFromPlc(recipe);
 			if (applyResult.IsFailed)
 			{
@@ -404,11 +466,32 @@ public sealed class RecipeCoordinator : IDisposable
 				"Reconnect reconciliation applied PLC recipe: {StepCount} steps",
 				_session.Current.StepCount);
 
-			DispatchMutation(new MutationSignal.RecipeReplaced());
+			CompleteTake();
 			RebuildMessagePanel();
 
 			return applyResult.ToResult();
 		});
+	}
+
+	private static TaskCompletionSource CompletedTakesAllowed()
+	{
+		var completed = new TaskCompletionSource();
+		completed.SetResult();
+		return completed;
+	}
+
+	private void ReleaseTakeHold()
+	{
+		if (--_takeHolds == 0)
+		{
+			_takesAllowed.TrySetResult();
+		}
+	}
+
+	private void CompleteTake()
+	{
+		DispatchMutation(new MutationSignal.RecipeReplaced());
+		PlcRecipeTaken?.Invoke();
 	}
 
 	private Result<int?> Track(Result<MutationOutcome> result, MutationSignal signal)
@@ -480,9 +563,16 @@ public sealed class RecipeCoordinator : IDisposable
 
 			LogPlcStateChange(snapshot);
 
+			if (snapshot.ConnectionState == PlcConnectionState.Connected
+				&& _connectionState != PlcConnectionState.Connected)
+			{
+				_isLinkLossExplainedByTake = false;
+			}
+
 			// Cache before the emit: the VM subscriber re-reads IsConnecting synchronously on this
 			// snapshot, so assigning after OnNext would surface a value stale by one snapshot.
 			_connectionState = snapshot.ConnectionState;
+
 			if (snapshot.IsSyncEnabled)
 			{
 				_messagePanel.ClearSyncTurnedOff();
@@ -498,6 +588,13 @@ public sealed class RecipeCoordinator : IDisposable
 		{
 			if (_disposed)
 			{
+				return;
+			}
+
+			if (error is ConnectionLostError && _isLinkLossExplainedByTake)
+			{
+				_isLinkLossExplainedByTake = false;
+				_logger.LogInformation("PLC link loss after a failed take read; the take failure stays in the panel");
 				return;
 			}
 

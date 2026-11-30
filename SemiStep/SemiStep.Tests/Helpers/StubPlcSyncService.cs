@@ -132,6 +132,18 @@ public sealed class StubPlcSyncService : IPlcSyncService, IDisposable
 		WritePauseEnds.Add((null, false));
 	}
 
+	/// <summary>Sets <see cref="Status"/> to Synced and pushes a snapshot with it, as the real coordinator does.</summary>
+	public void ConfirmInSync()
+	{
+		Status = PlcSyncStatus.Synced;
+		_plcStateSubject.OnNext(_plcStateSubject.Value with
+		{
+			SyncStatus = PlcSyncStatus.Synced,
+			IsWritePaused = IsWritePaused,
+			NotWrittenCause = PlcNotWrittenCause.None
+		});
+	}
+
 	public void SetSyncEnabled(bool value)
 	{
 		IsSyncEnabled = value;

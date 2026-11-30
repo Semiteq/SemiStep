@@ -32,6 +32,7 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 	private readonly Func<GridStyleEditorViewModel> _gridStyleEditorViewModelFactory;
 	private readonly ObservableAsPropertyHelper<bool> _isTransposedOrientation;
 	private readonly ObservableAsPropertyHelper<string> _windowTitle;
+	private readonly ObservableAsPropertyHelper<bool> _isBusy;
 	private bool _isSyncShownEnabled;
 
 	public MainWindowViewModel(
@@ -67,7 +68,14 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		ToggleToolBarCommand = ReactiveCommand.Create(ExecuteToggleToolBar);
 		ToggleOrientationCommand = ReactiveCommand.Create(recipeGrid.ToggleOrientation);
 
-		PlcLink = new PlcLinkViewModel(coordinator, linkAddress, _syncToggle.AsObservable(), scheduler)
+		PlcTake = new PlcRecipeTake(coordinator, recipeFile, scheduler, logger);
+		var isTakeReading = PlcTake.WhenAnyValue(x => x.IsReading);
+
+		PlcLink = new PlcLinkViewModel(coordinator, linkAddress, _syncToggle.AsObservable(), isTakeReading, scheduler)
+			.DisposeWith(_disposables);
+
+		_isBusy = isTakeReading
+			.ToProperty(this, x => x.IsBusy)
 			.DisposeWith(_disposables);
 
 		_isTransposedOrientation = recipeGrid
@@ -96,6 +104,7 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 
 		_windowTitle = Observable.CombineLatest(
 				recipeFile.WhenAnyValue(x => x.CurrentFilePath),
+				recipeFile.WhenAnyValue(x => x.IsTakenFromPlc),
 				isDirty,
 				plcMonitor.WhenAnyValue(x => x.IsRecipeActive),
 				BuildWindowTitle)
@@ -141,6 +150,8 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 
 	public PlcLinkViewModel PlcLink { get; }
 
+	public PlcRecipeTake PlcTake { get; }
+
 	public ReactiveCommand<Unit, Unit> ExitCommand { get; }
 
 	public ReactiveCommand<Unit, Unit> ToggleSyncCommand { get; }
@@ -160,6 +171,9 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 	} = true;
 
 	public string WindowTitle => _windowTitle.Value;
+
+	/// <summary>The busy look: the window takes no pointer or key input and shows a wait cursor.</summary>
+	public bool IsBusy => _isBusy.Value;
 
 	public bool IsDirty => _coordinator.IsDirty;
 	public bool CanUndo => _coordinator.CanUndo;
@@ -232,26 +246,33 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 	}
 
 	/// <summary>
-	/// Every way out of the dialog answers the conflict: closing it without a choice, or failing to show it, turns
-	/// sync off. Core reports each turn-off reason, a failed take check included.
+	/// Every way out of the dialog ends the conflict: closing it without a choice, or failing to show it, turns sync
+	/// off, and a throw during the take counts as a dialog that could not be shown. Cancel in the take prompt shows
+	/// the dialog again. Core reports each turn-off reason, a failed take check included.
 	/// </summary>
 	internal async Task HandleConflictAsync(PlcRecipeConflict conflict)
 	{
 		PlcConflictAnswer answer;
 		try
 		{
-			var keepLocal = await ResolveConflictInteraction.Handle(
-				new PlcConflictDialogViewModel(conflict.Local.StepCount, conflict.Plc.StepCount));
-			answer = keepLocal switch
+			bool? keepLocal;
+			do
 			{
-				true => PlcConflictAnswer.KeepLocal,
-				false => PlcConflictAnswer.TakePlc,
-				null => PlcConflictAnswer.Dismissed
-			};
+				keepLocal = await ResolveConflictInteraction.Handle(
+					new PlcConflictDialogViewModel(conflict.Local.StepCount, conflict.Plc.StepCount));
+			}
+			while (keepLocal is false && !await PlcTake.RunAsync(conflict.ComparisonId));
+
+			if (keepLocal is false)
+			{
+				return;
+			}
+
+			answer = keepLocal is true ? PlcConflictAnswer.KeepLocal : PlcConflictAnswer.Dismissed;
 		}
 		catch (Exception ex)
 		{
-			_logger.LogWarning("Unexpected error while showing PLC conflict dialog: {Message}", ex.Message);
+			_logger.LogWarning(ex, "Unexpected error while showing the PLC conflict dialog or taking the PLC recipe");
 			answer = PlcConflictAnswer.DialogShowFailed;
 		}
 
@@ -302,10 +323,12 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		this.RaisePropertyChanged(nameof(IsSyncEnabled));
 	}
 
-	private static string BuildWindowTitle(string? filePath, bool isDirty, bool isRecipeActive)
+	private static string BuildWindowTitle(string? filePath, bool isTakenFromPlc, bool isDirty, bool isRecipeActive)
 	{
 		var fileName = filePath is not null
 			? Path.GetFileNameWithoutExtension(filePath)
+			: isTakenFromPlc
+			? Resources.WindowTitlePlcRecipe
 			: Resources.WindowTitleNewRecipe;
 		var dirtyIndicator = isDirty ? " *" : "";
 		var runningIndicator = isRecipeActive ? Resources.WindowTitleRunningSuffix : "";

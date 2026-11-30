@@ -55,6 +55,7 @@ public sealed class PlcLifecycleManager : IDisposable
 		_logger = logger;
 
 		var lifetime = _lifetimeCts.Token;
+		var recipeConverter = new RecipeConverter(recipeMetadataRegistry);
 		_syncSwitch = new PlcSyncSwitch(
 			connection,
 			reader,
@@ -74,15 +75,18 @@ public sealed class PlcLifecycleManager : IDisposable
 			_syncSwitch,
 			_conflictNotifier,
 			_reconnectTake,
-			new RecipeConverter(recipeMetadataRegistry),
+			recipeConverter,
 			logger,
 			lifetime);
 		_answers = new PlcComparisonAnswers(
 			session,
+			connection,
+			reader,
 			syncService,
 			_comparisonState,
 			_syncSwitch,
 			_conflictNotifier,
+			recipeConverter,
 			logger);
 	}
 
@@ -187,13 +191,31 @@ public sealed class PlcLifecycleManager : IDisposable
 		_reconnectTake.RegisterApplyCallback(callback);
 	}
 
-	/// <summary>
-	/// Ends the conflict of <paramref name="comparisonId"/>. Returns whether the session recipe was replaced; an
-	/// answer to a stale conflict changes nothing.
-	/// </summary>
-	public Result<bool> ResolveConflict(long comparisonId, PlcConflictAnswer answer)
+	/// <summary>Ends the conflict of <paramref name="comparisonId"/>; an answer to a stale conflict changes nothing.</summary>
+	public void ResolveConflict(long comparisonId, PlcConflictAnswer answer)
 	{
-		return _answers.ResolveConflict(comparisonId, answer);
+		_answers.ResolveConflict(comparisonId, answer);
+	}
+
+	/// <summary>False once a link drop, a newer comparison or sync off made the conflict stale, or it ended.</summary>
+	public bool IsConflictCurrent(long comparisonId)
+	{
+		return _answers.IsConflictCurrent(comparisonId);
+	}
+
+	/// <summary>Reads the PLC recipe again for a conflict take; a recipe that is not committed reads as empty.</summary>
+	public Task<Result<Recipe>> ReadRecipeForTakeAsync(CancellationToken ct)
+	{
+		return _answers.ReadForTakeAsync(ct);
+	}
+
+	/// <summary>
+	/// Ends the conflict of <paramref name="comparisonId"/> with the recipe <see cref="ReadRecipeForTakeAsync"/>
+	/// returned: takes it, writes the screen recipe when the PLC holds none, or declares link loss on a failed read.
+	/// </summary>
+	public Result<PlcTakeOutcome> TakeConflictRecipe(long comparisonId, Recipe screenRecipe, Result<Recipe> read)
+	{
+		return _answers.TakeConflictRecipe(comparisonId, screenRecipe, read);
 	}
 
 	private void OnConnectionStateChanged(PlcConnectionState state)

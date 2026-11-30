@@ -53,6 +53,13 @@
 
         <local:AppStatusBar Grid.Row="4" x:Name="StatusBar" />
 
+        <Panel Grid.Row="0"
+               Grid.RowSpan="5"
+               x:Name="BusyOverlay"
+               Background="Transparent"
+               Cursor="Wait"
+               IsVisible="{Binding IsBusy}" />
+
     </Grid>
 
 </Window>

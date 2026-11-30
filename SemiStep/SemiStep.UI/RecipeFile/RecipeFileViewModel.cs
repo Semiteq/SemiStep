@@ -23,6 +23,7 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 	private readonly CompositeDisposable _disposables = [];
 	private readonly ILogger<RecipeFileViewModel> _logger;
 	private readonly MessagePanelViewModel _messagePanel;
+	private int _takesFromPlc;
 
 	public RecipeFileViewModel(
 		RecipeCoordinator coordinator,
@@ -59,6 +60,9 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 
 		NewRecipeCommand.ReportThrownExceptions(_messagePanel, _logger, new LocalizedText(nameof(Resources.NewRecipeFailed)))
 			.DisposeWith(_disposables);
+
+		_coordinator.PlcRecipeTaken += OnPlcRecipeTaken;
+		_disposables.Add(Disposable.Create(() => _coordinator.PlcRecipeTaken -= OnPlcRecipeTaken));
 	}
 
 	public Interaction<Unit, string?> OpenFileInteraction { get; }
@@ -81,6 +85,13 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 		private set => this.RaiseAndSetIfChanged(ref field, value);
 	}
 
+	/// <summary>The recipe was taken from the PLC and has no file until a Save As, New or Open succeeds.</summary>
+	public bool IsTakenFromPlc
+	{
+		get;
+		private set => this.RaiseAndSetIfChanged(ref field, value);
+	}
+
 	public void Dispose()
 	{
 		_disposables.Dispose();
@@ -98,7 +109,8 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 		};
 	}
 
-	private async Task<bool> ConfirmDiscardAsync()
+	/// <summary>Asks before a dirty recipe is dropped; true when the caller may drop it.</summary>
+	public async Task<bool> ConfirmDiscardAsync()
 	{
 		if (!_coordinator.IsDirty)
 		{
@@ -131,11 +143,13 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 
 	private async Task<bool> SaveRecipeAsync()
 	{
+		using var takeHold = _coordinator.HoldTakes();
 		return CurrentFilePath is not null ? await SaveToFileAsync(CurrentFilePath) : await SaveAsRecipeAsync();
 	}
 
 	private async Task<bool> SaveAsRecipeAsync()
 	{
+		using var takeHold = _coordinator.HoldTakes();
 		var suggestedName = CurrentFilePath is not null
 			? Path.GetFileNameWithoutExtension(CurrentFilePath)
 			: null;
@@ -144,8 +158,10 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 		return filePath is not null && await SaveToFileAsync(filePath);
 	}
 
+	/// <summary>A take that lands during the write keeps the taken recipe untitled.</summary>
 	private async Task<bool> SaveToFileAsync(string filePath)
 	{
+		var takesBefore = _takesFromPlc;
 		var result = await _coordinator.SaveRecipeAsync(filePath);
 
 		if (result.IsFailed)
@@ -155,7 +171,11 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 			return false;
 		}
 
-		CurrentFilePath = filePath;
+		if (_takesFromPlc == takesBefore)
+		{
+			SetFile(filePath);
+		}
+
 		_messagePanel.ReportSuccess(
 			string.Format(CultureInfo.InvariantCulture, Resources.SavedFormat, Path.GetFileName(filePath)));
 
@@ -183,7 +203,7 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 			return;
 		}
 
-		CurrentFilePath = filePath;
+		SetFile(filePath);
 
 		if (result.Successes.OfType<Warning>().Any())
 		{
@@ -212,7 +232,20 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 			return;
 		}
 
+		SetFile(null);
+	}
+
+	private void OnPlcRecipeTaken()
+	{
+		_takesFromPlc++;
 		CurrentFilePath = null;
+		IsTakenFromPlc = true;
+	}
+
+	private void SetFile(string? filePath)
+	{
+		CurrentFilePath = filePath;
+		IsTakenFromPlc = false;
 	}
 
 	/// <summary>Reports a run that started while a New or Open dialog was open; true stops the action.</summary>

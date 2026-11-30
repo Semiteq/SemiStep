@@ -2,28 +2,36 @@
 
 using Microsoft.Extensions.Logging;
 
+using SemiStep.Core.Plc.S7.Serialization;
 using SemiStep.Core.Plc.Sync;
 using SemiStep.Core.Recipes;
 
 namespace SemiStep.Core.Plc;
 
 /// <summary>
-/// Answers to the offer a comparison made: the conflict answers and the reconnect take. Each runs on the UI thread
-/// and counts only while its comparison is current.
+/// Answers to the offer a comparison made: the conflict answers, the conflict take and the reconnect take. Each
+/// decision runs on the UI thread and counts only while its comparison is current. Both takes load through
+/// <see cref="TakeLocked"/>, the one place that replaces the session recipe from the PLC.
 /// </summary>
 internal sealed class PlcComparisonAnswers(
 	RecipeSession session,
+	IS7Connection connection,
+	IS7Reader reader,
 	IPlcSyncService syncService,
 	PlcComparisonState state,
 	PlcSyncSwitch syncSwitch,
 	PlcConflictNotifier conflictNotifier,
+	RecipeConverter recipeConverter,
 	ILogger logger)
 {
 	private readonly RecipeSession _session = session;
+	private readonly IS7Connection _connection = connection;
+	private readonly IS7Reader _reader = reader;
 	private readonly IPlcSyncService _syncService = syncService;
 	private readonly PlcComparisonState _state = state;
 	private readonly PlcSyncSwitch _syncSwitch = syncSwitch;
 	private readonly PlcConflictNotifier _conflictNotifier = conflictNotifier;
+	private readonly RecipeConverter _recipeConverter = recipeConverter;
 	private readonly ILogger _logger = logger;
 
 	/// <summary>
@@ -63,8 +71,8 @@ internal sealed class PlcComparisonAnswers(
 		return result;
 	}
 
-	/// <summary>Returns whether the session recipe was replaced; an answer to a stale conflict changes nothing.</summary>
-	public Result<bool> ResolveConflict(long comparisonId, PlcConflictAnswer answer)
+	/// <summary>An answer to a stale conflict changes nothing.</summary>
+	public void ResolveConflict(long comparisonId, PlcConflictAnswer answer)
 	{
 		if (!Enum.IsDefined(answer))
 		{
@@ -73,31 +81,146 @@ internal sealed class PlcComparisonAnswers(
 
 		lock (_state.Gate)
 		{
-			if (_state.TakeOfferLocked(offer => offer.IsConflict && offer.ComparisonId == comparisonId) is not { } offer)
+			if (_state.TakeOfferLocked(offer => offer.IsConflict && offer.ComparisonId == comparisonId) is null)
 			{
 				_logger.LogInformation("PLC conflict answer {Answer} ignored: its comparison is stale", answer);
-				return Result.Ok(false);
+				return;
 			}
 
-			switch (answer)
+			if (answer == PlcConflictAnswer.KeepLocal)
 			{
-				case PlcConflictAnswer.KeepLocal:
-					_syncService.EndWritePause(_session.Current, _session.IsValid);
-					return Result.Ok(false);
-				case PlcConflictAnswer.TakePlc:
-					return TakeLocked(offer.PlcRecipe);
-				case PlcConflictAnswer.Dismissed:
-				case PlcConflictAnswer.DialogShowFailed:
-					_syncSwitch.PostTurnOff(_state.TurnOffLocked(
-						new ConflictUnresolvedError(answer == PlcConflictAnswer.DialogShowFailed)));
-					return Result.Ok(false);
-				default:
-					throw new ArgumentOutOfRangeException(nameof(answer), answer, "Unnamed conflict answer");
+				_syncService.EndWritePause(_session.Current, _session.IsValid);
+				return;
 			}
+
+			_syncSwitch.PostTurnOff(_state.TurnOffLocked(
+				new ConflictUnresolvedError(answer == PlcConflictAnswer.DialogShowFailed)));
 		}
 	}
 
-	/// <summary>The load notifies sync while the pause holds, so ending the pause next drops that recipe.</summary>
+	/// <summary>
+	/// Reads the PLC recipe again for a conflict take and decides nothing. A recipe that is not committed reads as
+	/// empty; a failure or a throw reads as a failed result.
+	/// </summary>
+	public async Task<Result<Recipe>> ReadForTakeAsync(CancellationToken ct)
+	{
+		try
+		{
+			var managingArea = await _reader.ReadManagingAreaAsync(ct);
+			if (managingArea.IsFailed)
+			{
+				return managingArea.ToResult<Recipe>();
+			}
+
+			return managingArea.Value.Committed ? await _reader.ReadRecipeFromPlcAsync(ct) : Result.Ok(Recipe.Empty);
+		}
+		catch (OperationCanceledException ex)
+		{
+			_logger.LogInformation("Reading the PLC recipe for the conflict take was cancelled");
+			return Result.Fail<Recipe>(new ExceptionalError(ex));
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning(ex, "Reading the PLC recipe for the conflict take threw");
+			return Result.Fail<Recipe>(new ExceptionalError(ex));
+		}
+	}
+
+	/// <summary>False once a link drop, a newer comparison or sync off made the conflict stale, or it ended.</summary>
+	public bool IsConflictCurrent(long comparisonId)
+	{
+		lock (_state.Gate)
+		{
+			return _state.HasOfferLocked(offer => offer.IsConflict && offer.ComparisonId == comparisonId);
+		}
+	}
+
+	/// <summary>
+	/// Ends the conflict with the recipe <see cref="ReadForTakeAsync"/> returned, unless the screen changed since the
+	/// operator agreed to drop <paramref name="screenRecipe"/>. A failed read fails, also for a stale conflict.
+	/// </summary>
+	public Result<PlcTakeOutcome> TakeConflictRecipe(long comparisonId, Recipe screenRecipe, Result<Recipe> read)
+	{
+		bool isLinkLossDue;
+		Result<PlcTakeOutcome> result;
+		lock (_state.Gate)
+		{
+			result = DecideTakeLocked(comparisonId, screenRecipe, read, out isLinkLossDue);
+		}
+
+		if (isLinkLossDue)
+		{
+			_connection.DeclareLinkLost();
+		}
+
+		return result;
+	}
+
+	private Result<PlcTakeOutcome> DecideTakeLocked(
+		long comparisonId,
+		Recipe screenRecipe,
+		Result<Recipe> read,
+		out bool isLinkLossDue)
+	{
+		isLinkLossDue = false;
+		bool IsThisConflict(PlcRecipeOffer offer)
+		{
+			return offer.IsConflict && offer.ComparisonId == comparisonId;
+		}
+
+		if (!_state.HasOfferLocked(IsThisConflict))
+		{
+			_logger.LogInformation("PLC conflict take ignored: its comparison is stale");
+			return read.IsFailed ? ReadFailed(read, isLinkLossDeclared: false) : Result.Ok(PlcTakeOutcome.NotReplaced);
+		}
+
+		if (read.IsFailed)
+		{
+			_state.TakeOfferLocked(IsThisConflict);
+			isLinkLossDue = true;
+			return ReadFailed(read, isLinkLossDeclared: true);
+		}
+
+		var plcRecipe = read.Value;
+		if (plcRecipe.Steps.Count == 0)
+		{
+			_state.TakeOfferLocked(IsThisConflict);
+			_syncService.EndWritePause(_session.Current, _session.IsValid);
+			return Result.Ok(PlcTakeOutcome.NotReplaced).WithSuccess(new PlcRecipeAbsentWarning());
+		}
+
+		if (PlcRecipeDataComparer.EncodesToSamePlcData(_recipeConverter, _session.Current, plcRecipe, _logger))
+		{
+			_state.TakeOfferLocked(IsThisConflict);
+			_syncService.EndWritePauseWithoutWrite();
+			_syncService.ConfirmInSync();
+			return Result.Ok(PlcTakeOutcome.NotReplaced);
+		}
+
+		if (!ReferenceEquals(_session.Current, screenRecipe))
+		{
+			return Result.Ok(PlcTakeOutcome.ScreenChanged);
+		}
+
+		_state.TakeOfferLocked(IsThisConflict);
+		var takeResult = TakeLocked(plcRecipe);
+		return takeResult.IsFailed
+			? takeResult.ToResult<PlcTakeOutcome>()
+			: Result.Ok(PlcTakeOutcome.Replaced).WithReasons(takeResult.Reasons);
+	}
+
+	private Result<PlcTakeOutcome> ReadFailed(Result<Recipe> read, bool isLinkLossDeclared)
+	{
+		_logger.LogWarning(
+			"Could not read the PLC recipe for the conflict take: {Errors}",
+			string.Join("; ", read.Errors.Select(e => e.Message)));
+		return Result.Fail<PlcTakeOutcome>(new PlcTakeReadFailedError(isLinkLossDeclared).CausedBy(read.Errors));
+	}
+
+	/// <summary>
+	/// The load notifies sync while the pause holds, so ending the pause next drops that recipe; the PLC holds the
+	/// screen recipe then.
+	/// </summary>
 	private Result<bool> TakeLocked(Recipe plcRecipe)
 	{
 		Result loadResult;
@@ -118,6 +241,7 @@ internal sealed class PlcComparisonAnswers(
 		}
 
 		_syncService.EndWritePauseWithoutWrite();
+		_syncService.ConfirmInSync();
 		return Result.Ok(true).WithReasons(loadResult.Reasons);
 	}
 }

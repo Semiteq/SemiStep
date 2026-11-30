@@ -61,6 +61,8 @@ public static class ReasonLocalizer
 			PlcRecipeNotLoadedError error => Format(
 				Resources.SyncOffPlcRecipeNotLoadedFormat,
 				string.Join("; ", error.Causes.Select(Localize))),
+			PlcTakeReadFailedError => Resources.ErrorPlcTakeReadFailed,
+			PlcRecipeAbsentWarning => Resources.WarningPlcRecipeAbsent,
 			OwnedByAnotherInstanceError error => Format(
 				Resources.ErrorOwnedByAnotherInstance,
 				error.Holder.UserName,

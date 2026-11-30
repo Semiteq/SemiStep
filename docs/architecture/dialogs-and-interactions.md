@@ -26,10 +26,29 @@ VM-driven dialog follows an established pattern rather than inventing one.
   Esc, Alt+F4), `true` = keep local, `false` = load from PLC. The handler news
   `PlcConflictDialog(context.Input)` and reports `dialog.Confirmed ? dialog.KeepLocal : null`;
   `PlcConflictDialog.OnKeyDown` closes the dialog on Esc. `MainWindowViewModel.HandleConflictAsync` maps
-  the output to a `PlcConflictAnswer` and passes it to `PlcLifecycleManager.ResolveConflict` with the
-  conflict's comparison ID: `null` is `Dismissed`, and a handler that throws or is missing is
-  `DialogShowFailed`. Both turn sync off. An answer whose comparison a link drop, a newer comparison or
-  sync off made stale changes nothing.
+  `true` to `KeepLocal` and `null` to `Dismissed`, and passes the answer to
+  `PlcLifecycleManager.ResolveConflict` with the conflict's comparison ID. A handler that throws or is
+  missing, and a throw during the take, is `DialogShowFailed`. `Dismissed` and `DialogShowFailed` turn sync
+  off. An answer whose comparison a link drop, a newer comparison or sync off made stale changes nothing.
+- `false` runs `PlcRecipeTake.RunAsync`, the conflict take. On a dirty recipe it first asks through
+  `RecipeFileViewModel.ConfirmDiscardAsync` (see "Unsaved changes"); a `false` answer there shows the
+  conflict dialog again. Then `IsReading` turns on the busy look (`MainWindow`'s transparent `BusyOverlay`
+  with a wait cursor, and a tunnel `KeyDown` handler that marks every key handled) and the link slot's
+  `TakeReading` kind. The take reads the PLC recipe again through `PlcLifecycleManager.ReadRecipeForTakeAsync`,
+  and stops waiting after `PlcRecipeTake.ReadBound` (10 s) on the injected scheduler, whether or not the
+  read honours its cancellation. `PlcLifecycleManager.TakeConflictRecipe` then decides on the UI thread:
+  a failed read ends the conflict with `PlcTakeReadFailedError` and declares link loss; an empty or
+  uncommitted PLC recipe ends it with a write of the screen recipe and `PlcRecipeAbsentWarning`; an
+  identical one ends it in sync; a screen recipe that changed since the answer returns
+  `ScreenChanged`, and the take asks again; otherwise the PLC recipe is loaded. Both takes, this one and
+  the reconnect take, load through `PlcComparisonAnswers.TakeLocked`, which ends the write pause without a
+  write and sets the sync status to `Synced`. `RecipeCoordinator` then raises `PlcRecipeTaken`, and
+  `RecipeFileViewModel` drops the file name and sets `IsTakenFromPlc`, so the title shows the
+  `WindowTitlePlcRecipe` name (Recipe from PLC) and Save opens save-as until a save-as, New or Open succeeds.
+  A save command holds every take (`RecipeCoordinator.HoldTakes`) until it ends, and a take that lands during
+  the write keeps the recipe untitled. Before the read the take checks that its conflict is still current;
+  a conflict a link drop made stale during the prompt ends the take without a read and without showing the
+  dialog again. A close request while `IsBusy` is cancelled.
 - `RequestCloseInteraction` (`Interaction<Unit, Unit>`) — `File > Exit`. The handler calls `Close()`,
   which runs `OnWindowClosing`'s dirty-close guard (see `exit-flow.md`).
 

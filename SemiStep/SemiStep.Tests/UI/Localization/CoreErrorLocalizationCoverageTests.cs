@@ -68,6 +68,10 @@ public sealed class CoreErrorLocalizationCoverageTests
 			new ConflictUnresolvedError(dialogShowFailed: false),
 		[typeof(PlcRecipeNotLoadedError)] =
 			new PlcRecipeNotLoadedError([new Error("x")]),
+		[typeof(PlcTakeReadFailedError)] =
+			new PlcTakeReadFailedError(isLinkLossDeclared: true),
+		[typeof(PlcRecipeAbsentWarning)] =
+			new PlcRecipeAbsentWarning(),
 		[typeof(OwnedByAnotherInstanceError)] =
 			new OwnedByAnotherInstanceError(new OwnerInfo(1, "MACHINE", "alice", DateTimeOffset.UnixEpoch)),
 		[typeof(FormulaComputationFailedError)] =

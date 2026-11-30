@@ -302,11 +302,10 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 		await CompareAsync(() => _conflicts.Count == 2);
 		var stale = _conflicts.First();
 
-		var result = _plc.ResolveConflict(stale.ComparisonId, PlcConflictAnswer.KeepLocal);
+		_plc.ResolveConflict(stale.ComparisonId, PlcConflictAnswer.KeepLocal);
 
-		result.Value.Should().BeFalse();
 		_syncService.WritePauseEnds.Should().BeEmpty();
-		_plc.ResolveConflict(_conflicts.Last().ComparisonId, PlcConflictAnswer.KeepLocal).IsSuccess.Should().BeTrue();
+		_plc.ResolveConflict(_conflicts.Last().ComparisonId, PlcConflictAnswer.KeepLocal);
 		_syncService.WritePauseEnds.Should().ContainSingle("the current conflict still takes its answer");
 	}
 
@@ -333,7 +332,7 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 		await EnableAsync();
 		await CompareAsync(() => !_conflicts.IsEmpty);
 
-		_plc.ResolveConflict(_conflicts.Single().ComparisonId, PlcConflictAnswer.KeepLocal).IsSuccess.Should().BeTrue();
+		_plc.ResolveConflict(_conflicts.Single().ComparisonId, PlcConflictAnswer.KeepLocal);
 
 		_syncService.WritePauseEnds.Should().ContainSingle().Which.Recipe.Should().BeSameAs(_session.Current);
 	}
@@ -347,7 +346,7 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 		await EnableAsync();
 		await CompareAsync(() => !_conflicts.IsEmpty);
 
-		var result = _plc.ResolveConflict(_conflicts.Single().ComparisonId, PlcConflictAnswer.TakePlc);
+		var result = TakeConflict(_conflicts.Single());
 
 		result.IsFailed.Should().BeTrue();
 		await WaitAsync(() => !_plc.IsSyncEnabled && !_turnOffReasons.IsEmpty);
@@ -364,7 +363,7 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 		await EnableAsync();
 		await CompareAsync(() => !_conflicts.IsEmpty);
 
-		_plc.ResolveConflict(_conflicts.Single().ComparisonId, answer).IsSuccess.Should().BeTrue();
+		_plc.ResolveConflict(_conflicts.Single().ComparisonId, answer);
 
 		await WaitAsync(() => !_plc.IsSyncEnabled && !_turnOffReasons.IsEmpty);
 		_turnOffReasons.OfType<ConflictUnresolvedError>().Should().ContainSingle()
@@ -442,9 +441,8 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 		await CompareAsync(() => !_conflicts.IsEmpty);
 
 		_s7Service.RaiseStateChanged(PlcConnectionState.Disconnected);
-		var result = _plc.ResolveConflict(_conflicts.Single().ComparisonId, PlcConflictAnswer.KeepLocal);
+		_plc.ResolveConflict(_conflicts.Single().ComparisonId, PlcConflictAnswer.KeepLocal);
 
-		result.Value.Should().BeFalse();
 		_syncService.WritePauseEnds.Should().BeEmpty();
 		_syncService.IsWritePaused.Should().BeTrue();
 	}
@@ -471,7 +469,7 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 		await CompareAsync(() => !_conflicts.IsEmpty);
 		_syncService.OnNextNotifyRecipeChanged = () => throw new InvalidOperationException("sync notify failed");
 
-		var answer = () => _plc.ResolveConflict(_conflicts.Single().ComparisonId, PlcConflictAnswer.TakePlc);
+		var answer = () => TakeConflict(_conflicts.Single());
 
 		answer.Should().NotThrow().Which.IsFailed.Should().BeTrue();
 		await WaitAsync(() => !_plc.IsSyncEnabled && !_turnOffReasons.IsEmpty);
@@ -498,8 +496,133 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 		_session.Current.StepCount.Should().Be(1, "the opened recipe stays");
 		_syncService.WritePauseEnds.Should().BeEmpty();
 		_plc.IsSyncEnabled.Should().BeTrue();
-		_plc.ResolveConflict(_conflicts.Single().ComparisonId, PlcConflictAnswer.KeepLocal).IsSuccess.Should().BeTrue();
+		_plc.ResolveConflict(_conflicts.Single().ComparisonId, PlcConflictAnswer.KeepLocal);
 		_syncService.WritePauseEnds.Should().ContainSingle("the conflict takes its answer");
+	}
+
+	[Fact]
+	public async Task ConflictTake_TakesTheRecipeReadAgain_NotTheOneTheComparisonOffered()
+	{
+		ArrangeConflict();
+		await EnableAsync();
+		await CompareAsync(() => !_conflicts.IsEmpty);
+		var newerPlcRecipe = RecipeStubs.WithSteps(WaitActionId, 3);
+		_s7Service.RecipeToReturn = newerPlcRecipe;
+
+		var result = await TakeAfterReadAsync(_conflicts.Single());
+
+		result.Value.Should().Be(PlcTakeOutcome.Replaced);
+		_session.Current.StepCount.Should().Be(newerPlcRecipe.StepCount);
+		_syncService.WritePauseEnds.Should().ContainSingle().Which.Recipe.Should().BeNull("nothing is written back");
+	}
+
+	[Fact]
+	public async Task ConflictTake_FailedRead_EndsTheConflict_AndDeclaresLinkLoss()
+	{
+		ArrangeConflict();
+		await EnableAsync();
+		await CompareAsync(() => !_conflicts.IsEmpty);
+		var screenRecipe = _session.Current;
+		_s7Service.ManagingAreaToReturn = null;
+
+		var result = await TakeAfterReadAsync(_conflicts.Single());
+
+		result.HasError<PlcTakeReadFailedError>().Should().BeTrue();
+		_s7Service.DeclareLinkLostCallCount.Should().Be(1);
+		_session.Current.Should().BeSameAs(screenRecipe);
+		_plc.ResolveConflict(_conflicts.Single().ComparisonId, PlcConflictAnswer.KeepLocal);
+		_syncService.WritePauseEnds.Should().BeEmpty("the failed read ended the conflict");
+		_plc.IsSyncEnabled.Should().BeTrue();
+	}
+
+	[Fact]
+	public async Task ConflictTake_FailedReadOfAStaleConflict_StillFails_AndDeclaresNothing()
+	{
+		ArrangeConflict();
+		await EnableAsync();
+		await CompareAsync(() => !_conflicts.IsEmpty);
+		_s7Service.RaiseStateChanged(PlcConnectionState.Disconnected);
+
+		var result = _plc.TakeConflictRecipe(
+			_conflicts.Single().ComparisonId,
+			_session.Current,
+			Result.Fail<Recipe>("read failed"));
+
+		result.HasError<PlcTakeReadFailedError>().Should().BeTrue("the operator still learns the read failed");
+		_s7Service.DeclareLinkLostCallCount.Should().Be(0);
+	}
+
+	[Fact]
+	public async Task ConflictTake_SuccessfulReadOfAStaleConflict_TakesNothing()
+	{
+		ArrangeConflict();
+		await EnableAsync();
+		await CompareAsync(() => !_conflicts.IsEmpty);
+		var screenRecipe = _session.Current;
+		var read = await _plc.ReadRecipeForTakeAsync(TestToken);
+		_s7Service.RaiseStateChanged(PlcConnectionState.Disconnected);
+
+		var result = _plc.TakeConflictRecipe(_conflicts.Single().ComparisonId, screenRecipe, read);
+
+		result.Value.Should().Be(PlcTakeOutcome.NotReplaced);
+		_session.Current.Should().BeSameAs(screenRecipe);
+		_syncService.WritePauseEnds.Should().BeEmpty();
+		_plc.IsConflictCurrent(_conflicts.Single().ComparisonId).Should().BeFalse();
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ConflictTake_PlcRecipeGone_EndsWithAWriteOfTheScreenRecipe(bool committed)
+	{
+		ArrangeConflict();
+		await EnableAsync();
+		await CompareAsync(() => !_conflicts.IsEmpty);
+		var screenRecipe = _session.Current;
+		_s7Service.ManagingAreaToReturn = new PlcManagingAreaState(committed, RecipeLines: 0);
+		_s7Service.RecipeToReturn = Recipe.Empty;
+
+		var result = await TakeAfterReadAsync(_conflicts.Single());
+
+		result.Value.Should().Be(PlcTakeOutcome.NotReplaced);
+		result.Successes.OfType<PlcRecipeAbsentWarning>().Should().ContainSingle();
+		_session.Current.Should().BeSameAs(screenRecipe);
+		_syncService.WritePauseEnds.Should().ContainSingle().Which.Recipe.Should().BeSameAs(screenRecipe);
+	}
+
+	[Fact]
+	public async Task ConflictTake_PlcRecipeNowIdentical_EndsInSyncWithoutAWrite()
+	{
+		ArrangeConflict();
+		await EnableAsync();
+		await CompareAsync(() => !_conflicts.IsEmpty);
+		var screenRecipe = _session.Current;
+		_s7Service.RecipeToReturn = RecipeStubs.DeepCopy(screenRecipe);
+
+		var result = await TakeAfterReadAsync(_conflicts.Single());
+
+		result.Value.Should().Be(PlcTakeOutcome.NotReplaced);
+		_session.Current.Should().BeSameAs(screenRecipe);
+		_syncService.WritePauseEnds.Should().ContainSingle().Which.Recipe.Should().BeNull();
+		_syncService.Status.Should().Be(PlcSyncStatus.Synced);
+	}
+
+	[Fact]
+	public async Task ConflictTake_ScreenChangedSinceTheAnswer_KeepsTheOffer()
+	{
+		ArrangeConflict();
+		await EnableAsync();
+		await CompareAsync(() => !_conflicts.IsEmpty);
+		var answeredScreen = _session.Current;
+		_session.AppendStep(WaitActionId).IsSuccess.Should().BeTrue();
+		var read = await _plc.ReadRecipeForTakeAsync(TestToken);
+
+		var changed = _plc.TakeConflictRecipe(_conflicts.Single().ComparisonId, answeredScreen, read);
+
+		changed.Value.Should().Be(PlcTakeOutcome.ScreenChanged);
+		_syncService.WritePauseEnds.Should().BeEmpty();
+		_plc.TakeConflictRecipe(_conflicts.Single().ComparisonId, _session.Current, read)
+			.Value.Should().Be(PlcTakeOutcome.Replaced, "the offer stayed for the new answer");
 	}
 
 	/// <summary>Dismisses a conflict, so the app turns sync off, and holds that turn-off at its wait for a write.</summary>
@@ -551,6 +674,17 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 			default:
 				throw new ArgumentOutOfRangeException(nameof(failure), failure, "Not a failed read");
 		}
+	}
+
+	private async Task<Result<PlcTakeOutcome>> TakeAfterReadAsync(PlcRecipeConflict conflict)
+	{
+		var read = await _plc.ReadRecipeForTakeAsync(TestToken);
+		return _plc.TakeConflictRecipe(conflict.ComparisonId, _session.Current, read);
+	}
+
+	private Result<PlcTakeOutcome> TakeConflict(PlcRecipeConflict conflict)
+	{
+		return _plc.TakeConflictRecipe(conflict.ComparisonId, _session.Current, Result.Ok(conflict.Plc));
 	}
 
 	private async Task EnableAsync()

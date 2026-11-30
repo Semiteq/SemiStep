@@ -185,7 +185,7 @@ public sealed class PlcRunEndSyncTests : IAsyncLifetime
 		_s7Service.RaiseStateChanged(PlcConnectionState.Connected);
 		await TestHelpers.WaitUntilAsync(() => conflict is not null, TestContext.Current.CancellationToken);
 
-		_plc.ResolveConflict(conflict!.ComparisonId, PlcConflictAnswer.KeepLocal).IsSuccess.Should().BeTrue();
+		_plc.ResolveConflict(conflict!.ComparisonId, PlcConflictAnswer.KeepLocal);
 		await TestHelpers.WaitUntilAsync(
 			() => _faults.OfType<RecipeActiveError>().Any(),
 			_syncTimeout,

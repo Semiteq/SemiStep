@@ -11,6 +11,7 @@ using SemiStep.Tests.Core.Helpers;
 using SemiStep.Tests.Helpers;
 using SemiStep.Tests.UI.Helpers;
 using SemiStep.UI.MainWindow;
+using SemiStep.UI.RecipeFile;
 using SemiStep.UI.RecipeGrid;
 
 using Xunit;
@@ -171,6 +172,8 @@ public sealed class ChangeMarkUndoTests : IAsyncLifetime
 		var plcRecipe = new Recipe([waitStep, waitStep, waitStep, waitStep]);
 		ChangeAction(0, RecipeTestDriver.ForLoopActionId);
 		_viewModel.ResolveConflictInteraction.RegisterHandler(context => context.SetOutput(false));
+		_viewModel.RecipeFile.UnsavedChangesInteraction.RegisterHandler(
+			context => context.SetOutput(UnsavedChangesChoice.DontSave));
 		_fixture.S7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 4);
 		_fixture.S7Service.RecipeToReturn = plcRecipe;
 		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();

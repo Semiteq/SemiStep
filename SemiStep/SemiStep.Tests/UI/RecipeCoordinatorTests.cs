@@ -2,6 +2,8 @@
 
 using AwesomeAssertions;
 
+using FluentResults;
+
 using SemiStep.Core.Plc;
 using SemiStep.Core.Plc.State;
 using SemiStep.Core.Plc.Sync;
@@ -511,7 +513,10 @@ public sealed class RecipeCoordinatorTests : IAsyncLifetime
 		var sink = new RecordingRecipeSink();
 		_fixture.Coordinator.Mutated += sink.OnMutation;
 
-		var result = _fixture.Coordinator.ResolveConflict(conflict!.ComparisonId, PlcConflictAnswer.TakePlc);
+		var result = _fixture.Coordinator.TakeConflictRecipe(
+			conflict!.ComparisonId,
+			_fixture.Coordinator.CurrentRecipe,
+			Result.Ok(conflict.Plc));
 
 		result.HasError<MaxLoopNestingDepthExceededError>().Should().BeTrue();
 		sink.Signals.Should().BeEmpty();

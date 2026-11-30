@@ -191,10 +191,15 @@ internal sealed class PlcComparisonState : IDisposable
 		}
 	}
 
+	public bool HasOfferLocked(Func<PlcRecipeOffer, bool> matches)
+	{
+		return _offer is { } offer && IsCurrentLocked(offer.ComparisonId) && matches(offer);
+	}
+
 	/// <summary>An offer is taken once; a stale or mismatched request leaves it in place.</summary>
 	public PlcRecipeOffer? TakeOfferLocked(Func<PlcRecipeOffer, bool> matches)
 	{
-		if (_offer is not { } offer || !IsCurrentLocked(offer.ComparisonId) || !matches(offer))
+		if (_offer is not { } offer || !HasOfferLocked(matches))
 		{
 			return null;
 		}

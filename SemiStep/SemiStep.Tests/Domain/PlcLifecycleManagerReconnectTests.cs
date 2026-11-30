@@ -555,7 +555,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 	}
 
 	/// <summary>Raises a conflict over a saved local recipe with undo history, then takes the PLC recipe.</summary>
-	private static async Task<Result<bool>> TakeConflictingPlcRecipeAsync(
+	private static async Task<Result<PlcTakeOutcome>> TakeConflictingPlcRecipeAsync(
 		PlcLifecycleManager plc,
 		RecipeSession session,
 		StubS7Service s7Service,
@@ -570,7 +570,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 		conflict.Should().NotBeNull();
 		var notificationsBefore = syncService.NotifyRecipeChangedCallCount;
 
-		var result = plc.ResolveConflict(conflict.ComparisonId, PlcConflictAnswer.TakePlc);
+		var result = plc.TakeConflictRecipe(conflict.ComparisonId, session.Current, Result.Ok(conflict.Plc));
 
 		result.IsFailed.Should().BeTrue();
 		session.Snapshot.Should().BeSameAs(snapshotBefore);

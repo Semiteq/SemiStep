@@ -116,6 +116,44 @@ public sealed class PlcSyncCoordinatorWritePauseTests
 	}
 
 	[Fact]
+	public async Task ConfirmInSync_AfterAFailedWrite_SetsTheStatusToSynced()
+	{
+		var (coordinator, transport, _) = PlcSyncCoordinatorTests.Build(connected: true);
+		transport.WriteException = new InvalidOperationException("transport write blew up");
+		var layout = PlcSyncCoordinatorTests.BuildTestConfiguration().Layout;
+		transport.SetReadResponseForDb(layout.IntDb.DbNumber, (_, count) => new byte[count]);
+		transport.SetReadResponseForDb(layout.FloatDb.DbNumber, (_, count) => new byte[count]);
+		transport.SetReadResponseForDb(layout.StringDb.DbNumber, (_, count) => new byte[count]);
+		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
+		await WaitForAsync(() => coordinator.Status == PlcSyncStatus.Failed);
+		var snapshots = new List<PlcSessionSnapshot>();
+		using var subscription = coordinator.PlcState.Subscribe(snapshots.Add);
+
+		coordinator.ConfirmInSync();
+
+		coordinator.Status.Should().Be(PlcSyncStatus.Synced);
+		snapshots.Last().SyncStatus.Should().Be(PlcSyncStatus.Synced, "the link slot clears its error latch on it");
+	}
+
+	[Fact]
+	public void ConfirmInSync_AfterATakeWithWarnings_EndsWithASnapshotThatHoldsNothingUnwritten()
+	{
+		var (coordinator, _, _) = PlcSyncCoordinatorTests.Build(connected: true);
+		var snapshots = new List<PlcSessionSnapshot>();
+		using var subscription = coordinator.PlcState.Subscribe(snapshots.Add);
+		coordinator.HandleConnectionLost();
+		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: false);
+
+		coordinator.EndWritePauseWithoutWrite();
+		coordinator.ConfirmInSync();
+
+		snapshots.Last().Should().Match<PlcSessionSnapshot>(snapshot =>
+			snapshot.SyncStatus == PlcSyncStatus.Synced
+			&& !snapshot.IsWritePaused
+			&& snapshot.NotWrittenCause == PlcNotWrittenCause.None);
+	}
+
+	[Fact]
 	public async Task EditAfterSyncOff_StartsNoWrite()
 	{
 		var (coordinator, transport, _) = PlcSyncCoordinatorTests.Build(connected: true);

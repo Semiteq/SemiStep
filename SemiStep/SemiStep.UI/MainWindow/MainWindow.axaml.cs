@@ -4,6 +4,7 @@ using System.Reactive.Linq;
 
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Platform.Storage;
 
@@ -29,6 +30,7 @@ internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 		InitializeComponent();
 
 		Closing += OnWindowClosing;
+		AddHandler(KeyDownEvent, OnBusyKeyDown, RoutingStrategies.Tunnel);
 
 		this.WhenActivated(disposables =>
 		{
@@ -70,6 +72,15 @@ internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 				.Subscribe(_ => RecipeGridHost.FocusActiveGrid())
 				.DisposeWith(disposables);
 		});
+	}
+
+	/// <summary>The busy look takes every key, so no grid key or menu gesture runs.</summary>
+	private void OnBusyKeyDown(object? sender, KeyEventArgs e)
+	{
+		if (ViewModel is { IsBusy: true })
+		{
+			e.Handled = true;
+		}
 	}
 
 	/// <summary>Runs the menu item a key no control took names; from a text box only Ctrl+Shift+T runs.</summary>
@@ -118,7 +129,7 @@ internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 			return;
 		}
 
-		if (_exitChoiceInProgress)
+		if (_exitChoiceInProgress || ViewModel is { IsBusy: true })
 		{
 			e.Cancel = true;
 

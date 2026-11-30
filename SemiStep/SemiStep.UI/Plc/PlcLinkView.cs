@@ -8,6 +8,7 @@ namespace SemiStep.UI.Plc;
 
 public enum PlcLinkKind
 {
+	TakeReading,
 	Disconnecting,
 	SyncOff,
 	Connecting,
@@ -26,7 +27,8 @@ public sealed record PlcLinkView(PlcLinkKind Kind, string Text, string ToolTip)
 
 	public bool IsRedDot => Kind is PlcLinkKind.NoLink or PlcLinkKind.Conflict or PlcLinkKind.SyncError;
 
-	public bool IsHollowDot => Kind is PlcLinkKind.Connecting or PlcLinkKind.Disconnecting or PlcLinkKind.Comparing;
+	public bool IsHollowDot =>
+		Kind is PlcLinkKind.TakeReading or PlcLinkKind.Connecting or PlcLinkKind.Disconnecting or PlcLinkKind.Comparing;
 
 	public bool IsGreyDot => Kind == PlcLinkKind.NotWritten;
 
@@ -40,6 +42,7 @@ public sealed record PlcLinkView(PlcLinkKind Kind, string Text, string ToolTip)
 		var age = lastExchange is null ? Resources.LinkNever : FormatAge(now - lastExchange.Value);
 		var text = kind switch
 		{
+			PlcLinkKind.TakeReading => Resources.LinkTakeReading,
 			PlcLinkKind.Disconnecting => Resources.LinkDisconnecting,
 			PlcLinkKind.SyncOff => Resources.LinkSyncOff,
 			PlcLinkKind.Connecting => Resources.LinkConnecting,

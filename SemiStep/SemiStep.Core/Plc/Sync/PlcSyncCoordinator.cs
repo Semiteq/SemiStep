@@ -195,6 +195,16 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 		});
 	}
 
+	/// <summary>The PLC holds the screen recipe, warnings included, so nothing is left unwritten.</summary>
+	public void ConfirmInSync()
+	{
+		Transition(() =>
+		{
+			_isLatestRecipeValid = true;
+			return new TransitionResult(SetStatusLocked(PlcSyncStatus.Synced), null, null);
+		});
+	}
+
 	public void UpdateConnectionState(PlcConnectionState state)
 	{
 		Transition(() =>

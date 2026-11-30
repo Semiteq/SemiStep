@@ -214,6 +214,9 @@
   <data name="WindowTitleNewRecipe" xml:space="preserve">
     <value>New Recipe</value>
   </data>
+  <data name="WindowTitlePlcRecipe" xml:space="preserve">
+    <value>Recipe from PLC</value>
+  </data>
   <data name="PlcConflictLocalSteps" xml:space="preserve">
     <value>Local steps: {0}</value>
   </data>
@@ -529,6 +532,9 @@
   <data name="LinkConnecting" xml:space="preserve">
     <value>PLC: connecting…</value>
   </data>
+  <data name="LinkTakeReading" xml:space="preserve">
+    <value>PLC: reading recipe…</value>
+  </data>
   <data name="LinkDisconnecting" xml:space="preserve">
     <value>PLC: disconnecting…</value>
   </data>
@@ -840,6 +846,12 @@
   </data>
   <data name="SyncOffPlcRecipeNotLoadedFormat" xml:space="preserve">
     <value>The PLC recipe was not loaded: {0}. Sync is turned off.</value>
+  </data>
+  <data name="ErrorPlcTakeReadFailed" xml:space="preserve">
+    <value>Could not read the recipe from the PLC.</value>
+  </data>
+  <data name="WarningPlcRecipeAbsent" xml:space="preserve">
+    <value>The PLC holds no recipe. The screen recipe was written.</value>
   </data>
   <data name="PlcFaultReportFailed" xml:space="preserve">
     <value>Failed to report a PLC fault</value>

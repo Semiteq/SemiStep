@@ -12,7 +12,10 @@ using SemiStep.UI.Coordinator;
 
 namespace SemiStep.UI.Plc;
 
-/// <summary>The status-bar link slot: one state over the PLC snapshots, the open conflict and the sync toggle.</summary>
+/// <summary>
+/// The status-bar link slot: one state over the PLC snapshots, the open conflict, the sync toggle and the read of a
+/// PLC recipe take.
+/// </summary>
 public sealed class PlcLinkViewModel : ReactiveObject, IDisposable
 {
 	private readonly CompositeDisposable _disposables = [];
@@ -22,6 +25,7 @@ public sealed class PlcLinkViewModel : ReactiveObject, IDisposable
 		RecipeCoordinator coordinator,
 		PlcLinkAddress address,
 		IObservable<SyncToggleDirection> syncToggle,
+		IObservable<bool> isTakeReading,
 		IScheduler scheduler)
 	{
 		var latchedSnapshots = coordinator.PlcStateChanged
@@ -38,6 +42,10 @@ public sealed class PlcLinkViewModel : ReactiveObject, IDisposable
 			.StartWith(SyncToggleDirection.None)
 			.DistinctUntilChanged();
 
+		var takeReading = isTakeReading
+			.StartWith(false)
+			.DistinctUntilChanged();
+
 		var ageTicks = Observable.Interval(TimeSpan.FromSeconds(1), scheduler)
 			.Select(_ => Unit.Default)
 			.StartWith(Unit.Default);
@@ -46,10 +54,11 @@ public sealed class PlcLinkViewModel : ReactiveObject, IDisposable
 			.CombineLatest(
 				conflictOpen,
 				toggleDirection,
+				takeReading,
 				ageTicks,
-				(latched, isConflictOpen, direction, _) => (latched, isConflictOpen, direction))
+				(latched, isConflictOpen, direction, isReading, _) => (latched, isConflictOpen, direction, isReading))
 			.Select(input => PlcLinkView.Build(
-				Resolve(input.latched, input.isConflictOpen, input.direction),
+				input.isReading ? PlcLinkKind.TakeReading : Resolve(input.latched, input.isConflictOpen, input.direction),
 				input.latched.Snapshot.NotWrittenCause,
 				address,
 				coordinator.LastExchangeTime,

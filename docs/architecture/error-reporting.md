@@ -352,6 +352,13 @@ always English; only the panel seams localize.
   `MessagePanelViewModel.ReportSyncTurnedOff`. Edits and `ClearOperation` leave that slot alone; the
   first snapshot with sync on clears it (`ClearSyncTurnedOff`). Like the operation slot, it is not
   counted in the status-bar totals.
+- **The conflict take** reports its own outcome on the operation channel.
+  `RecipeCoordinator.TakeConflictRecipe` routes a failed or timed-out read (`PlcTakeReadFailedError`)
+  through `ReportFailure` and a PLC recipe that was gone by the take (`PlcRecipeAbsentWarning`) through
+  `ReportWarnings`. When the conflict was still current, the failed read declares link loss
+  (`PlcTakeReadFailedError.IsLinkLossDeclared`), so a `ConnectionLostError` follows on `Faults`. `OnPlcFault`
+  drops the first such fault, so the take failure stays in the slot; a reconnect also ends that rule, and a
+  read on a stale conflict sets nothing.
 - **Command exceptions** (a `ReactiveCommand` fault on `ThrownExceptions`) are not `Result`-based;
   they route through `ReportThrownExceptions` (see below) rather than a hand-written handler.
 - **One deliberate exception** to the `"; "` idiom: the clipboard *paste* failure lists each error on

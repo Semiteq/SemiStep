@@ -76,6 +76,9 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 	/// </summary>
 	public ReadGate? ManagingAreaReadGate { get; set; }
 
+	/// <summary>When true, the <see cref="ManagingAreaReadGate"/> wait ignores the token, as a read that never honours cancellation.</summary>
+	public bool ManagingAreaReadIgnoresCancellation { get; set; }
+
 	/// <summary>
 	/// When set, <see cref="ReadProtocolVersionAsync"/> awaits this gate (observing the token) before
 	/// returning. Lets a test suspend the <c>EnableSync</c> handshake at the version read and cancel
@@ -183,7 +186,7 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 
 	private async Task<Result<PlcManagingAreaState>> GateThenReadManagingAreaAsync(ReadGate gate, CancellationToken ct)
 	{
-		await gate.WaitAsync(ct);
+		await gate.WaitAsync(ManagingAreaReadIgnoresCancellation ? CancellationToken.None : ct);
 		return BuildManagingAreaResult();
 	}
 

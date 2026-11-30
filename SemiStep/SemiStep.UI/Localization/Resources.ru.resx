@@ -214,6 +214,9 @@
   <data name="WindowTitleNewRecipe" xml:space="preserve">
     <value>Новый рецепт</value>
   </data>
+  <data name="WindowTitlePlcRecipe" xml:space="preserve">
+    <value>Рецепт из ПЛК</value>
+  </data>
   <data name="PlcConflictLocalSteps" xml:space="preserve">
     <value>Локально шагов: {0}</value>
   </data>
@@ -529,6 +532,9 @@
   <data name="LinkConnecting" xml:space="preserve">
     <value>ПЛК: подключение…</value>
   </data>
+  <data name="LinkTakeReading" xml:space="preserve">
+    <value>ПЛК: чтение рецепта…</value>
+  </data>
   <data name="LinkDisconnecting" xml:space="preserve">
     <value>ПЛК: отключение…</value>
   </data>
@@ -840,6 +846,12 @@
   </data>
   <data name="SyncOffPlcRecipeNotLoadedFormat" xml:space="preserve">
     <value>Рецепт из ПЛК не загружен: {0}. Синхронизация выключена.</value>
+  </data>
+  <data name="ErrorPlcTakeReadFailed" xml:space="preserve">
+    <value>Не удалось прочитать рецепт из ПЛК.</value>
+  </data>
+  <data name="WarningPlcRecipeAbsent" xml:space="preserve">
+    <value>Рецепт в ПЛК отсутствует. Записан рецепт с экрана.</value>
   </data>
   <data name="PlcFaultReportFailed" xml:space="preserve">
     <value>Не удалось сообщить об ошибке ПЛК</value>

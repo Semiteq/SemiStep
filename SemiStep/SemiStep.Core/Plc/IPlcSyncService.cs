@@ -21,6 +21,9 @@ public interface IPlcSyncService
 	/// <summary>Ends the write pause and drops the recipe notified during it: the PLC already holds the screen recipe.</summary>
 	void EndWritePauseWithoutWrite();
 
+	/// <summary>The PLC holds the screen recipe: sets the status to Synced, which clears the latch of a failed write.</summary>
+	void ConfirmInSync();
+
 	/// <summary>
 	/// Completes when the attempt in flight at the call has ended; throws when <paramref name="ct"/> cancels first.
 	/// </summary>

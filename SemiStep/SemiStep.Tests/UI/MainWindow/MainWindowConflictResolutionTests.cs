@@ -67,6 +67,7 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 	public async Task LoadFromPlc_TakesThePlcRecipe_AndEndsThePauseWithoutAWrite()
 	{
 		_viewModel.ResolveConflictInteraction.RegisterHandler(context => context.SetOutput(false));
+		_fixture.Session.MarkSaved();
 
 		var plcRecipe = await RaiseConflictAsync();
 		await WaitUntilAsync(() => _fixture.PlcSyncService.WritePauseEnds.Count > 0);
@@ -81,6 +82,7 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 	public async Task LoadFromPlc_FailingTheCheck_TurnsSyncOff_AndKeepsTheScreenRecipe()
 	{
 		_viewModel.ResolveConflictInteraction.RegisterHandler(context => context.SetOutput(false));
+		_fixture.Session.MarkSaved();
 		var recipeBefore = _fixture.Coordinator.CurrentRecipe;
 
 		await RaiseConflictAsync(RecipeStubs.LoopsNestedDeeperThanLimit());

@@ -28,6 +28,7 @@ public sealed class PlcLinkViewModelTests : IAsyncLifetime
 
 	private readonly UIFixture _fixture = new();
 	private readonly Subject<SyncToggleDirection> _toggle = new();
+	private readonly Subject<bool> _takeReading = new();
 	private PlcLinkViewModel _viewModel = null!;
 
 	public async ValueTask InitializeAsync()
@@ -40,6 +41,7 @@ public sealed class PlcLinkViewModelTests : IAsyncLifetime
 	{
 		_viewModel.Dispose();
 		_toggle.Dispose();
+		_takeReading.Dispose();
 		return _fixture.DisposeAsync();
 	}
 
@@ -372,6 +374,7 @@ public sealed class PlcLinkViewModelTests : IAsyncLifetime
 			_fixture.Coordinator,
 			address,
 			_toggle.AsObservable(),
+			_takeReading.AsObservable(),
 			_fixture.Scheduler);
 	}
 

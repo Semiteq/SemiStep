@@ -13,8 +13,8 @@ using SemiStep.UI.Coordinator;
 namespace SemiStep.UI.Plc;
 
 /// <summary>
-/// The status-bar link slot: one state over the PLC snapshots, the open conflict, the sync toggle and the read of a
-/// PLC recipe take.
+/// The status-bar link slot: one state over the PLC snapshots, the open conflict, the sync toggle, the read of a
+/// PLC recipe take and the send at exit.
 /// </summary>
 public sealed class PlcLinkViewModel : ReactiveObject, IDisposable
 {
@@ -26,6 +26,7 @@ public sealed class PlcLinkViewModel : ReactiveObject, IDisposable
 		PlcLinkAddress address,
 		IObservable<SyncToggleDirection> syncToggle,
 		IObservable<bool> isTakeReading,
+		IObservable<bool> isExitSending,
 		IScheduler scheduler)
 	{
 		var latchedSnapshots = coordinator.PlcStateChanged
@@ -42,8 +43,14 @@ public sealed class PlcLinkViewModel : ReactiveObject, IDisposable
 			.StartWith(SyncToggleDirection.None)
 			.DistinctUntilChanged();
 
-		var takeReading = isTakeReading
+		// Both run inside an app flow, so they never hold together.
+		var flowKind = isTakeReading
 			.StartWith(false)
+			.CombineLatest(
+				isExitSending.StartWith(false),
+				(isReading, isSending) => isSending ? PlcLinkKind.ExitSending
+					: isReading ? PlcLinkKind.TakeReading
+					: (PlcLinkKind?)null)
 			.DistinctUntilChanged();
 
 		var ageTicks = Observable.Interval(TimeSpan.FromSeconds(1), scheduler)
@@ -54,11 +61,11 @@ public sealed class PlcLinkViewModel : ReactiveObject, IDisposable
 			.CombineLatest(
 				conflictOpen,
 				toggleDirection,
-				takeReading,
+				flowKind,
 				ageTicks,
-				(latched, isConflictOpen, direction, isReading, _) => (latched, isConflictOpen, direction, isReading))
+				(latched, isConflictOpen, direction, kind, _) => (latched, isConflictOpen, direction, kind))
 			.Select(input => PlcLinkView.Build(
-				input.isReading ? PlcLinkKind.TakeReading : Resolve(input.latched, input.isConflictOpen, input.direction),
+				input.kind ?? Resolve(input.latched, input.isConflictOpen, input.direction),
 				input.latched.Snapshot.NotWrittenCause,
 				address,
 				coordinator.LastExchangeTime,

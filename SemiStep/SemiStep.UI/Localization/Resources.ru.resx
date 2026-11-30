@@ -535,6 +535,9 @@
   <data name="LinkTakeReading" xml:space="preserve">
     <value>ПЛК: чтение рецепта…</value>
   </data>
+  <data name="LinkExitSending" xml:space="preserve">
+    <value>ПЛК: запись рецепта…</value>
+  </data>
   <data name="LinkDisconnecting" xml:space="preserve">
     <value>ПЛК: отключение…</value>
   </data>
@@ -579,6 +582,36 @@
   </data>
   <data name="PlcNotWrittenReasonRunActive" xml:space="preserve">
     <value>идёт выполнение рецепта</value>
+  </data>
+  <data name="PlcNotWrittenReasonNoLink" xml:space="preserve">
+    <value>нет связи с ПЛК</value>
+  </data>
+  <data name="PlcNotWrittenReasonConflict" xml:space="preserve">
+    <value>не решён конфликт рецептов</value>
+  </data>
+  <data name="PlcNotWrittenReasonComparing" xml:space="preserve">
+    <value>идёт сравнение рецептов</value>
+  </data>
+  <data name="PlcNotWrittenReasonSendTimedOut" xml:space="preserve">
+    <value>ПЛК не ответил за 5 с</value>
+  </data>
+  <data name="PlcNotWrittenReasonSendFailed" xml:space="preserve">
+    <value>ошибка записи</value>
+  </data>
+  <data name="PlcExitTitle" xml:space="preserve">
+    <value>Рецепт не записан в ПЛК</value>
+  </data>
+  <data name="PlcExitMessageFormat" xml:space="preserve">
+    <value>ПЛК не получил текущий рецепт: {0}.</value>
+  </data>
+  <data name="PlcExitIncompleteWarning" xml:space="preserve">
+    <value>Рецепт в ПЛК может быть неполным.</value>
+  </data>
+  <data name="PlcExitQuestion" xml:space="preserve">
+    <value>Закрыть программу без записи в ПЛК?</value>
+  </data>
+  <data name="PlcExitCloseWithoutWrite" xml:space="preserve">
+    <value>Закрыть без записи</value>
   </data>
   <data name="ExecutionIdle" xml:space="preserve">
     <value>Не выполняется</value>

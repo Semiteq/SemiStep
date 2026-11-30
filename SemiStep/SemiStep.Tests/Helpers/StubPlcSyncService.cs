@@ -37,6 +37,15 @@ public sealed class StubPlcSyncService : IPlcSyncService, IDisposable
 
 	public PlcSyncStatus Status { get; set; } = PlcSyncStatus.Idle;
 
+	/// <summary>True by default, so a window a test closes with sync on closes without the exit send.</summary>
+	public bool IsInSync { get; set; } = true;
+
+	/// <summary>Answers <see cref="SendNowAsync"/>; the default succeeds at once.</summary>
+	public Func<CancellationToken, Task<Result>> SendNow { get; set; } = _ => Task.FromResult(Result.Ok());
+
+	/// <summary>Screen recipes passed to <see cref="SendNowAsync"/>, in order.</summary>
+	public List<Recipe> SendNowCalls { get; } = [];
+
 	/// <summary>The last snapshot pushed with <see cref="PushPlcState"/>.</summary>
 	public PlcSessionSnapshot Snapshot => _plcStateSubject.Value;
 
@@ -142,6 +151,12 @@ public sealed class StubPlcSyncService : IPlcSyncService, IDisposable
 			IsWritePaused = IsWritePaused,
 			NotWrittenCause = PlcNotWrittenCause.None
 		});
+	}
+
+	public Task<Result> SendNowAsync(Recipe screenRecipe, CancellationToken ct)
+	{
+		SendNowCalls.Add(screenRecipe);
+		return SendNow(ct);
 	}
 
 	public void SetSyncEnabled(bool value)

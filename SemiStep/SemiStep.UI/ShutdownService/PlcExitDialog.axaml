@@ -1,0 +1,45 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:shutdown="clr-namespace:SemiStep.UI.ShutdownService"
+        xmlns:l="clr-namespace:SemiStep.UI.Localization"
+        mc:Ignorable="d"
+        x:Class="SemiStep.UI.ShutdownService.PlcExitDialog"
+        x:DataType="shutdown:PlcExitDialogViewModel"
+        Title="{x:Static l:Resources.PlcExitTitle}"
+        Width="400"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        ShowInTaskbar="False">
+
+    <StackPanel Margin="16" Spacing="16">
+        <StackPanel Spacing="8">
+            <TextBlock Text="{Binding Message}"
+                       TextWrapping="Wrap" />
+            <TextBlock x:Name="IncompleteWarning"
+                       Text="{x:Static l:Resources.PlcExitIncompleteWarning}"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding IsIncompleteWarningVisible}" />
+            <TextBlock Text="{x:Static l:Resources.PlcExitQuestion}"
+                       TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Spacing="8">
+            <Button x:Name="CloseWithoutWriteButton"
+                    Content="{x:Static l:Resources.PlcExitCloseWithoutWrite}"
+                    Classes="secondary"
+                    Click="OnCloseWithoutWriteClick" />
+            <Button x:Name="CancelButton"
+                    Content="{x:Static l:Resources.DialogCancel}"
+                    Classes="primary"
+                    IsDefault="True"
+                    IsCancel="True"
+                    Click="OnCancelClick" />
+        </StackPanel>
+    </StackPanel>
+
+</Window>

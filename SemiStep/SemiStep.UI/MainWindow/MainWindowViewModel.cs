@@ -18,6 +18,7 @@ using SemiStep.UI.MessageService;
 using SemiStep.UI.Plc;
 using SemiStep.UI.RecipeFile;
 using SemiStep.UI.RecipeGrid;
+using SemiStep.UI.ShutdownService;
 using SemiStep.UI.StyleEditor;
 
 namespace SemiStep.UI.MainWindow;
@@ -71,12 +72,22 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		PlcTake = new PlcRecipeTake(coordinator, recipeFile, scheduler, logger);
 		ConflictFlow = new PlcConflictFlow(coordinator, appFlows, PlcTake, messagePanel, logger)
 			.DisposeWith(_disposables);
+		PlcExit = new PlcExitCheck(coordinator, appFlows, scheduler, logger);
+		Exit = new ExitFlow(appFlows, recipeFile, PlcExit);
 		var isTakeReading = PlcTake.WhenAnyValue(x => x.IsReading);
+		var isExitSending = PlcExit.WhenAnyValue(x => x.IsSending);
 
-		PlcLink = new PlcLinkViewModel(coordinator, linkAddress, _syncToggle.AsObservable(), isTakeReading, scheduler)
+		PlcLink = new PlcLinkViewModel(
+				coordinator,
+				linkAddress,
+				_syncToggle.AsObservable(),
+				isTakeReading,
+				isExitSending,
+				scheduler)
 			.DisposeWith(_disposables);
 
 		_isBusy = isTakeReading
+			.CombineLatest(isExitSending, (isReading, isSending) => isReading || isSending)
 			.ToProperty(this, x => x.IsBusy)
 			.DisposeWith(_disposables);
 
@@ -148,6 +159,10 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 	public PlcRecipeTake PlcTake { get; }
 
 	public PlcConflictFlow ConflictFlow { get; }
+
+	public PlcExitCheck PlcExit { get; }
+
+	public ExitFlow Exit { get; }
 
 	public AppFlows AppFlows { get; }
 

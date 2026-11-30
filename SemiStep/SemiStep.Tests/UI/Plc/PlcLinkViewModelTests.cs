@@ -29,6 +29,7 @@ public sealed class PlcLinkViewModelTests : IAsyncLifetime
 	private readonly UIFixture _fixture = new();
 	private readonly Subject<SyncToggleDirection> _toggle = new();
 	private readonly Subject<bool> _takeReading = new();
+	private readonly Subject<bool> _exitSending = new();
 	private PlcLinkViewModel _viewModel = null!;
 
 	public async ValueTask InitializeAsync()
@@ -42,7 +43,25 @@ public sealed class PlcLinkViewModelTests : IAsyncLifetime
 		_viewModel.Dispose();
 		_toggle.Dispose();
 		_takeReading.Dispose();
+		_exitSending.Dispose();
 		return _fixture.DisposeAsync();
+	}
+
+	[AvaloniaFact]
+	public void ExitSending_OutranksEveryState_WithAHollowDot_AndEndsWithTheSend()
+	{
+		Push(PlcConnectionState.Disconnected, PlcSyncStatus.Failed, isSyncEnabled: true);
+
+		_exitSending.OnNext(true);
+		Dispatcher.UIThread.RunJobs();
+
+		ShouldShow(PlcLinkKind.ExitSending, Resources.LinkExitSending);
+		_viewModel.View.IsHollowDot.Should().BeTrue();
+
+		_exitSending.OnNext(false);
+		Dispatcher.UIThread.RunJobs();
+
+		_viewModel.View.Kind.Should().Be(PlcLinkKind.NoLink);
 	}
 
 	[AvaloniaFact]
@@ -375,6 +394,7 @@ public sealed class PlcLinkViewModelTests : IAsyncLifetime
 			address,
 			_toggle.AsObservable(),
 			_takeReading.AsObservable(),
+			_exitSending.AsObservable(),
 			_fixture.Scheduler);
 	}
 

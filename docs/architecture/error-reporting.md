@@ -228,7 +228,12 @@ one `Debug` line without the stack. When a started recipe write ends without a l
 other source, `PlcSyncCoordinator` logs one Warning: the write was cancelled, it failed with
 `NotConnectedError`, or it failed after its outcome was dropped as stale. The `S7Service` keep-alive loop also calls the driver directly and
 treats any exception as a lost connection. Every other transport exception still becomes
-`PlcCommandFailedError`.
+`PlcCommandFailedError`. That includes the `TimeoutException` of a request that passes the transport deadline
+(`S7Driver.TransportDeadline`, 5 s). `S7Driver` sends a block read or write as one call per PDU, at the PDU size
+the PLC negotiated at connect, and each call has its own deadline. The driver then closes the client and raises
+`RequestDeadlinePassed`, and `S7Service` declares link loss, so the reconnect loop runs. A connect attempt has the
+same deadline, and its `TimeoutException` fails it like any other connect error: the first connect reports it to
+its caller, and inside the reconnect loop the next attempt follows.
 
 **Un-laundering the fault seam.** The sync executor used to re-wrap a typed inner's `.Message` in a fresh
 `new Error(...)` before emitting the fault, discarding the type so `OnPlcFault`'s single-`IError` seam could

@@ -15,7 +15,7 @@ public static class S7Di
 	public static IServiceCollection AddS7(this IServiceCollection services)
 	{
 		services.AddSingleton<IPlcSyncOwnership, FileSyncOwnership>();
-		services.AddSingleton<S7Driver>();
+		services.AddSingleton(_ => new S7Driver(S7Driver.TransportDeadline));
 		services.AddSingleton<IS7Transport>(sp => sp.GetRequiredService<S7Driver>());
 		services.AddSingleton<RecipeConverter>();
 		services.AddSingleton(sp =>

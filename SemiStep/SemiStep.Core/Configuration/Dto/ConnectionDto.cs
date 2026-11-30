@@ -25,9 +25,6 @@ internal sealed class ConnectionDto
 	[YamlMember(Alias = "polling_interval_ms")]
 	public int? PollingIntervalMs { get; set; }
 
-	[YamlMember(Alias = "writing_timeout_ms")]
-	public int? WritingTimeoutMs { get; set; }
-
 	[YamlMember(Alias = "commit_timeout_ms")]
 	public int? CommitTimeoutMs { get; set; }
 

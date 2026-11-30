@@ -61,6 +61,16 @@ public sealed class S7ServiceTests
 		ILogger<S7Service>? logger = null)
 	{
 		var driver = new FakeS7Driver();
+		var (service, _) = BuildService(configuration, driver, logger);
+
+		return (service, driver);
+	}
+
+	internal static (S7Service Service, PlcTransactionExecutor Executor) BuildService(
+		PlcConfiguration configuration,
+		IS7Driver driver,
+		ILogger<S7Service>? logger = null)
+	{
 		var converter = new RecipeConverter(BuildMinimalRecipeMetadataRegistry());
 		var arrayCodec = TestArrayCodecFactory.Create(configuration);
 		var executor = new PlcTransactionExecutor(
@@ -76,7 +86,7 @@ public sealed class S7ServiceTests
 		service = new S7Service(
 			driver, monitor, executor, configuration, logger ?? NullLogger<S7Service>.Instance);
 
-		return (service, driver);
+		return (service, executor);
 	}
 
 	[Fact]

@@ -26,6 +26,13 @@ internal sealed class FakeS7Driver : IS7Driver
 
 	public int DisposeCount { get; private set; }
 
+	/// <summary>The fake answers every request at once, so no request passes the transport deadline.</summary>
+	public event Action? RequestDeadlinePassed
+	{
+		add { }
+		remove { }
+	}
+
 	/// <summary>
 	/// Directly sets the connected state, bypassing <see cref="ConnectAsync"/> and
 	/// <see cref="DisconnectAsync"/>. Useful for simulating mid-session connection drops.

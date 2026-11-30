@@ -46,7 +46,6 @@ internal static class ConnectionMapper
 		return new PlcProtocolSettings(
 			MaxRetryAttempts: dto.MaxRetriesAttempts ?? defaults.MaxRetryAttempts,
 			PollingIntervalMs: dto.PollingIntervalMs ?? defaults.PollingIntervalMs,
-			WritingTimeoutMs: dto.WritingTimeoutMs ?? defaults.WritingTimeoutMs,
 			CommitTimeoutMs: dto.CommitTimeoutMs ?? defaults.CommitTimeoutMs,
 			KeepAliveIntervalMs: dto.KeepAliveIntervalMs ?? defaults.KeepAliveIntervalMs);
 	}

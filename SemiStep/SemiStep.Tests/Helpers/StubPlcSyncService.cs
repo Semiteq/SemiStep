@@ -14,7 +14,26 @@ public sealed class StubPlcSyncService : IPlcSyncService, IDisposable
 		PlcSessionSnapshot.InitialState);
 	private readonly Subject<IError> _faultsSubject = new();
 
-	public bool IsSyncEnabled { get; private set; }
+	/// <summary>
+	/// Reads the flag first and then runs <see cref="OnNextIsSyncEnabledRead"/>, so a test can turn sync off between
+	/// a caller's check and its next step.
+	/// </summary>
+	public bool IsSyncEnabled
+	{
+		get
+		{
+			var isSyncEnabled = field;
+			var hook = OnNextIsSyncEnabledRead;
+			OnNextIsSyncEnabledRead = null;
+			hook?.Invoke();
+
+			return isSyncEnabled;
+		}
+		private set;
+	}
+
+	/// <summary>Runs once, inside the next read of <see cref="IsSyncEnabled"/>, and is then cleared.</summary>
+	public Action? OnNextIsSyncEnabledRead { get; set; }
 
 	public PlcSyncStatus Status { get; set; } = PlcSyncStatus.Idle;
 
@@ -43,6 +62,18 @@ public sealed class StubPlcSyncService : IPlcSyncService, IDisposable
 	public Action? OnNextNotifyRecipeChanged { get; set; }
 
 	public Task PendingSync { get; set; } = Task.CompletedTask;
+
+	/// <summary>True from sync on or a link loss until a call ends the write pause.</summary>
+	public bool IsWritePaused { get; private set; }
+
+	/// <summary>
+	/// Calls that ended the write pause, in order: the recipe passed and its validity for a pause that ends with a
+	/// write, null for one that ends without a write.
+	/// </summary>
+	public List<(Recipe? Recipe, bool IsValid)> WritePauseEnds { get; } = [];
+
+	/// <summary>Runs once, at the end of the next <see cref="EndWritePause"/> call, and is then cleared.</summary>
+	public Action? OnNextWritePauseEnd { get; set; }
 
 	/// <summary>Pushes a new PLC state snapshot to subscribers of <see cref="PlcState"/>.</summary>
 	public void PushPlcState(PlcSessionSnapshot state)
@@ -79,11 +110,29 @@ public sealed class StubPlcSyncService : IPlcSyncService, IDisposable
 	public void HandleConnectionLost()
 	{
 		WasHandleConnectionLostCalled = true;
+		IsWritePaused = true;
+	}
+
+	public void EndWritePause(Recipe screenRecipe, bool isValid)
+	{
+		IsWritePaused = false;
+		WritePauseEnds.Add((screenRecipe, isValid));
+
+		var hook = OnNextWritePauseEnd;
+		OnNextWritePauseEnd = null;
+		hook?.Invoke();
+	}
+
+	public void EndWritePauseWithoutWrite()
+	{
+		IsWritePaused = false;
+		WritePauseEnds.Add((null, false));
 	}
 
 	public void SetSyncEnabled(bool value)
 	{
 		IsSyncEnabled = value;
+		IsWritePaused = value;
 	}
 
 	public void UpdateConnectionState(PlcConnectionState state)

@@ -1,8 +1,17 @@
-﻿using Avalonia.Headless.XUnit;
+﻿using System.Collections.Concurrent;
+
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 
 using AwesomeAssertions;
 
+using FluentResults;
+
+using SemiStep.Core.Plc.State;
+using SemiStep.Core.Plc.Sync;
 using SemiStep.Core.Recipes;
+using SemiStep.Tests.Core.Helpers;
+using SemiStep.Tests.Helpers;
 using SemiStep.Tests.UI.Helpers;
 
 using SemiStep.UI.Localization;
@@ -13,100 +22,188 @@ using Xunit;
 
 namespace SemiStep.Tests.UI.MainWindow;
 
+/// <summary>Raises real conflicts through the stub PLC, so every answer carries a live comparison ID.</summary>
 [Trait("Component", "UI")]
 [Trait("Area", "PlcConflict")]
 [Trait("Category", "Integration")]
 public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 {
 	private readonly UIFixture _fixture = new();
+	private readonly ConcurrentQueue<IError> _turnOffReasons = new();
 	private MainWindowViewModel _viewModel = null!;
+	private IDisposable? _turnOffSubscription;
 
 	public async ValueTask InitializeAsync()
 	{
 		await _fixture.InitializeAsync();
+		_fixture.SeedRecipe(2);
 		_viewModel = _fixture.CreateMainWindowViewModel();
+		_turnOffSubscription = _fixture.Plc.SyncTurnOffs.Subscribe(_turnOffReasons.Enqueue);
 	}
 
 	public ValueTask DisposeAsync()
 	{
+		_turnOffSubscription?.Dispose();
 		_viewModel.Dispose();
 		return _fixture.DisposeAsync();
 	}
 
 	[AvaloniaFact]
-	public async Task HandleConflict_KeepLocal_ResolvesKeepingLocalRecipe()
+	public async Task KeepLocal_EndsThePauseWithAWriteOfTheScreenRecipe()
 	{
 		_viewModel.ResolveConflictInteraction.RegisterHandler(context => context.SetOutput(true));
-		var callsBefore = _fixture.PlcSyncService.NotifyRecipeChangedCallCount;
 
-		await _viewModel.HandleConflictAsync(CurrentRecipe, CurrentRecipe);
+		await RaiseConflictAsync();
+		await WaitUntilAsync(() => _fixture.PlcSyncService.WritePauseEnds.Count > 0);
 
-		_fixture.PlcSyncService.NotifyRecipeChangedCallCount.Should().Be(
-			callsBefore + 1,
-			"keeping local must resolve the conflict by pushing the local recipe back to the PLC");
-		_fixture.MessagePanel.Entries.Should().NotContain(
-			entry => entry.Severity == MessageSeverity.Error,
-			"a successful keep-local resolution must not report an error");
+		_fixture.PlcSyncService.WritePauseEnds.Should().ContainSingle()
+			.Which.Recipe.Should().BeSameAs(_fixture.Coordinator.CurrentRecipe);
+		_fixture.PlcSyncService.IsWritePaused.Should().BeFalse();
+		_fixture.Coordinator.IsSyncEnabled.Should().BeTrue();
 	}
 
 	[AvaloniaFact]
-	public async Task HandleConflict_LoadFromPlc_ResolvesLoadingPlcRecipe()
+	public async Task LoadFromPlc_TakesThePlcRecipe_AndEndsThePauseWithoutAWrite()
 	{
 		_viewModel.ResolveConflictInteraction.RegisterHandler(context => context.SetOutput(false));
-		var callsBefore = _fixture.PlcSyncService.NotifyRecipeChangedCallCount;
 
-		await _viewModel.HandleConflictAsync(CurrentRecipe, CurrentRecipe);
+		var plcRecipe = await RaiseConflictAsync();
+		await WaitUntilAsync(() => _fixture.PlcSyncService.WritePauseEnds.Count > 0);
 
-		// HandleConflictAsync is driven directly, so no pending PLC recipe was seeded by a real
-		// conflict; the load branch therefore fails on the missing pending recipe. That failure is
-		// the faithful observable proof that keepLocal=false reached RecipeCoordinator.ResolveConflict,
-		// distinct from the keep-local branch which pushes via NotifyRecipeChanged instead.
-		_fixture.PlcSyncService.NotifyRecipeChangedCallCount.Should().Be(
-			callsBefore,
-			"loading from the PLC must not push the local recipe back");
-		_fixture.MessagePanel.Entries.Should().Contain(
-			entry => entry.Severity == MessageSeverity.Error && entry.Message.Contains("pending PLC recipe"),
-			"the load-from-PLC branch must route through ResolveConflict(false)");
+		_fixture.PlcSyncService.WritePauseEnds.Should().ContainSingle()
+			.Which.Recipe.Should().BeNull("the PLC already holds the recipe the screen now shows");
+		_fixture.Coordinator.CurrentRecipe.StepCount.Should().Be(plcRecipe.StepCount);
+		_fixture.Coordinator.IsSyncEnabled.Should().BeTrue();
 	}
 
 	[AvaloniaFact]
-	public async Task HandleConflict_Cancel_DoesNothing()
+	public async Task LoadFromPlc_FailingTheCheck_TurnsSyncOff_AndKeepsTheScreenRecipe()
+	{
+		_viewModel.ResolveConflictInteraction.RegisterHandler(context => context.SetOutput(false));
+		var recipeBefore = _fixture.Coordinator.CurrentRecipe;
+
+		await RaiseConflictAsync(RecipeStubs.LoopsNestedDeeperThanLimit());
+		await WaitForSyncOffAsync();
+
+		_turnOffReasons.OfType<PlcRecipeNotLoadedError>().Should().ContainSingle();
+		_fixture.Coordinator.CurrentRecipe.Should().BeSameAs(recipeBefore);
+		_fixture.PlcSyncService.WritePauseEnds.Should().BeEmpty("nothing was written or replaced");
+	}
+
+	[AvaloniaFact]
+	public async Task ClosedWithoutAChoice_TurnsSyncOff_AndReportsTheUnresolvedConflict()
 	{
 		_viewModel.ResolveConflictInteraction.RegisterHandler(context => context.SetOutput(null));
-		var callsBefore = _fixture.PlcSyncService.NotifyRecipeChangedCallCount;
+		var recipeBefore = _fixture.Coordinator.CurrentRecipe;
 
-		await _viewModel.HandleConflictAsync(CurrentRecipe, CurrentRecipe);
+		await RaiseConflictAsync();
+		await WaitForSyncOffAsync();
 
-		_fixture.PlcSyncService.NotifyRecipeChangedCallCount.Should().Be(
-			callsBefore,
-			"cancelling the dialog must not resolve the conflict either way");
-		_fixture.MessagePanel.Entries.Should().NotContain(
-			entry => entry.Severity == MessageSeverity.Error,
-			"cancelling must not report any error");
+		_turnOffReasons.OfType<ConflictUnresolvedError>().Should().ContainSingle()
+			.Which.DialogShowFailed.Should().BeFalse();
+		_fixture.PlcSyncService.WritePauseEnds.Should().BeEmpty("nothing is written or replaced");
+		_fixture.Coordinator.CurrentRecipe.Should().BeSameAs(recipeBefore);
+		await WaitUntilAsync(() => _fixture.MessagePanel.Entries.Any(entry =>
+			entry.Severity == MessageSeverity.Error
+			&& entry.Message == ReasonLocalizer.Localize(new ConflictUnresolvedError(dialogShowFailed: false))));
 	}
 
 	[AvaloniaFact]
-	public async Task HandleConflict_HandlerThrows_ContainsFaultAndReports()
+	public async Task SyncTurnedOffMessage_OutlivesEdits_UntilSyncTurnsOnAgain()
+	{
+		_viewModel.ResolveConflictInteraction.RegisterHandler(context => context.SetOutput(null));
+		var message = ReasonLocalizer.Localize(new ConflictUnresolvedError(dialogShowFailed: false));
+		await RaiseConflictAsync();
+		await WaitForSyncOffAsync();
+		await WaitUntilAsync(() => _fixture.MessagePanel.Entries.Any(entry => entry.Message == message));
+
+		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId).IsSuccess.Should().BeTrue();
+		_fixture.MessagePanel.ClearOperation();
+		Dispatcher.UIThread.RunJobs();
+
+		_fixture.MessagePanel.Entries.Should().Contain(entry => entry.Message == message,
+			"an edit does not clear the reason sync turned off");
+
+		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+		_fixture.PlcSyncService.PushPlcState(
+			new PlcSessionSnapshot(PlcConnectionState.Connecting, PlcSyncStatus.Idle, IsSyncEnabled: true));
+		await WaitUntilAsync(() => _fixture.MessagePanel.Entries.All(entry => entry.Message != message));
+	}
+
+	[AvaloniaFact]
+	public async Task DialogThatThrows_TurnsSyncOff_AndReportsTheShowFailure()
 	{
 		_viewModel.ResolveConflictInteraction.RegisterHandler(
 			_ => throw new InvalidOperationException("dialog boom"));
 
-		var act = async () => await _viewModel.HandleConflictAsync(CurrentRecipe, CurrentRecipe);
+		await RaiseConflictAsync();
+		await WaitForSyncOffAsync();
 
-		await act.Should().NotThrowAsync("a dialog fault must be contained on the fire-and-forget path");
-		_fixture.MessagePanel.Entries.Should().Contain(
-			entry => entry.Severity == MessageSeverity.Error && entry.Message == Resources.PlcConflictDialogShowFailed);
+		_turnOffReasons.OfType<ConflictUnresolvedError>().Should().ContainSingle()
+			.Which.DialogShowFailed.Should().BeTrue();
+		_fixture.PlcSyncService.WritePauseEnds.Should().BeEmpty();
+		await WaitUntilAsync(() => _fixture.MessagePanel.Entries.Any(entry =>
+			entry.Severity == MessageSeverity.Error && entry.Message.Contains(Resources.PlcConflictDialogShowFailed)));
 	}
 
 	[AvaloniaFact]
-	public async Task HandleConflict_NoHandlerRegistered_ReportsInsteadOfVanishing()
+	public async Task NoHandlerRegistered_TurnsSyncOff_AsADialogThatCannotBeShown()
 	{
-		await _viewModel.HandleConflictAsync(CurrentRecipe, CurrentRecipe);
+		await RaiseConflictAsync();
+		await WaitForSyncOffAsync();
 
-		_fixture.MessagePanel.Entries.Should().Contain(
-			entry => entry.Severity == MessageSeverity.Error && entry.Message == Resources.PlcConflictDialogShowFailed,
-			"an unhandled interaction must convert today's silent drop into a report");
+		_turnOffReasons.OfType<ConflictUnresolvedError>().Should().ContainSingle()
+			.Which.DialogShowFailed.Should().BeTrue();
 	}
 
-	private Recipe CurrentRecipe => _fixture.Coordinator.CurrentRecipe;
+	[AvaloniaFact]
+	public async Task KeepLocal_ClickedAfterALinkDrop_WritesNothing()
+	{
+		var answer = new TaskCompletionSource<bool?>();
+		_viewModel.ResolveConflictInteraction.RegisterHandler(async context =>
+			context.SetOutput(await answer.Task));
+
+		await RaiseConflictAsync();
+		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Disconnected);
+		answer.SetResult(true);
+		Dispatcher.UIThread.RunJobs();
+
+		_fixture.PlcSyncService.WritePauseEnds.Should().BeEmpty("the answer belongs to a comparison the drop made stale");
+		_fixture.PlcSyncService.IsWritePaused.Should().BeTrue();
+		_fixture.Coordinator.IsSyncEnabled.Should().BeTrue();
+	}
+
+	/// <summary>Turns sync on over a local recipe and raises a reconnect whose PLC recipe differs.</summary>
+	private async Task<Recipe> RaiseConflictAsync(Recipe? plcRecipe = null)
+	{
+		var conflictingRecipe = plcRecipe ?? RecipeStubs.WithSteps(RecipeTestDriver.WaitActionId, 1);
+		_fixture.S7Service.ManagingAreaToReturn =
+			new PlcManagingAreaState(Committed: true, RecipeLines: conflictingRecipe.StepCount);
+		_fixture.S7Service.RecipeToReturn = conflictingRecipe;
+		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+
+		var conflictRaised = false;
+		_fixture.Plc.PlcRecipeConflictDetected += _ => conflictRaised = true;
+		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Connected);
+		await WaitUntilAsync(() => conflictRaised);
+		Dispatcher.UIThread.RunJobs();
+
+		return conflictingRecipe;
+	}
+
+	private Task WaitForSyncOffAsync()
+	{
+		return WaitUntilAsync(() => !_fixture.Coordinator.IsSyncEnabled && !_turnOffReasons.IsEmpty);
+	}
+
+	private static async Task WaitUntilAsync(Func<bool> predicate)
+	{
+		await TestHelpers.WaitUntilAsync(
+			() =>
+			{
+				Dispatcher.UIThread.RunJobs();
+				return predicate();
+			},
+			TestContext.Current.CancellationToken);
+	}
 }

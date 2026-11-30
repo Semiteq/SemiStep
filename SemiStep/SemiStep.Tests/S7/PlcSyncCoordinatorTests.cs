@@ -58,6 +58,10 @@ public sealed class PlcSyncCoordinatorTests
 		var coordinator = new PlcSyncCoordinator(
 			executor, connectionService, connectionService, loggerFactory ?? NullLoggerFactory.Instance);
 
+		// Sync on with the comparison already decided, so an edit writes as in a running session.
+		coordinator.SetSyncEnabled(true);
+		coordinator.EndWritePauseWithoutWrite();
+
 		return (coordinator, transport, connectionService);
 	}
 

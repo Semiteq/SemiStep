@@ -30,6 +30,7 @@ public class MessagePanelViewModel : ReactiveObject, IDisposable
 
 	private readonly List<MessageEntry> _validationEntries = [];
 	private MessageEntry? _operationEntry;
+	private MessageEntry? _syncTurnedOffEntry;
 
 	public MessagePanelViewModel()
 	{
@@ -177,6 +178,30 @@ public class MessagePanelViewModel : ReactiveObject, IDisposable
 		ReportOperation(MessageSeverity.Error, message);
 	}
 
+	/// <summary>A reason sync turned off; edits and <see cref="ClearOperation"/> leave it, sync on clears it.</summary>
+	public void ReportSyncTurnedOff(string message)
+	{
+		PostOnUiThread(() =>
+		{
+			_syncTurnedOffEntry = new MessageEntry(MessageSeverity.Error, message);
+			Rebuild();
+		});
+	}
+
+	public void ClearSyncTurnedOff()
+	{
+		PostOnUiThread(() =>
+		{
+			if (_syncTurnedOffEntry is null)
+			{
+				return;
+			}
+
+			_syncTurnedOffEntry = null;
+			Rebuild();
+		});
+	}
+
 	public void ClearOperation()
 	{
 		PostOnUiThread(() =>
@@ -198,6 +223,11 @@ public class MessagePanelViewModel : ReactiveObject, IDisposable
 	private void Rebuild()
 	{
 		Entries.Clear();
+
+		if (_syncTurnedOffEntry is not null)
+		{
+			Entries.Add(_syncTurnedOffEntry);
+		}
 
 		if (_operationEntry is not null)
 		{
@@ -229,6 +259,7 @@ public class MessagePanelViewModel : ReactiveObject, IDisposable
 		ErrorCount = _validationEntries.Count(e => e.IsError);
 		WarningCount = _validationEntries.Count(e => e.IsWarning);
 		HasEntries = _validationEntries.Count > 0
+			|| _syncTurnedOffEntry is not null
 			|| _operationEntry is { Severity: MessageSeverity.Error or MessageSeverity.Warning };
 	}
 

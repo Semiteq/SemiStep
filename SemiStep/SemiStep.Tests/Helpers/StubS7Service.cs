@@ -83,6 +83,21 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 	/// </summary>
 	public ReadGate? ProtocolVersionReadGate { get; set; }
 
+	/// <summary>When set, <see cref="ConnectAsync"/> awaits this gate before it reports the connect.</summary>
+	public ReadGate? ConnectGate { get; set; }
+
+	/// <summary>When set, <see cref="ReadManagingAreaAsync"/> throws it, standing in for a comparison that throws.</summary>
+	public Exception? ManagingAreaReadException { get; set; }
+
+	/// <summary>Number of times <see cref="DeclareLinkLost"/> was called.</summary>
+	public int DeclareLinkLostCallCount { get; private set; }
+
+	/// <summary>
+	/// When true (the default), <see cref="DeclareLinkLost"/> raises <see cref="StateChanged"/> with
+	/// <see cref="PlcConnectionState.Disconnected"/>, as the real link-loss path does.
+	/// </summary>
+	public bool RaiseDisconnectedOnLinkLoss { get; set; } = true;
+
 	/// <summary>Raises <see cref="StateChanged"/> with the given state.</summary>
 	public void RaiseStateChanged(PlcConnectionState state)
 	{
@@ -92,9 +107,14 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 	/// <summary>Number of times <see cref="ConnectAsync"/> was called.</summary>
 	public int ConnectCallCount { get; private set; }
 
-	public Task ConnectAsync(PlcConnectionSettings settings)
+	public async Task ConnectAsync(PlcConnectionSettings settings)
 	{
 		ConnectCallCount++;
+
+		if (ConnectGate is not null)
+		{
+			await ConnectGate.WaitAsync(CancellationToken.None);
+		}
 
 		if (ConnectShouldFail)
 		{
@@ -105,8 +125,16 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 		{
 			StateChanged?.Invoke(PlcConnectionState.Connected);
 		}
+	}
 
-		return Task.CompletedTask;
+	public void DeclareLinkLost()
+	{
+		DeclareLinkLostCallCount++;
+
+		if (RaiseDisconnectedOnLinkLoss)
+		{
+			StateChanged?.Invoke(PlcConnectionState.Disconnected);
+		}
 	}
 
 	/// <summary>Number of times <see cref="DisconnectAsync"/> was called.</summary>
@@ -143,6 +171,11 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 
 		ReadManagingAreaCallCount++;
 
+		if (ManagingAreaReadException is not null)
+		{
+			throw ManagingAreaReadException;
+		}
+
 		return ManagingAreaReadGate is not null
 			? GateThenReadManagingAreaAsync(ManagingAreaReadGate, ct)
 			: Task.FromResult(BuildManagingAreaResult());
@@ -171,9 +204,14 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 			: Task.FromResult(Result.Fail<Recipe>("Not connected"));
 	}
 
+	/// <summary>Number of times <see cref="ReadProtocolVersionAsync"/> was called.</summary>
+	public int ReadProtocolVersionCallCount { get; private set; }
+
 	public Task<Result<int>> ReadProtocolVersionAsync(CancellationToken ct = default)
 	{
 		ct.ThrowIfCancellationRequested();
+
+		ReadProtocolVersionCallCount++;
 
 		return ProtocolVersionReadShouldThrowCanceled
 			? throw new TaskCanceledException("Stub protocol version read timed out")

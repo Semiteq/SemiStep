@@ -149,7 +149,7 @@ public sealed class PlcRunEndSyncTests : IAsyncLifetime
 		_statuses.Should().NotContain(PlcSyncStatus.Syncing, "a link loss clears the park");
 
 		var conflictRaised = false;
-		_plc.PlcRecipeConflictDetected += (_, _) => conflictRaised = true;
+		_plc.PlcRecipeConflictDetected += _ => conflictRaised = true;
 		_s7Service.RaiseStateChanged(PlcConnectionState.Connected);
 		await TestHelpers.WaitUntilAsync(() => conflictRaised, TestContext.Current.CancellationToken);
 		_statuses.Should().NotContain(PlcSyncStatus.Syncing, "the reconnect reconciliation decides the next write");
@@ -180,12 +180,12 @@ public sealed class PlcRunEndSyncTests : IAsyncLifetime
 		await SetRunActiveAsync(true);
 
 		(await _plc.EnableSync(_configuration.PlcConfiguration)).IsSuccess.Should().BeTrue();
-		var conflictRaised = false;
-		_plc.PlcRecipeConflictDetected += (_, _) => conflictRaised = true;
+		PlcRecipeConflict? conflict = null;
+		_plc.PlcRecipeConflictDetected += raised => conflict = raised;
 		_s7Service.RaiseStateChanged(PlcConnectionState.Connected);
-		await TestHelpers.WaitUntilAsync(() => conflictRaised, TestContext.Current.CancellationToken);
+		await TestHelpers.WaitUntilAsync(() => conflict is not null, TestContext.Current.CancellationToken);
 
-		_plc.ResolveConflict(keepLocal: true).IsSuccess.Should().BeTrue();
+		_plc.ResolveConflict(conflict!.ComparisonId, PlcConflictAnswer.KeepLocal).IsSuccess.Should().BeTrue();
 		await TestHelpers.WaitUntilAsync(
 			() => _faults.OfType<RecipeActiveError>().Any(),
 			_syncTimeout,

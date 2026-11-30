@@ -3,60 +3,75 @@
 using Microsoft.Extensions.Logging;
 
 using SemiStep.Core.Plc.Configuration;
-using SemiStep.Core.Plc.S7.Protocol;
 using SemiStep.Core.Plc.S7.Serialization;
 using SemiStep.Core.Plc.State;
-using SemiStep.Core.Plc.Sync;
 using SemiStep.Core.Plc.Sync.Ownership;
 using SemiStep.Core.Recipes;
 
 namespace SemiStep.Core.Plc;
 
-public sealed class PlcLifecycleManager(
-	RecipeSession session,
-	IS7Connection connection,
-	IS7Reader reader,
-	IS7ExecutionStream executionStream,
-	IPlcSyncService syncService,
-	IPlcSyncOwnership syncOwnership,
-	RecipeMetadataRegistry recipeMetadataRegistry,
-	ILogger<PlcLifecycleManager> logger) : IDisposable
+/// <summary>
+/// The PLC facade the UI talks to. Sync on and off live in <see cref="PlcSyncSwitch"/>, the reconnect comparison in
+/// <see cref="PlcReconnectComparison"/>, the answers to its offers in <see cref="PlcComparisonAnswers"/>, and the
+/// write pause they end in <see cref="IPlcSyncService"/>.
+/// </summary>
+public sealed class PlcLifecycleManager : IDisposable
 {
-	internal const string SyncEnableCancelledMessage = "PLC sync enable cancelled";
+	internal const string SyncEnableCancelledMessage = PlcSyncSwitch.SyncEnableCancelledMessage;
+	internal const string ReconciliationStartedMessage = PlcReconnectComparison.StartedMessage;
+	internal const string ReconciliationOutcomePrefix = PlcReconciliationLog.OutcomePrefix;
+	internal const int FailedComparisonLimit = PlcComparisonState.FailedComparisonLimit;
 
-	internal const string ReconciliationStartedMessage =
-		"PLC reconciliation started: the connection reported Connected while sync is enabled.";
-
-	internal const string ReconciliationOutcomePrefix = "PLC reconciliation outcome ";
-
-	/// <summary>
-	/// Used alone where no PLC-side fact was established.
-	/// </summary>
-	private const string ShortOutcomeTemplate =
-		ReconciliationOutcomePrefix + "{Outcome}: local {LocalStepCount} steps (valid {LocalValid})";
-
-	private const string LongOutcomeTemplate =
-		ShortOutcomeTemplate
-		+ ", PLC {PlcStepCount} steps, committed {Committed}, conflict subscriber {HasConflictSubscriber}";
-
-	private static readonly TimeSpan _disableWriteWaitTimeout = TimeSpan.FromSeconds(5);
-
-	private readonly IS7Connection _connection = connection;
-	private readonly IS7ExecutionStream _executionStream = executionStream;
+	private readonly IS7Connection _connection;
+	private readonly IS7ExecutionStream _executionStream;
+	private readonly IPlcSyncService _syncService;
+	private readonly ILogger<PlcLifecycleManager> _logger;
 	private readonly CancellationTokenSource _lifetimeCts = new();
-	private readonly ILogger<PlcLifecycleManager> _logger = logger;
-	private readonly Lock _pendingLock = new();
-	private readonly IS7Reader _reader = reader;
-	private readonly RecipeConverter _recipeConverter = new(recipeMetadataRegistry);
-	private readonly RecipeSession _session = session;
-	private readonly IPlcSyncOwnership _syncOwnership = syncOwnership;
-	private readonly IPlcSyncService _syncService = syncService;
+	private readonly PlcSyncSwitch _syncSwitch;
+	private readonly PlcConflictNotifier _conflictNotifier;
+	private readonly PlcReconnectTake _reconnectTake;
+	private readonly PlcReconnectComparison _comparison;
+	private readonly PlcComparisonAnswers _answers;
 	private Action<PlcConnectionState>? _connectionStateHandler;
-	private bool _disposed;
 	private bool _initialized;
-	private ISyncOwnershipLease? _ownershipLease;
-	private Recipe? _pendingPlcRecipe;
-	private Func<Recipe, Task<Result>>? _reconnectApplyCallback;
+
+	// Written by Dispose (UI or teardown thread), read by the S7 connection callback; Interlocked.
+	private int _disposed;
+
+	public PlcLifecycleManager(
+		RecipeSession session,
+		IS7Connection connection,
+		IS7Reader reader,
+		IS7ExecutionStream executionStream,
+		IPlcSyncService syncService,
+		IPlcSyncOwnership syncOwnership,
+		RecipeMetadataRegistry recipeMetadataRegistry,
+		ILogger<PlcLifecycleManager> logger)
+	{
+		_connection = connection;
+		_executionStream = executionStream;
+		_syncService = syncService;
+		_logger = logger;
+
+		var lifetime = _lifetimeCts.Token;
+		var state = new PlcComparisonState();
+		_syncSwitch = new PlcSyncSwitch(connection, reader, syncService, syncOwnership, state, logger, lifetime);
+		_conflictNotifier = new PlcConflictNotifier(state, _syncSwitch, logger);
+		_reconnectTake = new PlcReconnectTake(state, _syncSwitch, logger);
+		_comparison = new PlcReconnectComparison(
+			session,
+			connection,
+			reader,
+			syncService,
+			state,
+			_syncSwitch,
+			_conflictNotifier,
+			_reconnectTake,
+			new RecipeConverter(recipeMetadataRegistry),
+			logger,
+			lifetime);
+		_answers = new PlcComparisonAnswers(session, syncService, state, _syncSwitch, _conflictNotifier, logger);
+	}
 
 	public bool IsSyncEnabled => _syncService.IsSyncEnabled;
 	public bool IsConnected => _connection.IsConnected;
@@ -70,7 +85,16 @@ public sealed class PlcLifecycleManager(
 
 	public IObservable<IError> Faults => _syncService.Faults;
 
-	public event Action<Recipe, Recipe>? PlcRecipeConflictDetected;
+	/// <summary>The reason of each turn-off the app makes by itself, emitted after sync is off.</summary>
+	public IObservable<IError> SyncTurnOffs => _syncSwitch.TurnOffs;
+
+	public event Action<PlcRecipeConflict>? PlcRecipeConflictDetected
+	{
+		add => _conflictNotifier.ConflictDetected += value;
+		remove => _conflictNotifier.ConflictDetected -= value;
+	}
+
+	private bool IsDisposed => Volatile.Read(ref _disposed) == 1;
 
 	public void Initialize()
 	{
@@ -86,153 +110,49 @@ public sealed class PlcLifecycleManager(
 
 	public void Dispose()
 	{
-		if (_disposed)
+		if (Interlocked.Exchange(ref _disposed, 1) == 1)
 		{
 			return;
 		}
-
-		_disposed = true;
 
 		if (_connectionStateHandler is not null)
 		{
 			_connection.StateChanged -= _connectionStateHandler;
 		}
 
-		try
-		{
-			_lifetimeCts.Cancel();
-		}
-		catch (ObjectDisposedException)
-		{
-		}
-
+		_lifetimeCts.Cancel();
 		_lifetimeCts.Dispose();
-		ReleaseOwnershipLease();
+		_syncSwitch.Dispose();
 	}
 
 	public async Task<Result> EnableSync(PlcConfiguration config)
 	{
-		if (_syncService.IsSyncEnabled)
+		var (result, isComparisonDue) = await _syncSwitch.EnableAsync(config);
+		if (isComparisonDue)
 		{
-			return Result.Ok();
+			_comparison.Start(isFirstConnect: true);
 		}
 
-		var ownershipResult = _syncOwnership.TryAcquire(config.Connection);
-		if (ownershipResult.IsFailed)
-		{
-			_logger.LogWarning(
-				"PLC sync ownership refused: {Errors}",
-				string.Join("; ", ownershipResult.Errors.Select(e => e.Message)));
-			return ownershipResult.ToResult();
-		}
-
-		_ownershipLease = ownershipResult.Value;
-
-		var lifeToken = _lifetimeCts.Token;
-
-		try
-		{
-			_syncService.SetSyncEnabled(true);
-			await _connection.ConnectAsync(config.Connection);
-
-			var versionResult = await ValidateProtocolVersionAsync(lifeToken);
-			if (versionResult.IsFailed)
-			{
-				await FailProtocolVersionHandshakeAsync();
-				return versionResult;
-			}
-
-			return Result.Ok();
-		}
-		catch (OperationCanceledException) when (lifeToken.IsCancellationRequested)
-		{
-			RollbackSyncEnable();
-			return Result.Fail(SyncEnableCancelledMessage);
-		}
-		catch (Exception ex)
-		{
-			RollbackSyncEnable();
-			_logger.LogWarning("Enabling PLC sync failed: {Message}", ex.Message);
-			return Result.Fail(ex.Message);
-		}
-	}
-
-	private async Task<Result> ValidateProtocolVersionAsync(CancellationToken ct)
-	{
-		var versionResult = await _reader.ReadProtocolVersionAsync(ct);
-		return versionResult.IsFailed
-			? versionResult.ToResult()
-			: versionResult.Value != ProtocolConstants.ProtocolVersion
-			? Result.Fail(
-				new ProtocolVersionMismatchError(ProtocolConstants.ProtocolVersion, versionResult.Value))
-			: Result.Ok();
-	}
-
-	private async Task FailProtocolVersionHandshakeAsync()
-	{
-		RollbackSyncEnable();
-		await _connection.DisconnectAsync();
-	}
-
-	private void RollbackSyncEnable()
-	{
-		_syncService.SetSyncEnabled(false);
-		ReleaseOwnershipLease();
+		return result;
 	}
 
 	/// <summary>
 	/// The lease is released last: until the write in flight and the session end, another instance must not write.
+	/// A call while sync is already off does nothing.
 	/// </summary>
-	public async Task DisableSync()
+	public Task DisableSync()
 	{
-		_syncService.SetSyncEnabled(false);
-		_syncService.ResetForDisable();
-		await WaitForWriteInFlightAsync();
-
-		try
-		{
-			await _connection.DisconnectAsync();
-		}
-		catch (Exception ex)
-		{
-			_logger.LogWarning("Error while disconnecting from PLC: {Message}", ex.Message);
-		}
-		finally
-		{
-			ReleaseOwnershipLease();
-		}
+		return _syncSwitch.DisableAsync();
 	}
 
-	private async Task WaitForWriteInFlightAsync()
+	/// <summary>
+	/// Takes the PLC recipe the current comparison offered on reconnect. Returns whether the session recipe was
+	/// replaced: false for a stale offer, or for a screen that gained steps or unsaved changes, which gets the
+	/// conflict instead.
+	/// </summary>
+	public Result<bool> ApplyRecipeFromPlc(Recipe recipe)
 	{
-		using var timeout = new CancellationTokenSource(_disableWriteWaitTimeout);
-		try
-		{
-			await _syncService.WaitForPendingSyncAsync(timeout.Token);
-		}
-		catch (OperationCanceledException) when (timeout.IsCancellationRequested)
-		{
-			_logger.LogWarning(
-				"Sync attempt did not finish within {Timeout}; disconnecting from PLC anyway",
-				_disableWriteWaitTimeout);
-		}
-	}
-
-	private void ReleaseOwnershipLease()
-	{
-		var lease = _ownershipLease;
-		if (lease is null)
-		{
-			return;
-		}
-
-		_ownershipLease = null;
-		lease.Dispose();
-	}
-
-	public Result ApplyRecipeFromPlc(Recipe recipe)
-	{
-		return _session.LoadAsCurrentValidated(recipe);
+		return _answers.ApplyRecipeFromPlc(recipe);
 	}
 
 	/// <summary>
@@ -243,59 +163,29 @@ public sealed class PlcLifecycleManager(
 	/// </summary>
 	public void RegisterReconnectApplyCallback(Func<Recipe, Task<Result>> callback)
 	{
-		ArgumentNullException.ThrowIfNull(callback);
-
-		if (_reconnectApplyCallback is not null)
-		{
-			throw new InvalidOperationException(
-				"Reconnect apply callback has already been registered.");
-		}
-
-		_reconnectApplyCallback = callback;
+		_reconnectTake.RegisterApplyCallback(callback);
 	}
 
-	public Result ResolveConflict(bool keepLocal)
+	/// <summary>
+	/// Ends the conflict of <paramref name="comparisonId"/>. Returns whether the session recipe was replaced; an
+	/// answer to a stale conflict changes nothing.
+	/// </summary>
+	public Result<bool> ResolveConflict(long comparisonId, PlcConflictAnswer answer)
 	{
-		if (keepLocal)
-		{
-			lock (_pendingLock)
-			{
-				_pendingPlcRecipe = null;
-			}
-
-			_syncService.NotifyRecipeChanged(_session.Current, _session.IsValid);
-
-			return Result.Ok();
-		}
-
-		Recipe? pending;
-		lock (_pendingLock)
-		{
-			pending = _pendingPlcRecipe;
-			_pendingPlcRecipe = null;
-		}
-
-		if (pending is null)
-		{
-			_logger.LogWarning("ResolveConflict called with keepLocal=false but no pending PLC recipe exists.");
-
-			return Result.Fail("No pending PLC recipe to resolve.");
-		}
-
-		return ApplyRecipeFromPlc(pending);
+		return _answers.ResolveConflict(comparisonId, answer);
 	}
 
 	private void OnConnectionStateChanged(PlcConnectionState state)
 	{
 		_syncService.UpdateConnectionState(state);
 
-		if (state == PlcConnectionState.Disconnected && _syncService.IsSyncEnabled)
+		if (state == PlcConnectionState.Disconnected)
 		{
-			_syncService.HandleConnectionLost();
+			_comparison.OnLinkLost();
 		}
 		else if (state == PlcConnectionState.Connected && _syncService.IsSyncEnabled)
 		{
-			if (_disposed)
+			if (IsDisposed)
 			{
 				_logger.LogWarning(
 					"PLC reconciliation dropped: the lifecycle manager was disposed while the connection "
@@ -303,252 +193,7 @@ public sealed class PlcLifecycleManager(
 				return;
 			}
 
-			_logger.LogInformation(ReconciliationStartedMessage);
-
-			var token = _lifetimeCts.Token;
-			_ = PerformReconnectReconciliationAsync(token).ContinueWith(
-				t => _logger.LogError(t.Exception, "Unhandled error in reconnect reconciliation"),
-				TaskContinuationOptions.OnlyOnFaulted);
+			_comparison.Start(isFirstConnect: false);
 		}
-	}
-
-	private async Task PerformReconnectReconciliationAsync(CancellationToken cancellationToken)
-	{
-		try
-		{
-			LogOutcome(await RunReconciliationAsync(cancellationToken));
-		}
-		catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-		{
-			LogOutcome(BuildResultFromSession(PlcReconciliationOutcome.Cancelled));
-		}
-		catch (OperationCanceledException ex)
-		{
-			// Unfiltered: a filter mirroring the one above would leave the exception uncaught when
-			// Dispose cancels the lifetime token between the two filter evaluations, and the run
-			// would end with a begin line and no outcome line.
-			LogOutcome(BuildResultFromSession(PlcReconciliationOutcome.TimedOut), ex);
-		}
-	}
-
-	private async Task<PlcReconciliationResult> RunReconciliationAsync(CancellationToken cancellationToken)
-	{
-		var versionResult = await ValidateProtocolVersionAsync(cancellationToken);
-		if (versionResult.IsFailed)
-		{
-			_logger.LogWarning(
-				"Aborting reconnect reconciliation: protocol version validation failed: {Errors}",
-				string.Join("; ", versionResult.Errors.Select(e => e.Message)));
-			await FailProtocolVersionHandshakeAsync();
-
-			return BuildResultFromSession(versionResult.HasError<ProtocolVersionMismatchError>()
-				? PlcReconciliationOutcome.ProtocolVersionMismatch
-				: PlcReconciliationOutcome.ProtocolVersionCheckFailed);
-		}
-
-		var managingAreaResult = await _reader.ReadManagingAreaAsync(cancellationToken);
-
-		if (managingAreaResult.IsFailed)
-		{
-			_logger.LogWarning(
-				"Could not read managing area during reconnect reconciliation: {Errors}",
-				string.Join("; ", managingAreaResult.Errors.Select(e => e.Message)));
-			var (pushedRecipe, pushedValid) = NotifyLocalRecipe();
-			return BuildResult(PlcReconciliationOutcome.ManagingAreaReadFailed, pushedRecipe, pushedValid, null, null);
-		}
-
-		var committed = managingAreaResult.Value.Committed;
-
-		if (!committed)
-		{
-			var (pushedRecipe, pushedValid) = NotifyLocalRecipe();
-			return BuildResult(PlcReconciliationOutcome.NotCommitted, pushedRecipe, pushedValid, null, committed);
-		}
-
-		return await CompareWithPlcRecipeAsync(committed, cancellationToken);
-	}
-
-	private async Task<PlcReconciliationResult> CompareWithPlcRecipeAsync(
-		bool committed,
-		CancellationToken cancellationToken)
-	{
-		var plcRecipeResult = await _reader.ReadRecipeFromPlcAsync(cancellationToken);
-
-		if (plcRecipeResult.IsFailed)
-		{
-			_logger.LogWarning(
-				"Could not read PLC recipe during reconciliation: {Errors}",
-				string.Join("; ", plcRecipeResult.Errors.Select(e => e.Message)));
-			var (pushedRecipe, pushedValid) = NotifyLocalRecipe();
-			return BuildResult(PlcReconciliationOutcome.RecipeReadFailed, pushedRecipe, pushedValid, null, committed);
-		}
-
-		var plcRecipe = plcRecipeResult.Value;
-
-		// Both fields are read before the decision, and the pair is still not atomic: a UI-thread
-		// mutation between the two reads pairs the step count of one recipe with the validity of another.
-		var localRecipe = _session.Current;
-		var localValid = _session.IsValid;
-
-		return await ResolveRecipeDifferenceAsync(localRecipe, localValid, plcRecipe, committed);
-	}
-
-	private async Task<PlcReconciliationResult> ResolveRecipeDifferenceAsync(
-		Recipe localRecipe,
-		bool localValid,
-		Recipe plcRecipe,
-		bool committed)
-	{
-		var plcStepCount = plcRecipe.Steps.Count;
-
-		if (localRecipe.Steps.Count == 0 && plcStepCount > 0)
-		{
-			var applied = await ApplyReconnectPlcRecipeAsync(plcRecipe);
-
-			// The snapshot, not the session: a successful apply has already replaced the session recipe
-			// with the PLC one, and logging that would report the PLC recipe as the local side.
-			return BuildResult(
-				applied ? PlcReconciliationOutcome.AppliedFromPlc : PlcReconciliationOutcome.ApplyFromPlcFailed,
-				localRecipe,
-				localValid,
-				plcStepCount,
-				committed);
-		}
-
-		if (plcStepCount > 0 && !PlcRecipeDataComparer.EncodesToSamePlcData(_recipeConverter, localRecipe, plcRecipe, _logger))
-		{
-			lock (_pendingLock)
-			{
-				_pendingPlcRecipe = plcRecipe;
-			}
-
-			PlcRecipeConflictDetected?.Invoke(localRecipe, plcRecipe);
-
-			return BuildResult(
-				PlcReconciliationOutcome.ConflictRaised, localRecipe, localValid, plcStepCount, committed);
-		}
-
-		var (pushedRecipe, pushedValid) = NotifyLocalRecipe();
-
-		return BuildResult(
-			plcStepCount == 0 ? PlcReconciliationOutcome.PlcEmpty : PlcReconciliationOutcome.Identical,
-			pushedRecipe,
-			pushedValid,
-			plcStepCount,
-			committed);
-	}
-
-	private PlcReconciliationResult BuildResultFromSession(PlcReconciliationOutcome outcome)
-	{
-		return BuildResult(outcome, _session.Current, _session.IsValid, null, null);
-	}
-
-	private PlcReconciliationResult BuildResult(
-		PlcReconciliationOutcome outcome,
-		Recipe localRecipe,
-		bool localValid,
-		int? plcStepCount,
-		bool? committed)
-	{
-		return new PlcReconciliationResult(
-			outcome,
-			localRecipe.Steps.Count,
-			localValid,
-			plcStepCount,
-			committed,
-			PlcRecipeConflictDetected is not null);
-	}
-
-	private void LogOutcome(PlcReconciliationResult result, Exception? exception = null)
-	{
-		var level = ResolveOutcomeLevel(result.Outcome);
-
-		if (result.PlcStepCount is null && result.Committed is null)
-		{
-			_logger.Log(
-				level,
-				exception,
-				ShortOutcomeTemplate,
-				result.Outcome,
-				result.LocalStepCount,
-				result.LocalValid);
-			return;
-		}
-
-		_logger.Log(
-			level,
-			exception,
-			LongOutcomeTemplate,
-			result.Outcome,
-			result.LocalStepCount,
-			result.LocalValid,
-			result.PlcStepCount,
-			result.Committed,
-			result.HasConflictSubscriber);
-	}
-
-	private static LogLevel ResolveOutcomeLevel(PlcReconciliationOutcome outcome)
-	{
-		return outcome switch
-		{
-			PlcReconciliationOutcome.AppliedFromPlc => LogLevel.Information,
-			PlcReconciliationOutcome.ConflictRaised => LogLevel.Information,
-			PlcReconciliationOutcome.PlcEmpty => LogLevel.Information,
-			PlcReconciliationOutcome.Identical => LogLevel.Information,
-			PlcReconciliationOutcome.Cancelled => LogLevel.Information,
-			PlcReconciliationOutcome.ProtocolVersionMismatch => LogLevel.Warning,
-			PlcReconciliationOutcome.ProtocolVersionCheckFailed => LogLevel.Warning,
-			PlcReconciliationOutcome.ManagingAreaReadFailed => LogLevel.Warning,
-			PlcReconciliationOutcome.NotCommitted => LogLevel.Warning,
-			PlcReconciliationOutcome.RecipeReadFailed => LogLevel.Warning,
-			PlcReconciliationOutcome.ApplyFromPlcFailed => LogLevel.Warning,
-			PlcReconciliationOutcome.TimedOut => LogLevel.Warning,
-			_ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "Unnamed reconciliation outcome")
-		};
-	}
-
-	private async Task<bool> ApplyReconnectPlcRecipeAsync(Recipe plcRecipe)
-	{
-		var callback = _reconnectApplyCallback;
-		if (callback is null)
-		{
-			_logger.LogWarning(
-				"Reconnect reconciliation discarded PLC recipe: no apply callback registered.");
-			return false;
-		}
-
-		Result applyResult;
-		try
-		{
-			applyResult = await callback(plcRecipe);
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Reconnect apply callback threw");
-			return false;
-		}
-
-		if (applyResult.IsFailed)
-		{
-			_logger.LogWarning(
-				"PLC recipe analysis errors during reconnect: {Errors}",
-				string.Join("; ", applyResult.Errors.Select(e => e.Message)));
-			return false;
-		}
-
-		return true;
-	}
-
-	/// <summary>
-	/// The UI thread can replace the session recipe at any moment, so a caller that read the session
-	/// again to log what it pushed would name a different recipe than the one the executor received.
-	/// </summary>
-	private (Recipe Recipe, bool Valid) NotifyLocalRecipe()
-	{
-		var localRecipe = _session.Current;
-		var localValid = _session.IsValid;
-		_syncService.NotifyRecipeChanged(localRecipe, localValid);
-
-		return (localRecipe, localValid);
 	}
 }

@@ -1,8 +1,7 @@
 ﻿namespace SemiStep.Core.Plc;
 
 /// <summary>
-/// Every reconciliation produces exactly one of these, including the two paths that unwind through
-/// an <see cref="OperationCanceledException"/>.
+/// Every reconciliation produces exactly one of these, including the paths that unwind through an exception.
 /// </summary>
 internal enum PlcReconciliationOutcome
 {
@@ -17,5 +16,7 @@ internal enum PlcReconciliationOutcome
 	PlcEmpty,
 	Identical,
 	TimedOut,
+	Faulted,
+	Stale,
 	Cancelled
 }

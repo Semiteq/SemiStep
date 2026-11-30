@@ -10,4 +10,7 @@ public interface IS7Connection : IAsyncDisposable
 	event Action<PlcConnectionState>? StateChanged;
 	Task ConnectAsync(PlcConnectionSettings settings);
 	Task DisconnectAsync();
+
+	/// <summary>Closes the client and runs the link-loss path, as a failed keep-alive probe does.</summary>
+	void DeclareLinkLost();
 }

@@ -185,6 +185,11 @@ public sealed class ShutdownOrderTests
 			return service.DisconnectAsync();
 		}
 
+		public void DeclareLinkLost()
+		{
+			service.DeclareLinkLost();
+		}
+
 		public ValueTask DisposeAsync()
 		{
 			throw new InvalidOperationException("connection teardown failure");

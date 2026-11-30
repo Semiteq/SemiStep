@@ -65,10 +65,13 @@ internal sealed class FakeS7Driver : IS7Driver
 		return Task.CompletedTask;
 	}
 
+	/// <summary>When set, <see cref="DisconnectAsync"/> throws it after it marks the driver disconnected.</summary>
+	public Exception? DisconnectException { get; set; }
+
 	public Task DisconnectAsync()
 	{
 		IsConnected = false;
-		return Task.CompletedTask;
+		return DisconnectException is { } exception ? Task.FromException(exception) : Task.CompletedTask;
 	}
 
 	public ValueTask DisposeAsync()

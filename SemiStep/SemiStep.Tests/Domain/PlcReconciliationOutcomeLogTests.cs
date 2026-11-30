@@ -127,8 +127,8 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 	}
 
 	/// <summary>
-	/// Drives one of the five exits that hand the local recipe to the sync executor while the session
-	/// is edited inside the push.
+	/// Drives one of the three exits that end the write pause with a write while the session is edited inside
+	/// that call.
 	/// </summary>
 	private async Task AssertLoggedRecipeIsThePushedOneAsync(PlcReconciliationOutcome outcome)
 	{
@@ -140,16 +140,14 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
 		enableResult.IsSuccess.Should().BeTrue();
 
-		var pushIndex = syncService.NotifyRecipeChangedCallCount;
-
 		// Stands in for the UI thread appending a step while the reconciliation is inside the push.
-		syncService.OnNextNotifyRecipeChanged = () => session.AppendStep(WaitActionId);
+		syncService.OnNextWritePauseEnd = () => session.AppendStep(WaitActionId);
 
 		s7Service.RaiseStateChanged(PlcConnectionState.Connected);
 
 		var entry = await WaitForOutcomeAsync(logger, outcome);
 
-		syncService.NotifyRecipeChangedCalls[pushIndex].Recipe.Steps.Count.Should().Be(1,
+		syncService.WritePauseEnds.Should().ContainSingle().Which.Recipe!.Steps.Count.Should().Be(1,
 			"the push captured the recipe as it stood before the edit");
 		session.Current.Steps.Count.Should().Be(2, "the edit landed after the push");
 		entry.Properties.Should().Contain(LocalStepCountField, 1,
@@ -163,15 +161,8 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 	{
 		switch (outcome)
 		{
-			case PlcReconciliationOutcome.ManagingAreaReadFailed:
-				// ManagingAreaToReturn left null: the stub answers the read with a failure.
-				break;
 			case PlcReconciliationOutcome.NotCommitted:
 				s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: false, RecipeLines: 0);
-				break;
-			case PlcReconciliationOutcome.RecipeReadFailed:
-				// RecipeToReturn left null: the stub answers the recipe read with a failure.
-				s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 1);
 				break;
 			case PlcReconciliationOutcome.PlcEmpty:
 				s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 0);
@@ -185,7 +176,7 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 				throw new ArgumentOutOfRangeException(
 					nameof(outcome),
 					outcome,
-					"Only the five exits that push the local recipe are arranged here");
+					"Only the three exits that end the pause with a write are arranged here");
 		}
 	}
 
@@ -227,25 +218,22 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 	}
 
 	[Fact]
-	public async Task Reconciliation_WhenManagingAreaReadFails_LogsManagingAreaReadFailedAndPushesLocal()
+	public async Task Reconciliation_WhenManagingAreaReadFails_LogsManagingAreaReadFailedAndWritesNothing()
 	{
 		var (plc, _, s7Service, syncService, logger) = await BuildAsync();
 
 		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
 		enableResult.IsSuccess.Should().BeTrue();
 
-		var pushesBefore = syncService.NotifyRecipeChangedCallCount;
-
 		// ManagingAreaToReturn left null: the stub answers the read with a failure.
 		s7Service.RaiseStateChanged(PlcConnectionState.Connected);
 
 		var entry = await WaitForOutcomeAsync(logger, PlcReconciliationOutcome.ManagingAreaReadFailed);
 
-		entry.Level.Should().Be(LogLevel.Warning,
-			"a read failure that still pushes the local recipe over the PLC is a suspicious outcome");
+		entry.Level.Should().Be(LogLevel.Warning);
 		ShouldUseShortTemplate(entry);
-		syncService.NotifyRecipeChangedCallCount.Should().Be(pushesBefore + 1,
-			"this exit hands the local recipe to the sync executor, which this slice must not change");
+		syncService.WritePauseEnds.Should().BeEmpty("a failed read keeps the write pause");
+		s7Service.DeclareLinkLostCallCount.Should().Be(1, "a failed comparison read declares link loss");
 	}
 
 	[Fact]
@@ -269,7 +257,7 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 	}
 
 	[Fact]
-	public async Task Reconciliation_WhenRecipeReadFails_LogsRecipeReadFailedAndPushesLocal()
+	public async Task Reconciliation_WhenRecipeReadFails_LogsRecipeReadFailedAndWritesNothing()
 	{
 		var (plc, _, s7Service, syncService, logger) = await BuildAsync();
 
@@ -277,8 +265,6 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 
 		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
 		enableResult.IsSuccess.Should().BeTrue();
-
-		var pushesBefore = syncService.NotifyRecipeChangedCallCount;
 
 		// RecipeToReturn left null: the stub answers the recipe read with a failure.
 		s7Service.RaiseStateChanged(PlcConnectionState.Connected);
@@ -288,8 +274,8 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 		entry.Level.Should().Be(LogLevel.Warning);
 		entry.Properties.Should().Contain(CommittedField, true,
 			"the managing area was read on this exit even though the recipe was not");
-		syncService.NotifyRecipeChangedCallCount.Should().Be(pushesBefore + 1,
-			"this exit hands the local recipe to the sync executor, which this slice must not change");
+		syncService.WritePauseEnds.Should().BeEmpty("a failed read keeps the write pause");
+		s7Service.DeclareLinkLostCallCount.Should().Be(1, "a failed comparison read declares link loss");
 	}
 
 	[Fact]
@@ -391,7 +377,7 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
 		enableResult.IsSuccess.Should().BeTrue();
 
-		plc.PlcRecipeConflictDetected += (_, _) => { };
+		plc.PlcRecipeConflictDetected += _ => { };
 
 		s7Service.RaiseStateChanged(PlcConnectionState.Connected);
 
@@ -418,8 +404,6 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
 		enableResult.IsSuccess.Should().BeTrue();
 
-		var pushesBefore = syncService.NotifyRecipeChangedCallCount;
-
 		// No conflict handler is attached here, which is the one case that reads the subscriber field
 		// as False.
 		s7Service.RaiseStateChanged(PlcConnectionState.Connected);
@@ -429,8 +413,8 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 		entry.Level.Should().Be(LogLevel.Information);
 		entry.Properties.Should().Contain(HasConflictSubscriberField, false,
 			"the subscriber field separates 'Core never raised the conflict' from 'the UI hop dropped it'");
-		syncService.NotifyRecipeChangedCallCount.Should().Be(pushesBefore + 1,
-			"this exit hands the local recipe to the sync executor, which this slice must not change");
+		syncService.WritePauseEnds.Should().ContainSingle("this exit ends the write pause with a write")
+			.Which.Recipe.Should().NotBeNull();
 	}
 
 	[Fact]
@@ -563,21 +547,9 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 	}
 
 	[Fact]
-	public async Task Reconciliation_WhenSessionChangesDuringManagingAreaReadFailedPush_LogsPushedRecipe()
-	{
-		await AssertLoggedRecipeIsThePushedOneAsync(PlcReconciliationOutcome.ManagingAreaReadFailed);
-	}
-
-	[Fact]
 	public async Task Reconciliation_WhenSessionChangesDuringNotCommittedPush_LogsPushedRecipe()
 	{
 		await AssertLoggedRecipeIsThePushedOneAsync(PlcReconciliationOutcome.NotCommitted);
-	}
-
-	[Fact]
-	public async Task Reconciliation_WhenSessionChangesDuringRecipeReadFailedPush_LogsPushedRecipe()
-	{
-		await AssertLoggedRecipeIsThePushedOneAsync(PlcReconciliationOutcome.RecipeReadFailed);
 	}
 
 	[Fact]

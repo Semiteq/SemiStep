@@ -1,4 +1,5 @@
 ﻿using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 
 namespace SemiStep.UI.Plc;
@@ -13,6 +14,18 @@ internal partial class PlcConflictDialog : Window
 	{
 		InitializeComponent();
 		DataContext = viewModel;
+	}
+
+	/// <summary>Esc closes without a choice, as the title bar X and Alt+F4 do.</summary>
+	protected override void OnKeyDown(KeyEventArgs e)
+	{
+		base.OnKeyDown(e);
+
+		if (e.Key == Key.Escape && !e.Handled)
+		{
+			e.Handled = true;
+			Close();
+		}
 	}
 
 	private void OnKeepLocalClick(object? sender, RoutedEventArgs e)

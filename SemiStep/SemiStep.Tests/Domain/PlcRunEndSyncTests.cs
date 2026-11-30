@@ -155,6 +155,31 @@ public sealed class PlcRunEndSyncTests : IAsyncLifetime
 		_statuses.Should().NotContain(PlcSyncStatus.Syncing, "the reconnect reconciliation decides the next write");
 	}
 
+	[Fact]
+	public async Task RunStartingWhileTheConflictIsOpen_KeepLocalParksTheWrite_AndReportsItNotWritten()
+	{
+		_session.AppendStep(WaitActionId).IsSuccess.Should().BeTrue();
+		var plcRecipe = RecipeStubs.WithSteps(WaitActionId, 1);
+		_s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: plcRecipe.StepCount);
+		_s7Service.RecipeToReturn = plcRecipe;
+		(await _plc.EnableSync(_configuration.PlcConfiguration)).IsSuccess.Should().BeTrue();
+		PlcRecipeConflict? conflict = null;
+		_plc.PlcRecipeConflictDetected += raised => conflict = raised;
+		_s7Service.RaiseStateChanged(PlcConnectionState.Connected);
+		await TestHelpers.WaitUntilAsync(() => conflict is not null, TestContext.Current.CancellationToken);
+
+		await SetRunActiveAsync(true);
+		_plc.ResolveConflict(conflict!.ComparisonId, PlcConflictAnswer.KeepLocal);
+		await TestHelpers.WaitUntilAsync(
+			() => _plc.PlcSnapshot.NotWrittenCause == PlcNotWrittenCause.RunActive,
+			_syncTimeout,
+			_pollInterval,
+			TestContext.Current.CancellationToken);
+
+		_statuses.Should().NotContain(PlcSyncStatus.Syncing, "the kept recipe waits for the run to end");
+		_faults.OfType<RecipeActiveError>().Should().ContainSingle();
+	}
+
 	private PlcSyncCoordinator BuildCoordinator(RecipeMetadataRegistry registry)
 	{
 		var plcConfiguration = _configuration.PlcConfiguration;

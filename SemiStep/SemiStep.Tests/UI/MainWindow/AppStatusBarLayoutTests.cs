@@ -83,8 +83,9 @@ public sealed class AppStatusBarLayoutTests : IAsyncLifetime
 	{
 		_window = new StatusBarWindow(_viewModel);
 		var baseline = MeasureSlots();
-		var answer = new TaskCompletionSource<bool?>();
-		_viewModel.ResolveConflictInteraction.RegisterHandler(async context => context.SetOutput(await answer.Task));
+		var answer = new TaskCompletionSource<PlcConflictChoice>();
+		_viewModel.ConflictFlow.ResolveConflictInteraction
+			.RegisterHandler(async context => context.SetOutput(await answer.Task));
 		await RaiseConflictAsync();
 		PushLink(new PlcSessionSnapshot(
 			PlcConnectionState.Connected, PlcSyncStatus.Idle, IsSyncEnabled: true, IsWritePaused: true));
@@ -92,7 +93,7 @@ public sealed class AppStatusBarLayoutTests : IAsyncLifetime
 
 		_viewModel.PlcLink.View.Kind.Should().Be(PlcLinkKind.Conflict);
 		MeasureSlots().Should().Equal(baseline, "no slot moves or resizes while a conflict is open");
-		answer.SetResult(true);
+		answer.SetResult(PlcConflictChoice.KeepLocal);
 	}
 
 	[AvaloniaFact]

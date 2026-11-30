@@ -59,13 +59,6 @@ public sealed class PlcRecipeTake(
 				return false;
 			}
 
-			await _coordinator.WaitForTakesAllowedAsync();
-			if (!_coordinator.IsConflictCurrent(comparisonId))
-			{
-				_logger.LogInformation("The PLC conflict went stale during a save; the take is abandoned");
-				return true;
-			}
-
 			if (TakeOutcome(await ReadAndTakeAsync(comparisonId, screenRecipe)) != PlcTakeOutcome.ScreenChanged)
 			{
 				return true;

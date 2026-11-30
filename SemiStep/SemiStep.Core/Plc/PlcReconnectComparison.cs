@@ -51,7 +51,29 @@ internal sealed class PlcReconnectComparison(
 		}
 
 		_logger.LogInformation(StartedMessage);
-		_ = RunAsync(comparisonId, isFirstConnect).ContinueWith(
+		Launch(() => RunAsync(comparisonId, isVersionChecked: isFirstConnect));
+	}
+
+	/// <summary>
+	/// Compares again after a conflict waited for an app flow; a stale conflict starts nothing. The link has not
+	/// dropped since the conflict, so its version read still holds. The caller is the UI thread, so the comparison
+	/// runs on the pool.
+	/// </summary>
+	public void StartAgain(long conflictComparisonId)
+	{
+		if (_state.TryBeginComparisonAgain(conflictComparisonId) is not { } comparisonId)
+		{
+			_logger.LogInformation("PLC comparison again skipped: the waiting conflict went stale");
+			return;
+		}
+
+		_logger.LogInformation("PLC comparison again: a conflict waited for an app flow");
+		Launch(() => Task.Run(() => RunAsync(comparisonId, isVersionChecked: true)));
+	}
+
+	private void Launch(Func<Task> run)
+	{
+		_ = run().ContinueWith(
 			t => _logger.LogError(t.Exception, "Unhandled error in reconnect reconciliation"),
 			CancellationToken.None,
 			TaskContinuationOptions.OnlyOnFaulted,
@@ -66,11 +88,11 @@ internal sealed class PlcReconnectComparison(
 		}
 	}
 
-	private async Task RunAsync(long comparisonId, bool isFirstConnect)
+	private async Task RunAsync(long comparisonId, bool isVersionChecked)
 	{
 		try
 		{
-			_reconciliationLog.Log(await CompareAsync(comparisonId, isFirstConnect));
+			_reconciliationLog.Log(await CompareAsync(comparisonId, isVersionChecked));
 		}
 		catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
 		{
@@ -89,9 +111,9 @@ internal sealed class PlcReconnectComparison(
 		}
 	}
 
-	private async Task<PlcReconciliationResult> CompareAsync(long comparisonId, bool isFirstConnect)
+	private async Task<PlcReconciliationResult> CompareAsync(long comparisonId, bool isVersionChecked)
 	{
-		if (!isFirstConnect)
+		if (!isVersionChecked)
 		{
 			var versionResult = await _reader.ReadProtocolVersionAsync(_lifetime);
 			if (versionResult.IsFailed)

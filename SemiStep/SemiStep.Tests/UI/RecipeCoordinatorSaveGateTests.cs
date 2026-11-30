@@ -172,6 +172,7 @@ public sealed class RecipeCoordinatorSaveGateTests
 			csvService,
 			appConfiguration,
 			recipeMetadataRegistry,
+			new AppFlows(),
 			panel,
 			NullLogger<RecipeCoordinator>.Instance);
 		coordinator.Initialize();

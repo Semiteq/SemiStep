@@ -17,6 +17,8 @@ runs the guard and terminates the app. The process-exit cascade itself is not ob
 headless test harness (it installs no classic-desktop lifetime); it is covered by manual
 verification. The routing up to `MainWindow.Close()` is what the automated tests assert.
 
+- A close request during an app flow is ignored while a dialog, a picker or the busy look is in front, and
+  is kept until the flow ends otherwise. See "App flows" in `dialogs-and-interactions.md`.
 - `File > Exit` (`MainWindowViewModel.ExitCommand`) fires `RequestCloseInteraction`, whose handler in
   `MainWindow.WhenActivated` calls `Close()` — same guard as the window's close button. The view model
   no longer holds a `Window` reference (see `dialogs-and-interactions.md`). Covered by

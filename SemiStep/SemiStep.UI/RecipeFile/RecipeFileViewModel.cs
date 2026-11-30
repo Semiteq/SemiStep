@@ -19,6 +19,7 @@ namespace SemiStep.UI.RecipeFile;
 public class RecipeFileViewModel : ReactiveObject, IDisposable
 {
 	private readonly RecipeCoordinator _coordinator;
+	private readonly AppFlows _appFlows;
 
 	private readonly CompositeDisposable _disposables = [];
 	private readonly ILogger<RecipeFileViewModel> _logger;
@@ -27,10 +28,12 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 
 	public RecipeFileViewModel(
 		RecipeCoordinator coordinator,
+		AppFlows appFlows,
 		MessagePanelViewModel messagePanel,
 		ILogger<RecipeFileViewModel> logger)
 	{
 		_coordinator = coordinator;
+		_appFlows = appFlows;
 		_messagePanel = messagePanel;
 		_logger = logger;
 
@@ -117,7 +120,11 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 			return true;
 		}
 
-		var choice = await UnsavedChangesInteraction.Handle(Unit.Default);
+		UnsavedChangesChoice choice;
+		using (_appFlows.ShowDialog())
+		{
+			choice = await UnsavedChangesInteraction.Handle(Unit.Default);
+		}
 
 		return await ResolveUnsavedChangesAsync(choice);
 	}
@@ -143,18 +150,23 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 
 	private async Task<bool> SaveRecipeAsync()
 	{
-		using var takeHold = _coordinator.HoldTakes();
+		using var flow = _appFlows.Begin();
 		return CurrentFilePath is not null ? await SaveToFileAsync(CurrentFilePath) : await SaveAsRecipeAsync();
 	}
 
 	private async Task<bool> SaveAsRecipeAsync()
 	{
-		using var takeHold = _coordinator.HoldTakes();
+		using var flow = _appFlows.Begin();
 		var suggestedName = CurrentFilePath is not null
 			? Path.GetFileNameWithoutExtension(CurrentFilePath)
 			: null;
 
-		var filePath = await SaveFileInteraction.Handle(suggestedName);
+		string? filePath;
+		using (_appFlows.ShowDialog())
+		{
+			filePath = await SaveFileInteraction.Handle(suggestedName);
+		}
+
 		return filePath is not null && await SaveToFileAsync(filePath);
 	}
 
@@ -184,12 +196,18 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 
 	private async Task LoadRecipeAsync()
 	{
+		using var flow = _appFlows.Begin();
 		if (!await ConfirmDiscardAsync() || IsBlockedByRunningRecipe())
 		{
 			return;
 		}
 
-		var filePath = await OpenFileInteraction.Handle(Unit.Default);
+		string? filePath;
+		using (_appFlows.ShowDialog())
+		{
+			filePath = await OpenFileInteraction.Handle(Unit.Default);
+		}
+
 		if (filePath is null || IsBlockedByRunningRecipe())
 		{
 			return;
@@ -218,6 +236,7 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 
 	private async Task NewRecipeAsync()
 	{
+		using var flow = _appFlows.Begin();
 		if (!await ConfirmDiscardAsync() || IsBlockedByRunningRecipe())
 		{
 			return;

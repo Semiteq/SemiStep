@@ -137,7 +137,8 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 	public async Task ReconnectTake_EndsThePauseWithoutAWrite()
 	{
 		var plcRecipe = ArrangeReconnectTake();
-		_plc.RegisterReconnectApplyCallback(recipe => Task.FromResult(_plc.ApplyRecipeFromPlc(recipe).ToResult()));
+		_plc.RegisterReconnectApplyCallback(recipe =>
+			Task.FromResult(_plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false).ToResult()));
 		await EnableAsync();
 
 		await CompareAsync(() => _syncService.WritePauseEnds.Count > 0);
@@ -152,7 +153,8 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 	{
 		_s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 5);
 		_s7Service.RecipeToReturn = RecipeStubs.LoopsNestedDeeperThanLimit();
-		_plc.RegisterReconnectApplyCallback(recipe => Task.FromResult(_plc.ApplyRecipeFromPlc(recipe).ToResult()));
+		_plc.RegisterReconnectApplyCallback(recipe =>
+			Task.FromResult(_plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false).ToResult()));
 		await EnableAsync();
 
 		await CompareAsync(() => !_plc.IsSyncEnabled);
@@ -485,7 +487,7 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 		{
 			_session.LoadAsCurrent(openedRecipe).IsSuccess.Should().BeTrue();
 			_session.MarkSaved();
-			return Task.FromResult(_plc.ApplyRecipeFromPlc(recipe).ToResult());
+			return Task.FromResult(_plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false).ToResult());
 		});
 		await EnableAsync();
 
@@ -625,7 +627,9 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 			.Value.Should().Be(PlcTakeOutcome.Replaced, "the offer stayed for the new answer");
 	}
 
-	/// <summary>Dismisses a conflict, so the app turns sync off, and holds that turn-off at its wait for a write.</summary>
+	/// <summary>
+	/// Dismisses a conflict, so the app turns sync off, and holds that turn-off at its wait for a write.
+	/// </summary>
 	private async Task<TaskCompletionSource> HoldAnAppTurnOffAsync()
 	{
 		ArrangeConflict();

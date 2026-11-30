@@ -342,6 +342,7 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 			csvService,
 			appConfiguration,
 			recipeMetadataRegistry,
+			new AppFlows(),
 			panel,
 			NullLogger<RecipeCoordinator>.Instance);
 		coordinator.Initialize();

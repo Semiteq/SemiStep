@@ -535,6 +535,9 @@
   <data name="LinkTakeReading" xml:space="preserve">
     <value>PLC: reading recipe…</value>
   </data>
+  <data name="LinkExitSending" xml:space="preserve">
+    <value>PLC: writing recipe…</value>
+  </data>
   <data name="LinkDisconnecting" xml:space="preserve">
     <value>PLC: disconnecting…</value>
   </data>
@@ -579,6 +582,36 @@
   </data>
   <data name="PlcNotWrittenReasonRunActive" xml:space="preserve">
     <value>a recipe is running</value>
+  </data>
+  <data name="PlcNotWrittenReasonNoLink" xml:space="preserve">
+    <value>no link to the PLC</value>
+  </data>
+  <data name="PlcNotWrittenReasonConflict" xml:space="preserve">
+    <value>the recipe conflict is not resolved</value>
+  </data>
+  <data name="PlcNotWrittenReasonComparing" xml:space="preserve">
+    <value>the recipes are being compared</value>
+  </data>
+  <data name="PlcNotWrittenReasonSendTimedOut" xml:space="preserve">
+    <value>the PLC did not answer within 5 s</value>
+  </data>
+  <data name="PlcNotWrittenReasonSendFailed" xml:space="preserve">
+    <value>write error</value>
+  </data>
+  <data name="PlcExitTitle" xml:space="preserve">
+    <value>Recipe not written to PLC</value>
+  </data>
+  <data name="PlcExitMessageFormat" xml:space="preserve">
+    <value>The PLC did not receive the current recipe: {0}.</value>
+  </data>
+  <data name="PlcExitIncompleteWarning" xml:space="preserve">
+    <value>The recipe in the PLC may be incomplete.</value>
+  </data>
+  <data name="PlcExitQuestion" xml:space="preserve">
+    <value>Close the program without writing to the PLC?</value>
+  </data>
+  <data name="PlcExitCloseWithoutWrite" xml:space="preserve">
+    <value>Close without writing</value>
   </data>
   <data name="ExecutionIdle" xml:space="preserve">
     <value>Not running</value>

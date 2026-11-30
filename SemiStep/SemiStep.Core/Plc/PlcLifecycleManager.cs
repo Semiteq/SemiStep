@@ -22,6 +22,7 @@ public sealed class PlcLifecycleManager : IDisposable
 	internal const string ReconciliationOutcomePrefix = PlcReconciliationLog.OutcomePrefix;
 	internal const int FailedComparisonLimit = PlcComparisonState.FailedComparisonLimit;
 
+	private readonly RecipeSession _session;
 	private readonly IS7Connection _connection;
 	private readonly IS7ExecutionStream _executionStream;
 	private readonly IPlcSyncService _syncService;
@@ -49,6 +50,7 @@ public sealed class PlcLifecycleManager : IDisposable
 		RecipeMetadataRegistry recipeMetadataRegistry,
 		ILogger<PlcLifecycleManager> logger)
 	{
+		_session = session;
 		_connection = connection;
 		_executionStream = executionStream;
 		_syncService = syncService;
@@ -97,6 +99,9 @@ public sealed class PlcLifecycleManager : IDisposable
 
 	public PlcSyncStatus SyncStatus => _syncService.Status;
 	public DateTimeOffset? LastExchangeTime => _connection.LastExchangeTime;
+
+	/// <inheritdoc cref="IPlcSyncService.IsInSync"/>
+	public bool IsInSync => _syncService.IsInSync;
 
 	public PlcSessionSnapshot PlcSnapshot => _syncService.Snapshot;
 	public IObservable<PlcSessionSnapshot> PlcState => _syncService.PlcState;
@@ -198,6 +203,12 @@ public sealed class PlcLifecycleManager : IDisposable
 	public void RegisterReconnectApplyCallback(Func<Recipe, Task<Result>> callback)
 	{
 		_reconnectTake.RegisterApplyCallback(callback);
+	}
+
+	/// <summary>Writes the screen recipe now; see <see cref="IPlcSyncService.SendNowAsync"/>. UI thread only.</summary>
+	public Task<Result> SendRecipeNowAsync(CancellationToken ct)
+	{
+		return _syncService.SendNowAsync(_session.Current, ct);
 	}
 
 	/// <summary>Ends the conflict of <paramref name="comparisonId"/>; an answer to a stale conflict changes nothing.</summary>

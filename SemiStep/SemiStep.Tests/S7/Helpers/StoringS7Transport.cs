@@ -1,4 +1,5 @@
 ﻿using SemiStep.Core.Plc.S7;
+using SemiStep.Tests.Helpers;
 
 namespace SemiStep.Tests.S7.Helpers;
 
@@ -7,7 +8,23 @@ internal sealed class StoringS7Transport : IS7Transport
 {
 	private readonly Dictionary<int, byte[]> _dataBlocks = [];
 
+	// Set by the test thread, taken by the sync pool task; Interlocked.
+	private ReadGate? _writeGate;
+	private Exception? _writeFailure;
+
 	public bool IsConnected => true;
+
+	/// <summary>Holds the next write block until released, ignoring cancellation, then clears itself.</summary>
+	public ReadGate? WriteGate
+	{
+		set => Volatile.Write(ref _writeGate, value);
+	}
+
+	/// <summary>The next write block throws it, then clears itself.</summary>
+	public Exception? WriteFailure
+	{
+		set => Volatile.Write(ref _writeFailure, value);
+	}
 
 	public Task<byte[]> ReadBytesAsync(int dbNumber, int startByte, int count, CancellationToken ct = default)
 	{
@@ -22,8 +39,18 @@ internal sealed class StoringS7Transport : IS7Transport
 		return Task.FromResult(result);
 	}
 
-	public Task WriteBytesAsync(int dbNumber, int startByte, byte[] data, CancellationToken ct = default)
+	public async Task WriteBytesAsync(int dbNumber, int startByte, byte[] data, CancellationToken ct = default)
 	{
+		if (Interlocked.Exchange(ref _writeGate, null) is { } gate)
+		{
+			await gate.WaitAsync(CancellationToken.None);
+		}
+
+		if (Interlocked.Exchange(ref _writeFailure, null) is { } failure)
+		{
+			throw failure;
+		}
+
 		ct.ThrowIfCancellationRequested();
 
 		var required = startByte + data.Length;
@@ -35,6 +62,5 @@ internal sealed class StoringS7Transport : IS7Transport
 
 		Array.Copy(data, 0, stored, startByte, data.Length);
 		_dataBlocks[dbNumber] = stored;
-		return Task.CompletedTask;
 	}
 }

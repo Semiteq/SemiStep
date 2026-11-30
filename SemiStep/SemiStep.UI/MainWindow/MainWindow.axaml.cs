@@ -7,7 +7,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
-using Avalonia.Platform.Storage;
 
 using ReactiveUI;
 using ReactiveUI.Avalonia;
@@ -63,6 +62,10 @@ internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 
 			ViewModel.RequestCloseInteraction
 				.RegisterHandler(HandleRequestCloseAsync)
+				.DisposeWith(disposables);
+
+			ViewModel.PlcExit.ConfirmCloseInteraction
+				.RegisterHandler(HandlePlcExitDialogAsync)
 				.DisposeWith(disposables);
 
 			var appFlows = ViewModel.AppFlows;
@@ -134,19 +137,20 @@ internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 			return;
 		}
 
-		if (ViewModel is { } viewModel && HoldCloseForAppFlow(viewModel, e))
+		if (ViewModel is not { } viewModel || HoldCloseForAppFlow(viewModel, e))
 		{
 			return;
 		}
 
-		if (ViewModel is not { IsDirty: true })
+		var isDirty = viewModel.IsDirty;
+		if (!viewModel.Exit.IsDue(isDirty))
 		{
 			return;
 		}
 
 		e.Cancel = true;
 
-		await ShowExitChoiceAsync();
+		await RunExitAsync(isDirty ? ShowUnsavedChangesDialogAsync : null);
 	}
 
 	/// <summary>
@@ -201,41 +205,41 @@ internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 		}
 	}
 
-	internal async Task ShowExitChoiceAsync()
+	internal Task ShowExitChoiceAsync()
 	{
-		using var flow = ViewModel?.AppFlows.Begin();
+		return RunExitAsync(ShowUnsavedChangesDialogAsync);
+	}
+
+	/// <summary>Reached from an async void handler, where a throw would kill the process; it is reported instead.</summary>
+	private async Task RunExitAsync(Func<Task<UnsavedChangesChoice>>? askUnsavedChanges)
+	{
+		if (ViewModel is not { } viewModel)
+		{
+			return;
+		}
+
 		try
 		{
-			UnsavedChangesChoice result;
-			using (ViewModel?.AppFlows.ShowDialog())
-			{
-				result = await ShowUnsavedChangesDialogAsync();
-			}
-
-			await HandleExitChoiceAsync(result);
+			await viewModel.Exit.CloseOrKeepAsync(askUnsavedChanges, CloseWithoutChecks);
 		}
 		catch (Exception ex)
 		{
-			// Reached from an async void event handler: an unhandled throw here unwinds the
-			// dispatcher loop into Program.Main and kills the process. Contain it, report,
-			// and keep the window open (e.Cancel is already true at the call site).
-			ViewModel?.MessagePanel.ReportError($"{LocalizationResources.ExitFailed}: {ex.Message}");
+			viewModel.MessagePanel.ReportError($"{LocalizationResources.ExitFailed}: {ex.Message}");
 		}
 	}
 
 	internal async Task HandleExitChoiceAsync(UnsavedChangesChoice result)
 	{
-		if (ViewModel is null)
+		if (ViewModel is { } viewModel)
 		{
-			return;
+			await viewModel.Exit.CloseOrKeepAfterAsync(result, CloseWithoutChecks);
 		}
+	}
 
-		using var flow = ViewModel.AppFlows.Begin();
-		if (await ViewModel.RecipeFile.ResolveUnsavedChangesAsync(result))
-		{
-			_forceClose = true;
-			Close();
-		}
+	private void CloseWithoutChecks()
+	{
+		_forceClose = true;
+		Close();
 	}
 
 	private Task<UnsavedChangesChoice> ShowUnsavedChangesDialogAsync()
@@ -250,37 +254,14 @@ internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 
 	private async Task HandleOpenFileDialogAsync(IInteractionContext<Unit, string?> context)
 	{
-		var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-		{
-			Title = LocalizationResources.OpenRecipeDialogTitle,
-			AllowMultiple = false,
-			FileTypeFilter =
-			[
-				new FilePickerFileType(LocalizationResources.RecipeFilesFilter) { Patterns = ["*.csv", "*.recipe"] },
-				new FilePickerFileType(LocalizationResources.AllFilesFilter) { Patterns = ["*.*"] }
-			]
-		});
-
-		var selectedPath = files.Count > 0 ? files[0].Path.LocalPath : null;
-		context.SetOutput(selectedPath);
+		var files = await StorageProvider.OpenFilePickerAsync(RecipeFilePickerOptions.Open());
+		context.SetOutput(files.Count > 0 ? files[0].Path.LocalPath : null);
 	}
 
 	private async Task HandleSaveFileDialogAsync(IInteractionContext<string?, string?> context)
 	{
-		var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-		{
-			Title = LocalizationResources.SaveRecipeDialogTitle,
-			DefaultExtension = "csv",
-			SuggestedFileName = context.Input ?? "recipe",
-			FileTypeChoices =
-			[
-				new FilePickerFileType(LocalizationResources.CsvFilesFilter) { Patterns = ["*.csv"] },
-				new FilePickerFileType(LocalizationResources.RecipeFilesFilter) { Patterns = ["*.recipe"] }
-			]
-		});
-
-		var selectedPath = file?.Path.LocalPath;
-		context.SetOutput(selectedPath);
+		var file = await StorageProvider.SaveFilePickerAsync(RecipeFilePickerOptions.Save(context.Input));
+		context.SetOutput(file?.Path.LocalPath);
 	}
 
 	private async Task HandleStyleEditorDialogAsync(IInteractionContext<GridStyleEditorViewModel, Unit> context)
@@ -296,6 +277,11 @@ internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 		var dialog = new PlcConflictDialog(context.Input);
 		await dialog.ShowDialog(this);
 		context.SetOutput(dialog.Choice);
+	}
+
+	private async Task HandlePlcExitDialogAsync(IInteractionContext<PlcExitDialogViewModel, PlcExitChoice> context)
+	{
+		context.SetOutput(await new PlcExitDialog(context.Input).ShowDialog<PlcExitChoice>(this));
 	}
 
 	private Task HandleRequestCloseAsync(IInteractionContext<Unit, Unit> context)

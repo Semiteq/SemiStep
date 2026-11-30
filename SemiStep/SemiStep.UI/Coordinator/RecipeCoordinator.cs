@@ -119,6 +119,7 @@ public sealed class RecipeCoordinator : IDisposable
 	public PlcSyncStatus SyncStatus => _plc.SyncStatus;
 	public PlcSessionSnapshot PlcSnapshot => _plc.PlcSnapshot;
 	public bool IsPlcConflictOpen => _plc.IsConflictOpen;
+	public bool IsPlcInSync => _plc.IsInSync;
 	public DateTimeOffset? LastExchangeTime => _plc.LastExchangeTime;
 
 	public RecipeCoordinator Initialize()
@@ -229,6 +230,12 @@ public sealed class RecipeCoordinator : IDisposable
 	public Task<Result<Recipe>> ReadRecipeForTakeAsync(CancellationToken ct)
 	{
 		return _plc.ReadRecipeForTakeAsync(ct);
+	}
+
+	public Task<Result> SendRecipeToPlcNowAsync(CancellationToken ct)
+	{
+		_logger.LogInformation("PLC recipe send requested at exit");
+		return _plc.SendRecipeNowAsync(ct);
 	}
 
 	public bool IsConflictCurrent(long comparisonId)

@@ -17,8 +17,7 @@ namespace SemiStep.Core.Plc.Sync;
 /// </summary>
 internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 {
-	private const int DebounceDelayMilliseconds = 1000;
-
+	private static readonly TimeSpan _debounceDelay = TimeSpan.FromSeconds(1);
 	private static readonly TimeSpan _disposeWaitTimeout = TimeSpan.FromSeconds(5);
 
 	// Lock order: _emissionGate, then _stateLock.
@@ -43,6 +42,12 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 	private bool _hasRunEndedDuringAttempt;
 	private bool _isWritePaused;
 	private bool _hasRecipeSincePauseStart;
+	private bool _isConfirmedCurrent;
+	private long _recipeVersion;
+	private long _attemptRecipeVersion;
+	private bool _isAttemptRecipeConsumed;
+	private TaskCompletionSource<Result>? _sendNow;
+	private bool _isSendWriteUnfinished;
 	private CancellationTokenSource? _debounceCts;
 	private CancellationTokenSource? _runningAttempt;
 	private CancellationTokenSource? _writeCts;
@@ -103,6 +108,17 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 		}
 	}
 
+	public bool IsInSync
+	{
+		get
+		{
+			lock (_stateLock)
+			{
+				return IsInSyncLocked();
+			}
+		}
+	}
+
 	public IObservable<PlcSessionSnapshot> PlcState => _subject;
 
 	public IObservable<IError> Faults => _faults;
@@ -124,6 +140,7 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 				_pendingRecipe = null;
 				_isLatestRecipeValid = false;
 				_hasRecipeSincePauseStart = true;
+				EndConfirmationLocked();
 				return new TransitionResult(SetStatusLocked(PlcSyncStatus.OutOfSync), null, null);
 			});
 			return;
@@ -136,6 +153,7 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 				return false;
 			}
 
+			EndConfirmationLocked();
 			_pendingRecipe = recipe;
 			_isLatestRecipeValid = true;
 			_hasRecipeSincePauseStart = true;
@@ -201,8 +219,71 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 		Transition(() =>
 		{
 			_isLatestRecipeValid = true;
+			_isConfirmedCurrent = true;
 			return new TransitionResult(SetStatusLocked(PlcSyncStatus.Synced), null, null);
 		});
+	}
+
+	/// <summary>
+	/// An attempt still in its debounce restarts with no delay; a current write in flight ends first, and the newer
+	/// recipe queued behind it follows with no delay. A failure carries <see cref="PlcRecipeMayBeIncomplete"/> when a
+	/// write reached the PLC and did not finish.
+	/// </summary>
+	public async Task<Result> SendNowAsync(Recipe screenRecipe, CancellationToken ct)
+	{
+		Result? immediate = null;
+		TaskCompletionSource<Result>? request = null;
+		Transition(() =>
+		{
+			if (IsInSyncLocked())
+			{
+				immediate = Result.Ok();
+				return default;
+			}
+
+			if (!_isSyncEnabled || _isWritePaused || !_isLatestRecipeValid)
+			{
+				immediate = Result.Fail(new WriteNotAllowedError());
+				return default;
+			}
+
+			if (_sendNow is null)
+			{
+				_sendNow = new TaskCompletionSource<Result>(TaskCreationOptions.RunContinuationsAsynchronously);
+				_isSendWriteUnfinished = _writeCts is not null;
+			}
+
+			request = _sendNow;
+			if (IsCurrentAttemptPastDebounceLocked())
+			{
+				return default;
+			}
+
+			_pendingRecipe ??= screenRecipe;
+			return new TransitionResult(null, null, StartDebounceLocked());
+		});
+
+		if (immediate is not null || request is null)
+		{
+			return immediate ?? Result.Fail(new WriteNotAllowedError());
+		}
+
+		try
+		{
+			return await request.Task.WaitAsync(ct);
+		}
+		catch (OperationCanceledException) when (ct.IsCancellationRequested)
+		{
+			lock (_stateLock)
+			{
+				if (ReferenceEquals(_sendNow, request))
+				{
+					_sendNow = null;
+				}
+			}
+
+			throw;
+		}
 	}
 
 	public void UpdateConnectionState(PlcConnectionState state)
@@ -216,7 +297,11 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 
 	public void ResetForDisable()
 	{
-		Transition(() => new TransitionResult(SetStatusLocked(PlcSyncStatus.Idle), null, CancelAttemptLocked()));
+		Transition(() =>
+		{
+			FailSendNowLocked(new WriteNotAllowedError());
+			return new TransitionResult(SetStatusLocked(PlcSyncStatus.Idle), null, CancelAttemptLocked());
+		});
 	}
 
 	public void HandleConnectionLost()
@@ -224,9 +309,11 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 		Transition(() =>
 		{
 			var snapshot = _status == PlcSyncStatus.Syncing ? SetStatusLocked(PlcSyncStatus.Failed) : null;
+			var fault = new ConnectionLostError();
+			FailSendNowLocked(fault);
 			return new TransitionResult(
 				snapshot,
-				new ConnectionLostError(),
+				fault,
 				BeginWritePauseLocked(),
 				TakeWriteSourceLocked());
 		});
@@ -237,8 +324,42 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 	{
 		_isWritePaused = true;
 		_hasRecipeSincePauseStart = false;
+		EndConfirmationLocked();
 
 		return CancelAttemptLocked();
+	}
+
+	private bool IsInSyncLocked()
+	{
+		return _isSyncEnabled && !_isWritePaused && _isConfirmedCurrent;
+	}
+
+	/// <summary>An edit or a pause makes every earlier confirmation describe an older recipe.</summary>
+	private void EndConfirmationLocked()
+	{
+		_recipeVersion++;
+		_isConfirmedCurrent = false;
+	}
+
+	private void CompleteSendNowLocked(Result result)
+	{
+		var request = _sendNow;
+		_sendNow = null;
+		request?.TrySetResult(result);
+	}
+
+	private void FailSendNowLocked(IError fault)
+	{
+		var result = Result.Fail(fault);
+		CompleteSendNowLocked(_isSendWriteUnfinished ? result.WithReason(new PlcRecipeMayBeIncomplete()) : result);
+	}
+
+	/// <summary>
+	/// A stale attempt a pause retired may still write, but its outcome never counts, so send-now does not wait for it.
+	/// </summary>
+	private bool IsCurrentAttemptPastDebounceLocked()
+	{
+		return _runningAttempt is not null && ReferenceEquals(_runningAttempt, _debounceCts) && _isAttemptRecipeConsumed;
 	}
 
 	public async Task WaitForPendingSyncAsync(CancellationToken ct = default)
@@ -278,6 +399,7 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 			debounceCts = _debounceCts;
 			taskToWait = _syncTask;
 			_syncTask = null;
+			FailSendNowLocked(new WriteNotAllowedError());
 		}
 
 		_runEndSubscription.Dispose();
@@ -339,11 +461,13 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 		var retired = _debounceCts;
 		var attempt = new CancellationTokenSource();
 		var ct = attempt.Token;
+		var delay = _sendNow is null ? _debounceDelay : TimeSpan.Zero;
 		_debounceCts = attempt;
 		_runningAttempt = attempt;
+		_isAttemptRecipeConsumed = false;
 		_isParkedUntilRunEnd = false;
 		_hasRunEndedDuringAttempt = false;
-		_syncTask = Task.Run(() => RunAttemptAsync(attempt, ct));
+		_syncTask = Task.Run(() => RunAttemptAsync(attempt, delay, ct));
 
 		return retired;
 	}
@@ -359,11 +483,11 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 		return retired;
 	}
 
-	private async Task RunAttemptAsync(CancellationTokenSource attempt, CancellationToken ct)
+	private async Task RunAttemptAsync(CancellationTokenSource attempt, TimeSpan delay, CancellationToken ct)
 	{
 		try
 		{
-			await Task.Delay(DebounceDelayMilliseconds, ct);
+			await Task.Delay(delay, ct);
 			await SyncPendingRecipeAsync(attempt, ct);
 		}
 		catch (OperationCanceledException)
@@ -403,6 +527,13 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 
 		if (precheck is not SyncPrecheckOutcome.Ready)
 		{
+			ApplyOutcome(
+				attempt,
+				() =>
+				{
+					FailSendNowLocked(new NotConnectedError());
+					return default;
+				});
 			return;
 		}
 
@@ -413,6 +544,7 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 			() =>
 			{
 				_writeCts = writeCts;
+				_isSendWriteUnfinished |= _sendNow is not null;
 				return new TransitionResult(SetStatusLocked(PlcSyncStatus.Syncing), null, null);
 			});
 		if (!isSyncing)
@@ -505,13 +637,30 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 
 			var recipe = _pendingRecipe;
 			_pendingRecipe = null;
+			_attemptRecipeVersion = _recipeVersion;
+			_isAttemptRecipeConsumed = true;
 			return recipe;
 		}
 	}
 
+	/// <summary>
+	/// The PLC holds the current recipe only if no edit or pause came after the attempt took its recipe. A send-now
+	/// with nothing newer queued ends here either way.
+	/// </summary>
 	private TransitionResult CompleteWriteLocked()
 	{
 		var snapshot = SetStatusLocked(PlcSyncStatus.Synced);
+		_isConfirmedCurrent = _attemptRecipeVersion == _recipeVersion && _pendingRecipe is null && _isLatestRecipeValid;
+		_isSendWriteUnfinished = false;
+		if (IsInSyncLocked())
+		{
+			CompleteSendNowLocked(Result.Ok());
+		}
+		else if (_pendingRecipe is null)
+		{
+			FailSendNowLocked(new WriteNotAllowedError());
+		}
+
 		if (_pendingRecipe is null || _isWritePaused)
 		{
 			_runningAttempt = null;
@@ -527,6 +676,7 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 		return ApplyOutcome(attempt, () =>
 		{
 			_runningAttempt = null;
+			FailSendNowLocked(fault);
 			return new TransitionResult(SetStatusLocked(PlcSyncStatus.Failed), fault, null);
 		});
 	}
@@ -552,6 +702,7 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 	private TransitionResult ParkUntilRunEndLocked(Recipe recipeToSync, RecipeActiveError recipeActive)
 	{
 		_runningAttempt = null;
+		FailSendNowLocked(recipeActive);
 		if (_isLatestRecipeValid)
 		{
 			_pendingRecipe ??= recipeToSync;

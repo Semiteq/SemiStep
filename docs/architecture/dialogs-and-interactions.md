@@ -58,6 +58,10 @@ VM-driven dialog follows an established pattern rather than inventing one.
   (see "App flows").
 - `RequestCloseInteraction` (`Interaction<Unit, Unit>`) — `File > Exit`. The handler calls `Close()`,
   which runs `OnWindowClosing`'s dirty-close guard (see `exit-flow.md`).
+- `PlcExit.ConfirmCloseInteraction` (`Interaction<PlcExitDialogViewModel, PlcExitChoice>`) — the exit dialog when
+  the PLC lacks the screen recipe. `PlcExitCheck` wraps it in `AppFlows.ShowDialog()`; the handler news
+  `PlcExitDialog`. `PlcExitCheck.IsSending` is the second source of `IsBusy`, beside the take's `IsReading`. See
+  "PLC check at exit" in `exit-flow.md`.
 
 `RecipeFileViewModel.UnsavedChangesInteraction` (`Interaction<Unit, ExitConfirmationResult>`) asks
 before "Создать рецепт" or "Открыть рецепт" drops a dirty recipe; see "Unsaved changes" below.
@@ -78,8 +82,8 @@ counting open windows would read the gap between a prompt and its picker, and th
 
 - `Begin()` opens a flow scope. Each command takes it at its first line with `using`, so the scope ends in
   a `finally` even when the command throws. Scopes nest: exit, then prompt, then Save, then Save As.
-- `ShowDialog()` wraps each `Interaction.Handle` that shows a dialog or a picker, and the exit dialog in
-  `MainWindow.ShowExitChoiceAsync`. It also counts as a flow. `IsDialogShown` is true inside it. The scope
+- `ShowDialog()` wraps each `Interaction.Handle` that shows a dialog or a picker, and the unsaved-changes prompt
+  of the exit in `ExitFlow.CloseOrKeepAsync`. It also counts as a flow. `IsDialogShown` is true inside it. The scope
   sits at the call site in the view model, not in the window handler, so a test handler that replaces the
   window handler still counts.
 - When the count reaches zero, `AppFlows` raises `KeptCloseDue` first (only for a kept close request) and
@@ -114,8 +118,8 @@ Covered by `AppFlowConflictTests` and `AppFlowCloseTests`.
 One dialog deliberately stays in view code-behind and is **not** routed through a VM interaction,
 because it is a window-lifecycle concern the view model cannot own:
 
-- **Exit confirmation** — `ExitConfirmationDialog`, shown from `MainWindow.OnWindowClosing` via
-  `ShowExitChoiceAsync`. It hangs off `WindowClosingEventArgs` / `e.Cancel` / `Close()`, state that
+- **Exit confirmation** — `ExitConfirmationDialog`, shown from `MainWindow.OnWindowClosing` through
+  `ExitFlow.CloseOrKeepAsync`, which gets the window's `ShowUnsavedChangesDialogAsync` as its prompt. It hangs off `WindowClosingEventArgs` / `e.Cancel` / `Close()`, state that
   belongs to the window's own `Closing` event. The dialog and the meaning of each answer are shared
   with New and Open; see "Unsaved changes" below.
 
@@ -144,8 +148,8 @@ On a clean recipe nothing is asked.
   (`RunBlocksOpenOrNew`). A cancelled dialog reports nothing.
 - New and Open are disabled while `SaveRecipeCommand` or `SaveAsRecipeCommand` runs, so a save that
   ends late cannot point `CurrentFilePath` at a different recipe.
-- The close path calls it from `MainWindow.HandleExitChoiceAsync` and closes on `true`. It keeps its
-  own dirty check, because `OnWindowClosing` must set `e.Cancel` before the first `await`.
+- The close path calls it from `ExitFlow.CloseOrKeepAfterAsync`, then runs the PLC check, and closes on `true`.
+  It keeps its own dirty check, because `OnWindowClosing` must set `e.Cancel` before the first `await`.
 - `MainWindow.ShowUnsavedChangesDialogAsync` is the one place that news the dialog. Both the close
   path and the interaction handler call it.
 

@@ -8,8 +8,8 @@ new app-exit trigger.
 Every ordinary app exit must route through `MainWindow.Close()`. Closing the window raises
 `Closing`, which `MainWindow.OnWindowClosing` handles: on a dirty session it sets `e.Cancel = true`
 and shows the `ExitConfirmationDialog` (Save / Don't Save / Cancel); on a clean session it lets the
-close proceed. New and Open ask through the same dialog and the same answer handling; see "Unsaved
-changes" in `dialogs-and-interactions.md`.
+close proceed unless the PLC check below is due. New and Open ask through the same dialog and the
+same answer handling; see "Unsaved changes" in `dialogs-and-interactions.md`.
 
 The app runs under the default `ShutdownMode.OnLastWindowClose` (never set explicitly), so closing
 the single main window cascades to process exit. This is why routing exit through `Close()` both
@@ -23,6 +23,52 @@ verification. The routing up to `MainWindow.Close()` is what the automated tests
   `MainWindow.WhenActivated` calls `Close()` — same guard as the window's close button. The view model
   no longer holds a `Window` reference (see `dialogs-and-interactions.md`). Covered by
   `MainWindowExitFlowTests`.
+
+## PLC check at exit
+
+The window closes silently only when sync is off or the PLC is in sync. `PlcExitCheck.IsDue` is true while sync
+is on and `PlcSyncCoordinator.IsInSync` is false. `OnWindowClosing` reads `ExitFlow.IsDue` before its first
+`await` and sets `e.Cancel`, because a clean recipe used to close at once. `ExitFlow` (`SemiStep.UI/ShutdownService`)
+holds the exit sequence in one `AppFlows` scope: the unsaved-changes prompt on a dirty recipe, its answer, then the
+PLC check. It closes the window through a callback inside that scope, so a conflict that waited for the exit ends
+with the window. The window keeps the closing guard, the app flow hold and the dialog handlers.
+
+"In sync" has one owner, `PlcSyncCoordinator`. It is true when the PLC confirmed the current screen recipe, or when
+the screen recipe was just taken from the PLC (`ConfirmInSync`). Every `NotifyRecipeChanged` and every write pause
+(sync on, link loss, so every comparison and conflict too) bumps a recipe version and ends it. A write that ends
+well sets it only if no edit or pause came after the attempt took its recipe. `PlcSyncStatus.Synced` cannot carry
+this: an older write still ends `Synced`, and `Synced` survives a link drop.
+
+`PlcExitCheck.MayCloseAsync` runs inside that scope:
+
+1. If a write is not allowed, it asks at once. The reason is the first that holds, in `PlcExitReason` order: no
+   link, conflict open or waiting, comparison (write pause), warnings, run active.
+2. Otherwise it sends. `IsSending` drives the busy look and the `ExitSending` link slot kind.
+   `RecipeCoordinator.SendRecipeToPlcNowAsync` calls `PlcSyncCoordinator.SendNowAsync` with the screen recipe. The
+   send runs through the one write path. An attempt still in its 1 s debounce restarts with no delay. A write in
+   flight of the current attempt ends first; if an edit came after it took its recipe, the newer recipe follows
+   with no delay. A write a pause made stale is not waited for, because its outcome never counts. If nothing is
+   pending, for example after a failed write, the screen recipe is written. The call succeeds only when the write
+   leaves the PLC in sync. It fails with the first write error even when an edit is queued, with
+   `WriteNotAllowedError` when a write ends whole with nothing newer queued and the PLC still not in sync, and with
+   `RecipeActiveError`, `NotConnectedError` or `ConnectionLostError`.
+3. The UI stops waiting after `PlcExitCheck.SendBound` (5 s) on the injected scheduler, whether or not the send
+   honours its cancellation. The busy look ends in `finally`, before any dialog opens. Success closes the window.
+4. On a failure or a timeout the reason is checked again, so a link drop during the send shows "no link". Then
+   come a run reported by the send, the timeout, and any other error. The dialog adds the incomplete line only when
+   a write reached the PLC and did not finish, because a write marks the PLC recipe uncommitted first
+   (`PlcTransactionExecutor`). Core records that when an attempt of the send reaches `Syncing`, or when a write was
+   in flight as the send arrived, and tags the failure with `PlcRecipeMayBeIncomplete`; a write that ends whole
+   clears it. A timeout also shows the line, because the UI cannot know how far the write got. A refusal before any
+   write (`WriteNotAllowedError`, a park for a run, a failed pre-check, no link) does not.
+
+`PlcExitDialog` returns `PlcExitChoice`. `Cancel` is 0, so the title bar X and Alt+F4 mean cancel, and Enter and Esc
+press "Отмена". Cancel keeps the window and sync; a later close runs every check again from the prompt. "Закрыть без
+записи" closes the window at once, and teardown runs after it, as below. A conflict that starts during the exit
+flow waits for the flow (see "App flows" in `dialogs-and-interactions.md`). If the window closes, `AppFlows.ShutDown`
+drops it; if the exit is cancelled, `Idle` compares again. Windows shutdown and logoff skip the check.
+
+Covered by `PlcExitFlowTests`, `PlcExitConflictTests`, `PlcExitSendTests` and `MainWindowExitFlowTests`.
 
 ## No forced-shutdown path remains
 
@@ -55,7 +101,8 @@ The teardown follows the order of `PlcLifecycleManager.DisableSync`:
 
 1. `PlcSyncCoordinator.Dispose` cancels the debounce and waits up to 5 s for a started write. Past
    that bound it cancels the write and logs a warning. An edit still in the 1 s debounce is dropped
-   on purpose, because only a started write completes.
+   on purpose, because only a started write completes. An ordinary close never reaches teardown with
+   one: the PLC check at exit sends it first, or the operator chose to close without it.
 2. `IS7Connection.DisposeAsync` disconnects from the PLC.
 3. The container disposes the rest. `PlcLifecycleManager.Dispose` releases the lease.
 

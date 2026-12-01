@@ -565,6 +565,59 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 	}
 
 	[Fact]
+	public async Task Reconciliation_WhenEditInsidePushMakesRecipeInvalid_PushesAndLogsOneRevision()
+	{
+		var (plc, session, s7Service, syncService, logger) = await BuildAsync();
+
+		session.AppendStep(WaitActionId).IsSuccess.Should().BeTrue();
+		session.IsValid.Should().BeTrue();
+		ArrangePushExit(s7Service, PlcReconciliationOutcome.Identical, session.Current);
+
+		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
+		enableResult.IsSuccess.Should().BeTrue();
+
+		// Stands in for the UI thread opening an unclosed For loop while the reconciliation is inside the push.
+		syncService.OnNextWritePauseEnd = () => new RecipeTestDriver(session).AddFor(3);
+
+		s7Service.RaiseStateChanged(PlcConnectionState.Connected);
+
+		var entry = await WaitForOutcomeAsync(logger, PlcReconciliationOutcome.Identical);
+
+		session.IsValid.Should().BeFalse("the edit after the push left an unclosed For loop");
+		var pushed = syncService.WritePauseEnds.Should().ContainSingle().Which;
+		pushed.Recipe!.Steps.Count.Should().Be(1);
+		pushed.IsValid.Should().BeTrue("the push carries the validity of the recipe it carries");
+		entry.Properties.Should().Contain(LocalStepCountField, 1);
+		entry.Properties.Should().Contain(LocalValidField, true,
+			"the line pairs the pushed recipe with its own validity, not with the revision the edit left behind");
+	}
+
+	[Fact]
+	public async Task Reconciliation_WhenLocalInvalidRecipeDiffers_LogsConflictWithLocalValidFalse()
+	{
+		var (plc, session, s7Service, _, logger) = await BuildAsync();
+
+		new RecipeTestDriver(session).AddFor(3).AddWait(1f);
+		session.IsValid.Should().BeFalse("the recipe has an unclosed For loop");
+
+		s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 1);
+		s7Service.RecipeToReturn = BuildSingleStepRecipe();
+
+		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
+		enableResult.IsSuccess.Should().BeTrue();
+
+		plc.PlcRecipeConflictDetected += _ => { };
+
+		s7Service.RaiseStateChanged(PlcConnectionState.Connected);
+
+		var entry = await WaitForOutcomeAsync(logger, PlcReconciliationOutcome.ConflictRaised);
+
+		entry.Properties.Should().Contain(LocalStepCountField, 2);
+		entry.Properties.Should().Contain(LocalValidField, false,
+			"the conflict line pairs the compared local recipe with its own validity");
+	}
+
+	[Fact]
 	public async Task Reconciliation_WhenLocalRecipeInvalid_LogsOutcomeWithLocalValidFalse()
 	{
 		var (plc, session, s7Service, _, logger) = await BuildAsync();

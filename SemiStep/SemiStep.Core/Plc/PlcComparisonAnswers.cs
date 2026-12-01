@@ -51,10 +51,11 @@ internal sealed class PlcComparisonAnswers(
 				return Result.Ok(false);
 			}
 
-			if (isAppFlowRunning || _session.Current.Steps.Count > 0 || _session.IsDirty)
+			var screen = _session.Revision.Recipe;
+			if (isAppFlowRunning || screen.Steps.Count > 0 || _session.IsUnsaved(screen))
 			{
 				_state.ConvertTakeToConflictLocked(offer);
-				conflict = new PlcRecipeConflict(offer.ComparisonId, _session.Current, recipe);
+				conflict = new PlcRecipeConflict(offer.ComparisonId, screen, recipe);
 				result = Result.Ok(false);
 			}
 			else
@@ -89,7 +90,8 @@ internal sealed class PlcComparisonAnswers(
 
 			if (answer == PlcConflictAnswer.KeepLocal)
 			{
-				_syncService.EndWritePause(_session.Current, _session.IsValid);
+				var local = _session.Revision;
+				_syncService.EndWritePause(local.Recipe, local.IsValid);
 				return;
 			}
 
@@ -182,14 +184,15 @@ internal sealed class PlcComparisonAnswers(
 		}
 
 		var plcRecipe = read.Value;
+		var local = _session.Revision;
 		if (plcRecipe.Steps.Count == 0)
 		{
 			_state.TakeOfferLocked(IsThisConflict);
-			_syncService.EndWritePause(_session.Current, _session.IsValid);
+			_syncService.EndWritePause(local.Recipe, local.IsValid);
 			return Result.Ok(PlcTakeOutcome.NotReplaced).WithSuccess(new PlcRecipeAbsentWarning());
 		}
 
-		if (PlcRecipeDataComparer.EncodesToSamePlcData(_recipeConverter, _session.Current, plcRecipe, _logger))
+		if (PlcRecipeDataComparer.EncodesToSamePlcData(_recipeConverter, local.Recipe, plcRecipe, _logger))
 		{
 			_state.TakeOfferLocked(IsThisConflict);
 			_syncService.EndWritePauseWithoutWrite();
@@ -197,7 +200,7 @@ internal sealed class PlcComparisonAnswers(
 			return Result.Ok(PlcTakeOutcome.NotReplaced);
 		}
 
-		if (!ReferenceEquals(_session.Current, screenRecipe))
+		if (!ReferenceEquals(local.Recipe, screenRecipe))
 		{
 			return Result.Ok(PlcTakeOutcome.ScreenChanged);
 		}

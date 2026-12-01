@@ -156,21 +156,18 @@ internal sealed class PlcReconnectComparison(
 		Recipe plcRecipe,
 		bool committed)
 	{
-		// Both fields are read before the decision, and the pair is still not atomic: a UI-thread
-		// mutation between the two reads pairs the step count of one recipe with the validity of another.
-		var localRecipe = _session.Current;
-		var localValid = _session.IsValid;
+		var local = _session.Revision;
 		var plcStepCount = plcRecipe.Steps.Count;
 
-		if (localRecipe.Steps.Count == 0 && plcStepCount > 0)
+		if (local.Recipe.Steps.Count == 0 && plcStepCount > 0)
 		{
-			return await TakeOnReconnectAsync(comparisonId, localRecipe, localValid, plcRecipe, committed);
+			return await TakeOnReconnectAsync(comparisonId, local, plcRecipe, committed);
 		}
 
 		if (plcStepCount > 0
-			&& !PlcRecipeDataComparer.EncodesToSamePlcData(_recipeConverter, localRecipe, plcRecipe, _logger))
+			&& !PlcRecipeDataComparer.EncodesToSamePlcData(_recipeConverter, local.Recipe, plcRecipe, _logger))
 		{
-			return RaiseConflictOnce(comparisonId, localRecipe, localValid, plcRecipe, committed);
+			return RaiseConflictOnce(comparisonId, local, plcRecipe, committed);
 		}
 
 		return EndPauseWithWrite(
@@ -197,18 +194,16 @@ internal sealed class PlcReconnectComparison(
 				return BuildResult(PlcReconciliationOutcome.Stale, plcStepCount, committed);
 			}
 
-			var localRecipe = _session.Current;
-			var localValid = _session.IsValid;
-			_syncService.EndWritePause(localRecipe, localValid);
+			var local = _session.Revision;
+			_syncService.EndWritePause(local.Recipe, local.IsValid);
 
-			return BuildResult(outcome, localRecipe, localValid, plcStepCount, committed);
+			return BuildResult(outcome, local, plcStepCount, committed);
 		}
 	}
 
 	private PlcReconciliationResult RaiseConflictOnce(
 		long comparisonId,
-		Recipe localRecipe,
-		bool localValid,
+		RecipeRevision local,
 		Recipe plcRecipe,
 		bool committed)
 	{
@@ -223,15 +218,14 @@ internal sealed class PlcReconnectComparison(
 			_state.OfferLocked(new PlcRecipeOffer(comparisonId, plcRecipe, IsConflict: true));
 		}
 
-		_conflictNotifier.Raise(new PlcRecipeConflict(comparisonId, localRecipe, plcRecipe));
+		_conflictNotifier.Raise(new PlcRecipeConflict(comparisonId, local.Recipe, plcRecipe));
 
-		return BuildResult(PlcReconciliationOutcome.ConflictRaised, localRecipe, localValid, plcStepCount, committed);
+		return BuildResult(PlcReconciliationOutcome.ConflictRaised, local, plcStepCount, committed);
 	}
 
 	private async Task<PlcReconciliationResult> TakeOnReconnectAsync(
 		long comparisonId,
-		Recipe localRecipe,
-		bool localValid,
+		RecipeRevision local,
 		Recipe plcRecipe,
 		bool committed)
 	{
@@ -248,20 +242,15 @@ internal sealed class PlcReconnectComparison(
 
 		var applyResult = await _reconnectTake.RunAsync(comparisonId, plcRecipe);
 
-		// The snapshot, not the session: a successful apply has already replaced the session recipe
-		// with the PLC one, and logging that would report the PLC recipe as the local side.
+		// The revision read before the take, not the session: a successful apply has already replaced the
+		// session recipe with the PLC one, and logging that would report the PLC recipe as the local side.
 		var outcome = _state.WasTakeConvertedToConflict(comparisonId)
 			? PlcReconciliationOutcome.ConflictRaised
 			: applyResult.IsSuccess
 			? PlcReconciliationOutcome.AppliedFromPlc
 			: PlcReconciliationOutcome.ApplyFromPlcFailed;
 
-		return BuildResult(
-			outcome,
-			localRecipe,
-			localValid,
-			plcStepCount,
-			committed);
+		return BuildResult(outcome, local, plcStepCount, committed);
 	}
 
 	/// <summary>The reconnect loop must not wait on the disconnect, so the turn-off is posted.</summary>
@@ -324,20 +313,19 @@ internal sealed class PlcReconnectComparison(
 		int? plcStepCount = null,
 		bool? committed = null)
 	{
-		return BuildResult(outcome, _session.Current, _session.IsValid, plcStepCount, committed);
+		return BuildResult(outcome, _session.Revision, plcStepCount, committed);
 	}
 
 	private PlcReconciliationResult BuildResult(
 		PlcReconciliationOutcome outcome,
-		Recipe localRecipe,
-		bool localValid,
+		RecipeRevision local,
 		int? plcStepCount,
 		bool? committed)
 	{
 		return PlcReconciliationLog.BuildResult(
 			outcome,
-			localRecipe,
-			localValid,
+			local.Recipe,
+			local.IsValid,
 			plcStepCount,
 			committed,
 			_conflictNotifier.HasSubscriber);

@@ -7,7 +7,6 @@ using SemiStep.Core.Recipes.Analysis;
 using SemiStep.Core.Recipes.Errors;
 using SemiStep.Core.Recipes.Formulas;
 using SemiStep.Core.Recipes.Helpers;
-using SemiStep.Core.Shared;
 
 namespace SemiStep.Core.Recipes;
 
@@ -36,16 +35,21 @@ public sealed class RecipeSession(
 	// Compared by identity, not equality: a retyped old value stays unsaved, as in text editors.
 	private Recipe _savedRecipe = Recipe.Empty;
 
-	public Recipe Current => Snapshot.IsSuccess
-		? Snapshot.Value.Recipe
-		: Recipe.Empty;
+	// Written by the UI thread through the mutation path; read by the UI thread and by the PLC reconnect
+	// comparison on the thread pool. Pool readers and PLC decisions take one Revision, so a recipe never pairs
+	// with another recipe's validity; the single-field properties below are for UI-thread code only.
+	private volatile RecipeRevision _revision = new(Result.Ok(RecipeSnapshot.Empty));
 
-	public bool IsDirty => !ReferenceEquals(Current, _savedRecipe);
+	public Recipe Current => _revision.Recipe;
 
-	public bool IsValid =>
-		Snapshot.IsSuccess && !Snapshot.Reasons.OfType<Warning>().Any();
+	public bool IsDirty => IsUnsaved(Current);
 
-	public Result<RecipeSnapshot> Snapshot { get; private set; } = Result.Ok(RecipeSnapshot.Empty);
+	public bool IsValid => _revision.IsValid;
+
+	public Result<RecipeSnapshot> Snapshot => _revision.Snapshot;
+
+	/// <summary>The recipe and its validity as one read, for readers off the UI thread.</summary>
+	internal RecipeRevision Revision => _revision;
 
 	public bool CanUndo => _history.UndoCount > 0;
 
@@ -62,7 +66,7 @@ public sealed class RecipeSession(
 		}
 
 		_history.Push(Current);
-		Snapshot = snapshot;
+		Publish(snapshot);
 		NotifySyncIfEnabled();
 
 		return Result.Ok().WithReasons(snapshot.Reasons);
@@ -109,7 +113,7 @@ public sealed class RecipeSession(
 		_history.Clear();
 
 		var snapshot = _analyzer.Analyze(Recipe.Empty);
-		Snapshot = snapshot;
+		Publish(snapshot);
 		_savedRecipe = Current;
 
 		if (snapshot.IsFailed)
@@ -123,6 +127,12 @@ public sealed class RecipeSession(
 		_logger.LogInformation("Recipe session reset to empty");
 
 		return snapshot.ToResult();
+	}
+
+	/// <summary>True when <paramref name="recipe"/> is not the revision on disk. UI thread only.</summary>
+	internal bool IsUnsaved(Recipe recipe)
+	{
+		return !ReferenceEquals(recipe, _savedRecipe);
 	}
 
 	public void MarkSaved()
@@ -154,7 +164,7 @@ public sealed class RecipeSession(
 		}
 
 		_history.Clear();
-		Snapshot = snapshot;
+		Publish(snapshot);
 		NotifySyncIfEnabled();
 
 		_logger.LogInformation("Recipe loaded as current: {StepCount} steps", recipe.StepCount);
@@ -453,17 +463,23 @@ public sealed class RecipeSession(
 		}
 
 		commitMove(Current);
-		Snapshot = snapshot;
+		Publish(snapshot);
 		NotifySyncIfEnabled();
 
 		return Result.Ok().WithReasons(snapshot.Reasons);
+	}
+
+	private void Publish(Result<RecipeSnapshot> snapshot)
+	{
+		_revision = new RecipeRevision(snapshot);
 	}
 
 	private void NotifySyncIfEnabled()
 	{
 		if (_syncService.IsSyncEnabled)
 		{
-			_syncService.NotifyRecipeChanged(Current, IsValid);
+			var revision = _revision;
+			_syncService.NotifyRecipeChanged(revision.Recipe, revision.IsValid);
 		}
 	}
 }

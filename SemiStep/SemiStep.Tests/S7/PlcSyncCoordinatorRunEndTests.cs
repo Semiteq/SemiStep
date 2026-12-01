@@ -58,7 +58,7 @@ public sealed class PlcSyncCoordinatorRunEndTests : IDisposable
 		hold.Release();
 
 		await TestHelpers.WaitUntilAsync(
-			() => _coordinator.Status == PlcSyncStatus.Synced,
+			() => _transport.WriteLog.Count > 0 && _coordinator.Status == PlcSyncStatus.Synced,
 			_waitTimeout,
 			_pollInterval,
 			TestToken);
@@ -147,7 +147,7 @@ public sealed class PlcSyncCoordinatorRunEndTests : IDisposable
 
 		PushRecipeActive(false);
 		await TestHelpers.WaitUntilAsync(
-			() => _coordinator.Status == PlcSyncStatus.Synced,
+			() => _transport.WriteLog.Count > 0 && _coordinator.Status == PlcSyncStatus.Synced,
 			_waitTimeout,
 			_pollInterval,
 			TestToken);
@@ -169,7 +169,7 @@ public sealed class PlcSyncCoordinatorRunEndTests : IDisposable
 		});
 		_coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
 		await TestHelpers.WaitUntilAsync(
-			() => _coordinator.Status == PlcSyncStatus.Synced,
+			() => _transport.WriteLog.Count > 0 && _coordinator.Status == PlcSyncStatus.Synced,
 			_waitTimeout,
 			_pollInterval,
 			TestToken);

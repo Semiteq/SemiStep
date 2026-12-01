@@ -97,7 +97,7 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 	public async Task LinkDrop_StartsAWritePause()
 	{
 		await EnableAsync();
-		_syncService.EndWritePauseWithoutWrite();
+		_syncService.EndWritePauseInSync();
 
 		_s7Service.RaiseStateChanged(PlcConnectionState.Disconnected);
 

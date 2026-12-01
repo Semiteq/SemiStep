@@ -195,8 +195,7 @@ internal sealed class PlcComparisonAnswers(
 		if (PlcRecipeDataComparer.EncodesToSamePlcData(_recipeConverter, local.Recipe, plcRecipe, _logger))
 		{
 			_state.TakeOfferLocked(IsThisConflict);
-			_syncService.EndWritePauseWithoutWrite();
-			_syncService.ConfirmInSync();
+			_syncService.EndWritePauseInSync();
 			return Result.Ok(PlcTakeOutcome.NotReplaced);
 		}
 
@@ -243,8 +242,7 @@ internal sealed class PlcComparisonAnswers(
 			return Result.Fail<bool>(loadResult.Errors);
 		}
 
-		_syncService.EndWritePauseWithoutWrite();
-		_syncService.ConfirmInSync();
+		_syncService.EndWritePauseInSync();
 		return Result.Ok(true).WithReasons(loadResult.Reasons);
 	}
 }

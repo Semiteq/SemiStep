@@ -230,7 +230,7 @@ reasons and the conflict take reasons (see "Routing rules"), and `WriteNotAllowe
 catch sites when `S7Driver` raises `DriverNotConnectedException` because a disconnect dropped the PLC
 instance after the pre-check. That exception never reaches a caller above `S7Service`. The executor logs
 one `Debug` line without the stack. When a started recipe write ends without a line above `Debug` from any
-other source, `PlcSyncCoordinator` logs one Warning: the write was cancelled, it failed with
+other source, `PlcSyncAttemptRunner` logs one Warning under the `PlcSyncCoordinator` log category: the write was cancelled, it failed with
 `NotConnectedError`, or it failed after its outcome was dropped as stale. The `S7Service` keep-alive loop also calls the driver directly and
 treats any exception as a lost connection. Every other transport exception still becomes
 `PlcCommandFailedError`. That includes the `TimeoutException` of a request that passes the transport deadline
@@ -243,7 +243,7 @@ its caller, and inside the reconnect loop the next attempt follows.
 **Un-laundering the fault seam.** The sync executor used to re-wrap a typed inner's `.Message` in a fresh
 `new Error(...)` before emitting the fault, discarding the type so `OnPlcFault`'s single-`IError` seam could
 not localize it. Now the pre-check step of `PlcSyncExecutor` returns the typed inner (`Errors[0]` of the
-failed read) in its failed outcome. The write step returns the failed `Result`, and `PlcSyncCoordinator` takes
+failed read) in its failed outcome. The write step returns the failed `Result`, and `PlcSyncAttemptRunner` takes
 its `Errors[0]`. The coordinator emits either error on `Faults` unchanged, so the type reaches
 `ReasonLocalizer` and the fault renders in the current culture. The 6a fault seam is single-error by design:
 forwarding `Errors[0]` drops any sibling errors, which the transient one-slot operation channel could not

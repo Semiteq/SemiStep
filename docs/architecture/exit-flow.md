@@ -45,8 +45,8 @@ newest recipe and sends nothing. Only a comparison outcome ends the pause:
 - `EndWritePause` writes the newest recipe notified during the pause, or the screen recipe if none was. Callers: an
   identical, empty or uncommitted PLC recipe, "Оставить локальный", and a take read that finds the PLC recipe empty
   or uncommitted. A recipe with warnings is not written.
-- `EndWritePauseWithoutWrite`, then `ConfirmInSync`: the PLC already holds the screen recipe. Callers: a take, and a
-  take read that finds the same recipe.
+- `EndWritePauseInSync`: the PLC already holds the screen recipe. It drops the recipe notified during the pause and
+  sets the status to `Synced`. Callers: a take, and a take read that finds the same recipe.
 
 A conflict keeps the pause until the conflict ends, also while it waits for an app flow. `PlcSessionSnapshot` carries
 `IsWritePaused`, and the link slot shows it as `Comparing`, or as `Conflict` while a conflict is open.
@@ -97,7 +97,7 @@ PLC check. It closes the window through a callback inside that scope, so a confl
 with the window. The window keeps the closing guard, the app flow hold and the dialog handlers.
 
 "In sync" has one owner, `PlcSyncCoordinator`. It is true when the PLC confirmed the current screen recipe, or when
-the screen recipe was just taken from the PLC (`ConfirmInSync`). Every `NotifyRecipeChanged` and every write pause
+the screen recipe was just taken from the PLC (`EndWritePauseInSync`). Every `NotifyRecipeChanged` and every write pause
 (sync on, link loss, so every comparison and conflict too) bumps a recipe version and ends it. A write that ends
 well sets it only if no edit or pause came after the attempt took its recipe. `PlcSyncStatus.Synced` cannot carry
 this: an older write still ends `Synced`, and `Synced` survives a link drop.

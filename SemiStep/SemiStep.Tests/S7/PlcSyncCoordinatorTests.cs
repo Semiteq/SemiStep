@@ -1,4 +1,5 @@
-﻿using System.Reactive.Linq;
+﻿using System.Collections.Concurrent;
+using System.Reactive.Linq;
 
 using AwesomeAssertions;
 
@@ -60,7 +61,7 @@ public sealed class PlcSyncCoordinatorTests
 
 		// Sync on with the comparison already decided, so an edit writes as in a running session.
 		coordinator.SetSyncEnabled(true);
-		coordinator.EndWritePauseWithoutWrite();
+		coordinator.EndWritePauseInSync();
 
 		return (coordinator, transport, connectionService);
 	}
@@ -130,14 +131,40 @@ public sealed class PlcSyncCoordinatorTests
 	}
 
 	[Fact]
-	public void NotifyRecipeChanged_IsValidTrue_StatusRemainsIdle_WhenNotConnected()
+	public void NotifyRecipeChanged_IsValidTrue_StatusStaysUnchanged_WhenNotConnected()
 	{
-		var (coordinator, _, _) = Build(connected: false);
+		var (coordinator, transport, _) = Build(connected: false);
 
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
 
-		coordinator.Status.Should().Be(PlcSyncStatus.Idle,
+		coordinator.Status.Should().Be(PlcSyncStatus.Synced,
 			"debounce is queued but sync does not execute when disconnected");
+		transport.WriteLog.Should().BeEmpty();
+	}
+
+	[Fact]
+	public async Task FirstWriteFromIdle_GoesThroughSyncing_ToSyncedAndConfirmed()
+	{
+		var (coordinator, transport, _) = Build(connected: true);
+		coordinator.SetSyncEnabled(false);
+		coordinator.ResetForDisable();
+		coordinator.SetSyncEnabled(true);
+		var statuses = new ConcurrentQueue<PlcSyncStatus>();
+		using var subscription = coordinator.PlcState
+			.Select(snapshot => snapshot.SyncStatus)
+			.DistinctUntilChanged()
+			.Subscribe(statuses.Enqueue);
+
+		coordinator.EndWritePause(Recipe.Empty, isValid: true);
+		await TestHelpers.WaitUntilAsync(
+			() => coordinator.Status == PlcSyncStatus.Synced,
+			timeout: TimeSpan.FromSeconds(5),
+			pollInterval: TimeSpan.FromMilliseconds(20),
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		statuses.Should().Equal(PlcSyncStatus.Idle, PlcSyncStatus.Syncing, PlcSyncStatus.Synced);
+		transport.WriteLog.Should().NotBeEmpty();
+		coordinator.IsInSync.Should().BeTrue();
 	}
 
 	[Fact]
@@ -157,8 +184,8 @@ public sealed class PlcSyncCoordinatorTests
 		await coordinator.WaitForPendingSyncAsync(TestContext.Current.CancellationToken);
 
 		// (a) Observable state: WaitForPendingSyncAsync returns when the pending sync is scheduled to complete,
-		// but PlcState propagation through the Rx pipeline is not strictly synchronous —
-		// poll the observable side effect.
+		// but PlcState propagation through the Rx pipeline is not strictly synchronous,
+		// so poll the observable side effect.
 		await TestHelpers.WaitUntilAsync(
 			() => transport.WriteLog.Count > 0,
 			timeout: TimeSpan.FromMilliseconds(2500),
@@ -185,7 +212,7 @@ public sealed class PlcSyncCoordinatorTests
 
 		// (a) Observable state: poll Status until the sync pipeline transitions to Synced.
 		await TestHelpers.WaitUntilAsync(
-			() => coordinator.Status == PlcSyncStatus.Synced,
+			() => transport.WriteLog.Count > 0 && coordinator.Status == PlcSyncStatus.Synced,
 			timeout: TimeSpan.FromMilliseconds(2500),
 			pollInterval: TimeSpan.FromMilliseconds(20),
 			cancellationToken: TestContext.Current.CancellationToken);
@@ -201,7 +228,7 @@ public sealed class PlcSyncCoordinatorTests
 
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: false);
 
-		coordinator.Status.Should().Be(PlcSyncStatus.Idle,
+		coordinator.Status.Should().Be(PlcSyncStatus.Synced,
 			"after disposal, notifications must be ignored");
 	}
 
@@ -291,7 +318,7 @@ public sealed class PlcSyncCoordinatorTests
 		// The debounce elapses, but CheckCanSyncAsync aborts the sync because the PLC is not connected.
 		await coordinator.WaitForPendingSyncAsync(TestContext.Current.CancellationToken);
 
-		coordinator.Status.Should().Be(PlcSyncStatus.Idle,
+		coordinator.Status.Should().Be(PlcSyncStatus.Synced,
 			"a debounce that fires while disconnected must abort cleanly without transitioning to Failed");
 		transport.WriteLog.Should().BeEmpty(
 			"no write may reach the PLC while disconnected");

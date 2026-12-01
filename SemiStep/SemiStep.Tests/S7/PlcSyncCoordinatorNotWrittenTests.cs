@@ -149,7 +149,7 @@ public sealed class PlcSyncCoordinatorNotWrittenTests
 	private static Task WaitForSyncedAsync(PlcSyncCoordinator coordinator)
 	{
 		return TestHelpers.WaitUntilAsync(
-			() => coordinator.Status == PlcSyncStatus.Synced,
+			() => coordinator.Snapshot.SyncStatus == PlcSyncStatus.Synced,
 			_waitTimeout,
 			TimeSpan.FromMilliseconds(20),
 			TestToken);

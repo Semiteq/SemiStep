@@ -889,6 +889,9 @@
   <data name="PlcFaultReportFailed" xml:space="preserve">
     <value>Не удалось сообщить об ошибке ПЛК</value>
   </data>
+  <data name="PlcRecipeTakeFailed" xml:space="preserve">
+    <value>Не удалось загрузить рецепт из ПЛК</value>
+  </data>
   <data name="RecipeTableUpdateFailed" xml:space="preserve">
     <value>Не удалось обновить таблицу рецепта</value>
   </data>

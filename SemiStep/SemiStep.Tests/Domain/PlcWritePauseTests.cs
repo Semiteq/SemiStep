@@ -59,6 +59,7 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 			.AddSingleton<ILogger<PlcLifecycleManager>>(_logger)
 			.AddSingleton(loaded.Value)
 			.AddRecipe()
+			.AddPlc()
 			.AddCsv()
 			.AddClipboard()
 			.AddSingleton<IS7Connection>(_s7Service)
@@ -70,7 +71,6 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 
 		_session = _services.GetRequiredService<RecipeSession>();
 		_plc = _services.GetRequiredService<PlcLifecycleManager>();
-		_plc.Initialize();
 		_session.Reset();
 		_plc.PlcRecipeConflictDetected += _conflicts.Enqueue;
 		_turnOffSubscription = _plc.SyncTurnOffs.Subscribe(_turnOffReasons.Enqueue);
@@ -137,8 +137,7 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 	public async Task ReconnectTake_EndsThePauseWithoutAWrite()
 	{
 		var plcRecipe = ArrangeReconnectTake();
-		_plc.RegisterReconnectApplyCallback(recipe =>
-			Task.FromResult(_plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false).ToResult()));
+		_plc.ReconnectRecipeAvailable += recipe => _plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false);
 		await EnableAsync();
 
 		await CompareAsync(() => _syncService.WritePauseEnds.Count > 0);
@@ -153,8 +152,7 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 	{
 		_s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 5);
 		_s7Service.RecipeToReturn = RecipeStubs.LoopsNestedDeeperThanLimit();
-		_plc.RegisterReconnectApplyCallback(recipe =>
-			Task.FromResult(_plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false).ToResult()));
+		_plc.ReconnectRecipeAvailable += recipe => _plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false);
 		await EnableAsync();
 
 		await CompareAsync(() => !_plc.IsSyncEnabled);
@@ -166,10 +164,47 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 	}
 
 	[Fact]
-	public async Task ReconnectTake_CallbackThatThrows_TurnsSyncOff()
+	public async Task ReconnectTake_AbandonedByTheUi_TurnsSyncOff()
 	{
 		ArrangeReconnectTake();
-		_plc.RegisterReconnectApplyCallback(_ => throw new InvalidOperationException("apply blew up"));
+		var heldTakes = new ConcurrentQueue<Recipe>();
+		_plc.ReconnectRecipeAvailable += heldTakes.Enqueue;
+		await EnableAsync();
+		await CompareAsync(() => !heldTakes.IsEmpty);
+
+		_plc.AbandonReconnectRecipe(heldTakes.Single(), new Error("the UI failed before the take"));
+
+		await WaitAsync(() => !_plc.IsSyncEnabled && !_turnOffReasons.IsEmpty);
+		_turnOffReasons.OfType<PlcRecipeNotLoadedError>().Should().ContainSingle();
+		_syncService.WritePauseEnds.Should().BeEmpty();
+		_session.Current.StepCount.Should().Be(0);
+	}
+
+	[Fact]
+	public async Task ReconnectTake_AbandonedAfterItWasTaken_ChangesNothing()
+	{
+		var plcRecipe = ArrangeReconnectTake();
+		var takes = new ConcurrentQueue<Recipe>();
+		_plc.ReconnectRecipeAvailable += recipe =>
+		{
+			_plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false);
+			takes.Enqueue(recipe);
+		};
+		await EnableAsync();
+		await CompareAsync(() => !takes.IsEmpty);
+
+		_plc.AbandonReconnectRecipe(takes.Single(), new Error("a UI step after the take failed"));
+
+		_plc.IsSyncEnabled.Should().BeTrue();
+		_turnOffReasons.Should().BeEmpty();
+		_session.Current.StepCount.Should().Be(plcRecipe.StepCount);
+	}
+
+	[Fact]
+	public async Task ReconnectTake_HandlerThatThrows_TurnsSyncOff()
+	{
+		ArrangeReconnectTake();
+		_plc.ReconnectRecipeAvailable += _ => throw new InvalidOperationException("apply blew up");
 		await EnableAsync();
 
 		await CompareAsync(() => !_plc.IsSyncEnabled);
@@ -486,12 +521,12 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 	{
 		var plcRecipe = ArrangeReconnectTake();
 		var openedRecipe = RecipeStubs.WithSteps(WaitActionId, 1);
-		_plc.RegisterReconnectApplyCallback(recipe =>
+		_plc.ReconnectRecipeAvailable += recipe =>
 		{
 			_session.LoadAsCurrent(openedRecipe).IsSuccess.Should().BeTrue();
 			_session.MarkSaved();
-			return Task.FromResult(_plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false).ToResult());
-		});
+			_plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false);
+		};
 		await EnableAsync();
 
 		await CompareAsync(() => !_conflicts.IsEmpty);
@@ -609,7 +644,7 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 		result.Value.Should().Be(PlcTakeOutcome.NotReplaced);
 		_session.Current.Should().BeSameAs(screenRecipe);
 		_syncService.WritePauseEnds.Should().ContainSingle().Which.Recipe.Should().BeNull();
-		_syncService.Status.Should().Be(PlcSyncStatus.Synced);
+		_syncService.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Synced);
 	}
 
 	[Fact]

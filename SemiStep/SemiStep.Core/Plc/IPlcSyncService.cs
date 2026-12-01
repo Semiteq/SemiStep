@@ -41,8 +41,6 @@ public interface IPlcSyncService
 
 	bool IsSyncEnabled { get; }
 
-	PlcSyncStatus Status { get; }
-
 	/// <summary>
 	/// The PLC confirmed the current screen recipe, or it was just taken from the PLC. An edit, a link drop, a comparison
 	/// and a conflict end it.

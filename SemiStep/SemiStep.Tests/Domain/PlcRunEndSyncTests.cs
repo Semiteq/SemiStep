@@ -57,6 +57,7 @@ public sealed class PlcRunEndSyncTests : IAsyncLifetime
 			.AddLogging()
 			.AddSingleton(_configuration)
 			.AddRecipe()
+			.AddPlc()
 			.AddCsv()
 			.AddClipboard()
 			.AddSingleton<IS7Connection>(_s7Service)
@@ -68,7 +69,6 @@ public sealed class PlcRunEndSyncTests : IAsyncLifetime
 
 		_session = _services.GetRequiredService<RecipeSession>();
 		_plc = _services.GetRequiredService<PlcLifecycleManager>();
-		_plc.Initialize();
 		_session.Reset();
 
 		var faults = _plc.Faults.Subscribe(_faults.Enqueue);
@@ -90,7 +90,7 @@ public sealed class PlcRunEndSyncTests : IAsyncLifetime
 
 		await SetRunActiveAsync(false);
 		await TestHelpers.WaitUntilAsync(
-			() => _plc.SyncStatus == PlcSyncStatus.Synced,
+			() => _plc.PlcSnapshot.SyncStatus == PlcSyncStatus.Synced,
 			_syncTimeout,
 			_pollInterval,
 			TestContext.Current.CancellationToken);
@@ -126,7 +126,7 @@ public sealed class PlcRunEndSyncTests : IAsyncLifetime
 
 		await SetRunActiveAsync(false);
 		await TestHelpers.WaitUntilAsync(
-			() => _plc.SyncStatus == PlcSyncStatus.Synced,
+			() => _plc.PlcSnapshot.SyncStatus == PlcSyncStatus.Synced,
 			_syncTimeout,
 			_pollInterval,
 			TestContext.Current.CancellationToken);

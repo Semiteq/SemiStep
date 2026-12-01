@@ -75,7 +75,7 @@ public sealed class PlcSyncCoordinatorInterleavingTests
 			_pollInterval,
 			TestToken);
 		await TestHelpers.WaitUntilAsync(
-			() => coordinator.Status == PlcSyncStatus.Synced,
+			() => coordinator.Snapshot.SyncStatus == PlcSyncStatus.Synced,
 			_waitTimeout,
 			_pollInterval,
 			TestToken);
@@ -127,7 +127,7 @@ public sealed class PlcSyncCoordinatorInterleavingTests
 		await TestHelpers.WaitUntilAsync(() => faults.Count > 0, _waitTimeout, _pollInterval, TestToken);
 		await Task.Delay(_quietPeriod, TestToken);
 
-		coordinator.Status.Should().Be(PlcSyncStatus.Failed);
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Failed);
 		faults.Should().ContainSingle("a failed write emits exactly one fault");
 		transport.WriteLog.Should().HaveCount(transactionWrites,
 			"a failed write leaves the queued recipe for the next change and starts no new transaction");
@@ -147,7 +147,7 @@ public sealed class PlcSyncCoordinatorInterleavingTests
 		hold.Release();
 		await coordinator.WaitForPendingSyncAsync(TestToken);
 
-		coordinator.Status.Should().Be(PlcSyncStatus.Idle,
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Idle,
 			"an outcome that arrives after a reset must not change the status");
 		faults.Should().BeEmpty();
 	}
@@ -176,7 +176,7 @@ public sealed class PlcSyncCoordinatorInterleavingTests
 			_pollInterval,
 			TestToken);
 		await TestHelpers.WaitUntilAsync(
-			() => coordinator.Status == PlcSyncStatus.Synced,
+			() => coordinator.Snapshot.SyncStatus == PlcSyncStatus.Synced,
 			_waitTimeout,
 			_pollInterval,
 			TestToken);
@@ -210,13 +210,13 @@ public sealed class PlcSyncCoordinatorInterleavingTests
 
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
 		await hold.Reached.WaitAsync(_waitTimeout, TestToken);
-		coordinator.Status.Should().Be(PlcSyncStatus.Syncing);
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Syncing);
 		coordinator.HandleConnectionLost();
 
 		hold.Release();
 		await coordinator.WaitForPendingSyncAsync(TestToken);
 
-		coordinator.Status.Should().Be(PlcSyncStatus.Failed,
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Failed,
 			"a connection lost mid-write must not leave the status at Syncing");
 		faults.Should().ContainSingle().Which.Should().BeOfType<ConnectionLostError>();
 	}
@@ -254,7 +254,7 @@ public sealed class PlcSyncCoordinatorInterleavingTests
 
 		void ReadStateFromAnotherThread()
 		{
-			var read = Task.Run(() => (coordinator.Status, coordinator.IsSyncEnabled));
+			var read = Task.Run(() => (coordinator.Snapshot.SyncStatus, coordinator.IsSyncEnabled));
 			if (!read.Wait(_crossThreadReadTimeout))
 			{
 				Interlocked.Increment(ref timeouts);

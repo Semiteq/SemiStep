@@ -90,7 +90,7 @@ No abbreviations in names.
 ### Dependency Injection
 
 - Constructor injection only (primary constructors preferred). No property injection, no service locator.
-- Register services in extension methods: `AddRecipe()`, `AddS7()`, `AddCsv()`, `AddClipboard()`, `AddUi()`.
+- Register services in extension methods: `AddRecipe()`, `AddPlc()`, `AddS7()`, `AddCsv()`, `AddClipboard()`, `AddUi()`.
 - Avoid mutable static state.
 
 ### Interface Design

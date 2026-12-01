@@ -19,7 +19,6 @@ public static class CoreTestHelper
 
 		var session = services.GetRequiredService<RecipeSession>();
 		var plc = services.GetRequiredService<PlcLifecycleManager>();
-		plc.Initialize();
 		session.Reset().EnsureSuccess("Session reset");
 
 		return (services, session, plc);
@@ -36,6 +35,7 @@ public static class CoreTestHelper
 			.AddLogging()
 			.AddSingleton(configuration)
 			.AddRecipe()
+			.AddPlc()
 			.AddCsv()
 			.AddClipboard()
 			.AddSingleton<StubS7Service>()

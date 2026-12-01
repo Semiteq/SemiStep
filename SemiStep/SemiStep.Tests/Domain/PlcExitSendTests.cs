@@ -2,6 +2,8 @@
 
 using AwesomeAssertions;
 
+using FluentResults;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -61,6 +63,7 @@ public sealed class PlcExitSendTests : IAsyncLifetime
 			.AddLogging()
 			.AddSingleton(_configuration)
 			.AddRecipe()
+			.AddPlc()
 			.AddCsv()
 			.AddClipboard()
 			.AddSingleton<IS7Connection>(_s7Service)
@@ -72,7 +75,6 @@ public sealed class PlcExitSendTests : IAsyncLifetime
 
 		_session = _services.GetRequiredService<RecipeSession>();
 		_plc = _services.GetRequiredService<PlcLifecycleManager>();
-		_plc.Initialize();
 		_session.Reset();
 		_session.AppendStep(WaitActionId).IsSuccess.Should().BeTrue();
 		_subscription = _plc.PlcState.Subscribe(snapshot => _statuses.Enqueue(snapshot.SyncStatus));
@@ -126,8 +128,7 @@ public sealed class PlcExitSendTests : IAsyncLifetime
 		var plcRecipe = RecipeStubs.WithSteps(WaitActionId, 2);
 		_s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 2);
 		_s7Service.RecipeToReturn = plcRecipe;
-		_plc.RegisterReconnectApplyCallback(recipe =>
-			Task.FromResult(_plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false).ToResult()));
+		_plc.ReconnectRecipeAvailable += recipe => _plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false);
 		(await _plc.EnableSync(_configuration.PlcConfiguration)).IsSuccess.Should().BeTrue();
 
 		_s7Service.RaiseStateChanged(PlcConnectionState.Connected);
@@ -135,6 +136,53 @@ public sealed class PlcExitSendTests : IAsyncLifetime
 
 		_plc.IsInSync.Should().BeTrue();
 		WriteCount.Should().Be(0);
+	}
+
+	[Fact]
+	public async Task ReconnectTake_HeldBeforeTheUiRunsIt_KeepsThePause_ThenTakesInSync()
+	{
+		_session.Reset().IsSuccess.Should().BeTrue();
+		var plcRecipe = RecipeStubs.WithSteps(WaitActionId, 2);
+		_s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 2);
+		_s7Service.RecipeToReturn = plcRecipe;
+		var heldTakes = new ConcurrentQueue<Recipe>();
+		_plc.ReconnectRecipeAvailable += heldTakes.Enqueue;
+		(await _plc.EnableSync(_configuration.PlcConfiguration)).IsSuccess.Should().BeTrue();
+		_s7Service.RaiseStateChanged(PlcConnectionState.Connected);
+		await WaitUntilAsync(() => !heldTakes.IsEmpty);
+		await Task.Delay(_quietPeriod, TestToken);
+
+		_plc.PlcSnapshot.IsWritePaused.Should().BeTrue("the take has not run");
+		_plc.IsInSync.Should().BeFalse();
+		WriteCount.Should().Be(0);
+
+		_plc.ApplyRecipeFromPlc(heldTakes.Single(), isAppFlowRunning: false).Value.Should().BeTrue();
+
+		_session.Current.StepCount.Should().Be(plcRecipe.StepCount);
+		_plc.IsInSync.Should().BeTrue();
+		await Task.Delay(_quietPeriod, TestToken);
+		WriteCount.Should().Be(0, "the PLC already holds the taken recipe");
+	}
+
+	[Fact]
+	public async Task InSync_HoldsAfterAConflictTake_WithNoWriteOfTheTakenRecipe()
+	{
+		var plcRecipe = RecipeStubs.WithSteps(WaitActionId, 2);
+		_s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 2);
+		_s7Service.RecipeToReturn = plcRecipe;
+		var conflicts = new ConcurrentQueue<PlcRecipeConflict>();
+		_plc.PlcRecipeConflictDetected += conflicts.Enqueue;
+		(await _plc.EnableSync(_configuration.PlcConfiguration)).IsSuccess.Should().BeTrue();
+		_s7Service.RaiseStateChanged(PlcConnectionState.Connected);
+		await WaitUntilAsync(() => !conflicts.IsEmpty);
+
+		var take = _plc.TakeConflictRecipe(conflicts.Single().ComparisonId, _session.Current, Result.Ok(plcRecipe));
+
+		take.Value.Should().Be(PlcTakeOutcome.Replaced);
+		_plc.IsInSync.Should().BeTrue("the session notified sync of the taken recipe before the take ended the pause");
+		await Task.Delay(_quietPeriod, TestToken);
+		_plc.IsInSync.Should().BeTrue();
+		WriteCount.Should().Be(0, "a notification of the taken recipe after the pause would start a write");
 	}
 
 	[Fact]

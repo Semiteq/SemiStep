@@ -33,6 +33,7 @@ public sealed class PlcLifecycleManagerOwnershipTests
 			.AddLogging()
 			.AddSingleton(configLoadResult.Value)
 			.AddRecipe()
+			.AddPlc()
 			.AddCsv()
 			.AddClipboard()
 			.AddSingleton<IS7Connection>(s7Service)
@@ -44,7 +45,6 @@ public sealed class PlcLifecycleManagerOwnershipTests
 
 		var session = services.GetRequiredService<RecipeSession>();
 		var plc = services.GetRequiredService<PlcLifecycleManager>();
-		plc.Initialize();
 		session.Reset();
 
 		return (plc, s7Service, syncService, ownership);

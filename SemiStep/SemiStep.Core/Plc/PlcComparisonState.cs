@@ -26,7 +26,6 @@ internal sealed class PlcComparisonState : IDisposable
 	private bool _isComparisonRunning;
 	private int _failedComparisonsInRow;
 	private PlcRecipeOffer? _offer;
-	private long _takeConvertedToConflictId;
 	private bool _disposed;
 
 	// Written under Gate only, so the values reach subscribers in the order the offer changes.
@@ -193,15 +192,6 @@ internal sealed class PlcComparisonState : IDisposable
 	public void ConvertTakeToConflictLocked(PlcRecipeOffer takeOffer)
 	{
 		SetOfferLocked(takeOffer with { IsConflict = true });
-		_takeConvertedToConflictId = takeOffer.ComparisonId;
-	}
-
-	public bool WasTakeConvertedToConflict(long comparisonId)
-	{
-		lock (Gate)
-		{
-			return comparisonId != 0 && comparisonId == _takeConvertedToConflictId;
-		}
 	}
 
 	public bool HasOfferLocked(Func<PlcRecipeOffer, bool> matches)

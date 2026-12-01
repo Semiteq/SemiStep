@@ -51,6 +51,20 @@ newest recipe and sends nothing. Only a comparison outcome ends the pause:
 A conflict keeps the pause until the conflict ends, also while it waits for an app flow. `PlcSessionSnapshot` carries
 `IsWritePaused`, and the link slot shows it as `Comparing`, or as `Conflict` while a conflict is open.
 
+### How a screen recipe reaches sync
+
+The dependency runs one way: Plc depends on Recipes, and no source file under `SemiStep.Core/Recipes` names a Plc
+namespace (`RecipesDependencyTests`). `ActiveLoops` and `ExecutionTimeEstimator`, which read `PlcExecutionInfo`, live in
+`SemiStep.Core.Plc.Execution`. `RecipeSession` raises `RecipeChanged` with each new `RecipeRevision`.
+`PlcLifecycleManager` subscribes in its constructor and calls `NotifyRecipeChanged` while sync is on. The event runs on
+the thread that changed the session, before the changing call returns. A take depends on this order: `TakeLocked` loads
+the PLC recipe, sync gets it while the pause holds, and `EndWritePauseInSync` then drops it. An event that hopped
+threads would deliver the taken recipe after the pause and end "in sync"
+(`PlcExitSendTests.InSync_HoldsAfterAConflictTake_WithNoWriteOfTheTakenRecipe`).
+
+`AddRecipe()` registers only Recipes types. `AddPlc()` registers `PlcLifecycleManager`, and `AddS7()` registers the
+sync coordinator and the S7 services behind it.
+
 ### The comparison ID
 
 `PlcComparisonState` holds the comparison bookkeeping under one lock: the sync-on period, the current comparison ID,
@@ -75,9 +89,13 @@ that fails the check turns sync off with `PlcRecipeNotLoadedError`.
 - The conflict take is `PlcRecipeTake.RunAsync` (UI): the prompt on a dirty recipe, the busy look, the read again
   with the 10 s bound, then `PlcLifecycleManager.TakeConflictRecipe`. See the `LoadFromPlc` item in
   `dialogs-and-interactions.md`.
-- The reconnect take is `PlcReconnectTake` (Core) with the apply callback of `RecipeCoordinator`.
-  `PlcComparisonAnswers.ApplyRecipeFromPlc` checks again on the UI thread that the screen recipe is empty, clean and
-  outside an app flow; otherwise the same comparison raises a conflict.
+- The reconnect take: `PlcReconnectTake` raises `PlcLifecycleManager.ReconnectRecipeAvailable` on the comparison
+  thread, and `RecipeCoordinator` posts the take to the UI thread. There
+  `PlcComparisonAnswers.ApplyRecipeFromPlc` checks again that the screen recipe is empty, clean and outside an app
+  flow; otherwise the same comparison raises a conflict. The answer writes the reconciliation outcome line. With no
+  subscriber, or one that throws, sync turns off with `PlcRecipeNotLoadedError`. The pause holds until the answer,
+  as for a conflict. A UI take that throws before it reaches the offer calls `AbandonReconnectRecipe`, which ends the
+  offer and turns sync off the same way. A take posted before `RecipeCoordinator.Dispose` does nothing when it runs.
 
 `RecipeCoordinator` raises `PlcRecipeTaken`, and `RecipeFileViewModel` makes the recipe untitled ("Рецепт из ПЛК").
 

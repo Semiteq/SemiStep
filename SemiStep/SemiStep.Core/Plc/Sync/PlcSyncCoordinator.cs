@@ -57,8 +57,6 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 
 	public bool IsSyncEnabled => UnderStateLock(state => state.IsSyncEnabled);
 
-	public PlcSyncStatus Status => UnderStateLock(state => state.Status);
-
 	public PlcSessionSnapshot Snapshot => UnderStateLock(state => state.Snapshot());
 
 	public bool IsInSync => UnderStateLock(state => state.IsInSync);

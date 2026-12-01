@@ -143,6 +143,7 @@ public sealed class ShutdownOrderTests
 				.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance)
 				.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
 				.AddRecipe()
+				.AddPlc()
 				.AddS7()
 				.AddSingleton<IS7Transport>(transport)
 				.AddSingleton<IPlcSyncOwnership>(ownership);
@@ -150,7 +151,6 @@ public sealed class ShutdownOrderTests
 			var provider = services.BuildServiceProvider();
 
 			var lifecycle = provider.GetRequiredService<PlcLifecycleManager>();
-			lifecycle.Initialize();
 			var enabled = await lifecycle.EnableSync(plcConfiguration).WaitAsync(_waitLimit, TestToken);
 			enabled.IsSuccess.Should().BeTrue();
 

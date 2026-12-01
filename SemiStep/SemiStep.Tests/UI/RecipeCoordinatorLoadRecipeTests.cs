@@ -355,6 +355,7 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 			.AddLogging()
 			.AddSingleton(configuration)
 			.AddRecipe()
+			.AddPlc()
 			.AddClipboard()
 			.AddSingleton<StubS7Service>()
 			.AddSingleton<IS7Connection>(sp => sp.GetRequiredService<StubS7Service>())
@@ -369,7 +370,6 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 
 		var session = services.GetRequiredService<RecipeSession>();
 		var plc = services.GetRequiredService<PlcLifecycleManager>();
-		plc.Initialize();
 		session.Reset().EnsureSuccess("Session reset");
 
 		var recipeMetadataRegistry = services.GetRequiredService<RecipeMetadataRegistry>();

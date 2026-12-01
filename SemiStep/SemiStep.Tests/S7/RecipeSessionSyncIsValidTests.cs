@@ -29,4 +29,20 @@ public sealed class RecipeSessionSyncIsValidTests
 		syncService.NotifyRecipeChangedCalls[^1].IsValid.Should()
 			.BeFalse("the final state has an unclosed For loop so the PLC must observe isValid=false");
 	}
+
+	[Fact]
+	public async Task Apply_NotifiesSyncOnTheMutatingThread_BeforeTheCallReturns()
+	{
+		var (services, session, _) = await CoreTestHelper.BuildAsync();
+		var syncService = (StubPlcSyncService)services.GetRequiredService<IPlcSyncService>();
+		syncService.SetSyncEnabled(true);
+		int? notifiedThreadId = null;
+		syncService.OnNextNotifyRecipeChanged = () => notifiedThreadId = Environment.CurrentManagedThreadId;
+		var callerThreadId = Environment.CurrentManagedThreadId;
+
+		new RecipeTestDriver(session).AddWait(1f);
+
+		notifiedThreadId.Should().Be(callerThreadId,
+			"a take of the PLC recipe ends the write pause right after its load, so sync must see the load first");
+	}
 }

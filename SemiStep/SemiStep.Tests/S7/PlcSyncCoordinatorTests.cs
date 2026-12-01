@@ -87,7 +87,7 @@ public sealed class PlcSyncCoordinatorTests
 
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: false);
 
-		coordinator.Status.Should().Be(PlcSyncStatus.OutOfSync);
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.OutOfSync);
 	}
 
 	[Fact]
@@ -137,7 +137,7 @@ public sealed class PlcSyncCoordinatorTests
 
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
 
-		coordinator.Status.Should().Be(PlcSyncStatus.Synced,
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Synced,
 			"debounce is queued but sync does not execute when disconnected");
 		transport.WriteLog.Should().BeEmpty();
 	}
@@ -157,7 +157,7 @@ public sealed class PlcSyncCoordinatorTests
 
 		coordinator.EndWritePause(Recipe.Empty, isValid: true);
 		await TestHelpers.WaitUntilAsync(
-			() => coordinator.Status == PlcSyncStatus.Synced,
+			() => coordinator.Snapshot.SyncStatus == PlcSyncStatus.Synced,
 			timeout: TimeSpan.FromSeconds(5),
 			pollInterval: TimeSpan.FromMilliseconds(20),
 			cancellationToken: TestContext.Current.CancellationToken);
@@ -210,14 +210,14 @@ public sealed class PlcSyncCoordinatorTests
 
 		await coordinator.WaitForPendingSyncAsync(TestContext.Current.CancellationToken);
 
-		// (a) Observable state: poll Status until the sync pipeline transitions to Synced.
+		// (a) Observable state: poll the snapshot status until the sync pipeline transitions to Synced.
 		await TestHelpers.WaitUntilAsync(
-			() => transport.WriteLog.Count > 0 && coordinator.Status == PlcSyncStatus.Synced,
+			() => transport.WriteLog.Count > 0 && coordinator.Snapshot.SyncStatus == PlcSyncStatus.Synced,
 			timeout: TimeSpan.FromMilliseconds(2500),
 			pollInterval: TimeSpan.FromMilliseconds(20),
 			cancellationToken: TestContext.Current.CancellationToken);
 
-		coordinator.Status.Should().Be(PlcSyncStatus.Synced);
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Synced);
 	}
 
 	[Fact]
@@ -228,7 +228,7 @@ public sealed class PlcSyncCoordinatorTests
 
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: false);
 
-		coordinator.Status.Should().Be(PlcSyncStatus.Synced,
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Synced,
 			"after disposal, notifications must be ignored");
 	}
 
@@ -318,7 +318,7 @@ public sealed class PlcSyncCoordinatorTests
 		// The debounce elapses, but CheckCanSyncAsync aborts the sync because the PLC is not connected.
 		await coordinator.WaitForPendingSyncAsync(TestContext.Current.CancellationToken);
 
-		coordinator.Status.Should().Be(PlcSyncStatus.Synced,
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Synced,
 			"a debounce that fires while disconnected must abort cleanly without transitioning to Failed");
 		transport.WriteLog.Should().BeEmpty(
 			"no write may reach the PLC while disconnected");
@@ -357,7 +357,7 @@ public sealed class PlcSyncCoordinatorTests
 			.Should().ContainSingle("CausedBy must retain the underlying exception in the result chain")
 			.Which.Exception.Message.Should().Be(FailureMessage,
 				"the original exception rides CausedBy for the diagnostics log");
-		coordinator.Status.Should().Be(PlcSyncStatus.Failed);
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Failed);
 	}
 
 	[Fact]
@@ -392,6 +392,7 @@ public sealed class PlcSyncCoordinatorTests
 			"the fault must carry the typed error so the panel localizes it by type");
 		transport.WriteLog.Should().BeEmpty(
 			"no write may reach the PLC while a recipe is active");
-		coordinator.Status.Should().NotBe(PlcSyncStatus.Failed, "an active recipe defers the sync, it is not a sync error");
+		coordinator.Snapshot.SyncStatus.Should().NotBe(PlcSyncStatus.Failed,
+			"an active recipe defers the sync, it is not a sync error");
 	}
 }

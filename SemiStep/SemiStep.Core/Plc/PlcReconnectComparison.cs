@@ -92,7 +92,10 @@ internal sealed class PlcReconnectComparison(
 	{
 		try
 		{
-			_reconciliationLog.Log(await CompareAsync(comparisonId, isVersionChecked));
+			if (await CompareAsync(comparisonId, isVersionChecked) is { } result)
+			{
+				_reconciliationLog.Log(result);
+			}
 		}
 		catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
 		{
@@ -111,7 +114,8 @@ internal sealed class PlcReconnectComparison(
 		}
 	}
 
-	private async Task<PlcReconciliationResult> CompareAsync(long comparisonId, bool isVersionChecked)
+	/// <summary>Null for a take offer the UI received: its answer logs the outcome.</summary>
+	private async Task<PlcReconciliationResult?> CompareAsync(long comparisonId, bool isVersionChecked)
 	{
 		if (!isVersionChecked)
 		{
@@ -148,10 +152,10 @@ internal sealed class PlcReconnectComparison(
 			return Fail(comparisonId, PlcReconciliationOutcome.RecipeReadFailed, committed);
 		}
 
-		return await ResolveDifferenceAsync(comparisonId, plcRecipeResult.Value, committed);
+		return ResolveDifference(comparisonId, plcRecipeResult.Value, committed);
 	}
 
-	private async Task<PlcReconciliationResult> ResolveDifferenceAsync(
+	private PlcReconciliationResult? ResolveDifference(
 		long comparisonId,
 		Recipe plcRecipe,
 		bool committed)
@@ -161,7 +165,7 @@ internal sealed class PlcReconnectComparison(
 
 		if (local.Recipe.Steps.Count == 0 && plcStepCount > 0)
 		{
-			return await TakeOnReconnectAsync(comparisonId, local, plcRecipe, committed);
+			return OfferTakeOnReconnect(comparisonId, local, plcRecipe, committed);
 		}
 
 		if (plcStepCount > 0
@@ -223,7 +227,7 @@ internal sealed class PlcReconnectComparison(
 		return BuildResult(PlcReconciliationOutcome.ConflictRaised, local, plcStepCount, committed);
 	}
 
-	private async Task<PlcReconciliationResult> TakeOnReconnectAsync(
+	private PlcReconciliationResult? OfferTakeOnReconnect(
 		long comparisonId,
 		RecipeRevision local,
 		Recipe plcRecipe,
@@ -240,17 +244,9 @@ internal sealed class PlcReconnectComparison(
 			_state.OfferLocked(new PlcRecipeOffer(comparisonId, plcRecipe, IsConflict: false));
 		}
 
-		var applyResult = await _reconnectTake.RunAsync(comparisonId, plcRecipe);
-
-		// The revision read before the take, not the session: a successful apply has already replaced the
-		// session recipe with the PLC one, and logging that would report the PLC recipe as the local side.
-		var outcome = _state.WasTakeConvertedToConflict(comparisonId)
-			? PlcReconciliationOutcome.ConflictRaised
-			: applyResult.IsSuccess
-			? PlcReconciliationOutcome.AppliedFromPlc
-			: PlcReconciliationOutcome.ApplyFromPlcFailed;
-
-		return BuildResult(outcome, local, plcStepCount, committed);
+		return _reconnectTake.Offer(comparisonId, plcRecipe).IsSuccess
+			? null
+			: BuildResult(PlcReconciliationOutcome.ApplyFromPlcFailed, local, plcStepCount, committed);
 	}
 
 	/// <summary>The reconnect loop must not wait on the disconnect, so the turn-off is posted.</summary>

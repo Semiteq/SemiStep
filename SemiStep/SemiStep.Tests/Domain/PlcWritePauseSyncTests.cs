@@ -60,6 +60,7 @@ public sealed class PlcWritePauseSyncTests : IAsyncLifetime
 			.AddLogging()
 			.AddSingleton(_configuration)
 			.AddRecipe()
+			.AddPlc()
 			.AddCsv()
 			.AddClipboard()
 			.AddSingleton<IS7Connection>(_s7Service)
@@ -71,7 +72,6 @@ public sealed class PlcWritePauseSyncTests : IAsyncLifetime
 
 		_session = _services.GetRequiredService<RecipeSession>();
 		_plc = _services.GetRequiredService<PlcLifecycleManager>();
-		_plc.Initialize();
 		_session.Reset();
 		_subscription = _plc.PlcState.Subscribe(snapshot => _statuses.Enqueue(snapshot.SyncStatus));
 	}
@@ -139,8 +139,7 @@ public sealed class PlcWritePauseSyncTests : IAsyncLifetime
 		var plcRecipe = RecipeStubs.WithSteps(WaitActionId, 2);
 		_s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 2);
 		_s7Service.RecipeToReturn = plcRecipe;
-		_plc.RegisterReconnectApplyCallback(recipe =>
-			Task.FromResult(_plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false).ToResult()));
+		_plc.ReconnectRecipeAvailable += recipe => _plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false);
 		(await _plc.EnableSync(_configuration.PlcConfiguration)).IsSuccess.Should().BeTrue();
 		var comparisonGate = new ReadGate();
 		_s7Service.ManagingAreaReadGate = comparisonGate;
@@ -164,7 +163,7 @@ public sealed class PlcWritePauseSyncTests : IAsyncLifetime
 	{
 		await TestHelpers.WaitUntilAsync(
 			() => _statuses.Count(status => status == PlcSyncStatus.Syncing) > writesBefore
-				&& _plc.SyncStatus == PlcSyncStatus.Synced,
+				&& _plc.PlcSnapshot.SyncStatus == PlcSyncStatus.Synced,
 			_syncTimeout,
 			_pollInterval,
 			TestToken);

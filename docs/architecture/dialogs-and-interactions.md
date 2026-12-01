@@ -106,7 +106,8 @@ Who reads it:
   dialog exists.
 - A reconnect take while a flow runs becomes a waiting conflict: `PlcUiAdapter` passes
   `isAppFlowRunning` to `PlcLifecycleManager.ApplyRecipeFromPlc`.
-- `MainWindow.OnWindowClosing`, after the `_forceClose` and shutdown checks: while `IsDialogShown` or
+- `MainWindow.OnWindowClosing`, after the `_forceClose` and shutdown checks, asks
+  `ExitFlow.HandleCloseRequest` what to do and only carries out the answer: while `IsDialogShown` or
   `IsBusy`, the close request is ignored and the topmost owned window is activated, which also brings a
   native picker forward with its owner. In a flow phase with neither, for example a save's file write, the
   request is kept with `KeepCloseRequest`. `KeptCloseDue` then calls `Close()`, which runs the normal exit

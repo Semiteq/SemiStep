@@ -26,6 +26,7 @@ using SemiStep.UI.Plc;
 using SemiStep.UI.RecipeFile;
 using SemiStep.UI.RecipeGrid;
 using SemiStep.UI.RecipeGrid.Transposed;
+using SemiStep.UI.ShutdownService;
 using SemiStep.UI.StyleEditor;
 
 using Xunit;
@@ -219,6 +220,22 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 				AppConfiguration.GridStyle,
 				NullLogger<GridStyleEditorViewModel>.Instance));
 
+		var plcTake = new PlcRecipeTake(
+			Coordinator,
+			PlcUiAdapter,
+			recipeFile,
+			Scheduler,
+			NullLogger<PlcRecipeTake>.Instance);
+		var conflictFlow = new PlcConflictFlow(
+			PlcUiAdapter,
+			AppFlows,
+			plcTake,
+			MessagePanel,
+			NullLogger<PlcConflictFlow>.Instance);
+		_ownedDisposables.Add(conflictFlow);
+		var plcExit = new PlcExitCheck(PlcUiAdapter, AppFlows, Scheduler, NullLogger<PlcExitCheck>.Instance);
+		var exit = new ExitFlow(AppFlows, recipeFile, plcExit);
+
 		return new MainWindowViewModel(
 			Coordinator,
 			PlcUiAdapter,
@@ -233,6 +250,10 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 				AppConfiguration.PlcConfiguration.Connection.Port,
 				IsOverride: false),
 			AppFlows,
+			plcTake,
+			conflictFlow,
+			plcExit,
+			exit,
 			gridStyleEditorViewModelFactory,
 			Scheduler,
 			logger ?? NullLogger<MainWindowViewModel>.Instance);

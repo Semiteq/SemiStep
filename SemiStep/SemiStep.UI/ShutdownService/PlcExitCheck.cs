@@ -22,7 +22,7 @@ public sealed class PlcExitCheck(
 	PlcUiAdapter plcUiAdapter,
 	AppFlows appFlows,
 	IScheduler scheduler,
-	ILogger logger) : ReactiveObject
+	ILogger<PlcExitCheck> logger) : ReactiveObject
 {
 	internal static readonly TimeSpan SendBound = TimeSpan.FromSeconds(5);
 

@@ -241,7 +241,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 		await WaitForPauseEndAsync();
 
 		_fixture.PlcSyncService.WritePauseEnds.Should().ContainSingle().Which.Recipe.Should().BeNull();
-		_fixture.PlcSyncService.Status.Should().Be(PlcSyncStatus.Synced);
+		_fixture.PlcSyncService.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Synced);
 		_fixture.Coordinator.CurrentRecipe.Should().BeSameAs(screenRecipe);
 		_viewModel.RecipeFile.IsTakenFromPlc.Should().BeFalse();
 	}

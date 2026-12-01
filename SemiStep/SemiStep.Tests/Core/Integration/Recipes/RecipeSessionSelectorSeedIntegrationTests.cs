@@ -14,7 +14,6 @@ using SemiStep.Core.Recipes.Analysis;
 using SemiStep.Core.Recipes.Formulas;
 using SemiStep.Core.Recipes.Helpers;
 using SemiStep.Tests.Config.Helpers;
-using SemiStep.Tests.Helpers;
 
 using Xunit;
 
@@ -172,14 +171,12 @@ public sealed class RecipeSessionSelectorSeedIntegrationTests
 	{
 		var analyzer = new RecipeAnalyzer(registry);
 		var evaluator = new FormulaEvaluator(registry, NullLogger<FormulaEvaluator>.Instance);
-		var sync = new StubPlcSyncService();
 
 		return new RecipeSession(
 			analyzer,
 			registry,
 			evaluator,
 			new ImportedRecipeValidator(registry),
-			sync,
 			NullLogger<RecipeSession>.Instance);
 	}
 

@@ -1,6 +1,8 @@
 ﻿using SemiStep.Core.Plc.State;
+using SemiStep.Core.Recipes;
+using SemiStep.Core.Recipes.Analysis;
 
-namespace SemiStep.Core.Recipes.Analysis;
+namespace SemiStep.Core.Plc.Execution;
 
 public static class ExecutionTimeEstimator
 {

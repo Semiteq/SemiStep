@@ -116,7 +116,6 @@ public sealed class RecipeCoordinator : IDisposable
 	public bool IsConnecting => _connectionState == PlcConnectionState.Connecting;
 	public bool IsRecipeActive => _plc.IsRecipeActive;
 	public bool IsSyncEnabled => _plc.IsSyncEnabled;
-	public PlcSyncStatus SyncStatus => _plc.SyncStatus;
 	public PlcSessionSnapshot PlcSnapshot => _plc.PlcSnapshot;
 	public bool IsPlcConflictOpen => _plc.IsConflictOpen;
 	public bool IsPlcInSync => _plc.IsInSync;
@@ -130,12 +129,10 @@ public sealed class RecipeCoordinator : IDisposable
 		}
 
 		_plc.PlcRecipeConflictDetected += OnPlcRecipeConflictDetected;
-		_plc.RegisterReconnectApplyCallback(ApplyReconnectPlcRecipeAsync);
+		_plc.ReconnectRecipeAvailable += OnReconnectRecipeAvailable;
 
 		try
 		{
-			_plc.Initialize();
-
 			_plcStateSubscription = _plc.PlcState
 				.ObserveOn(RxSchedulers.MainThreadScheduler)
 				.Subscribe(OnPlcStateChanged, OnPlcStreamError);
@@ -151,6 +148,7 @@ public sealed class RecipeCoordinator : IDisposable
 		catch
 		{
 			_plc.PlcRecipeConflictDetected -= OnPlcRecipeConflictDetected;
+			_plc.ReconnectRecipeAvailable -= OnReconnectRecipeAvailable;
 			throw;
 		}
 
@@ -171,6 +169,7 @@ public sealed class RecipeCoordinator : IDisposable
 			_disposed = true;
 
 			_plc.PlcRecipeConflictDetected -= OnPlcRecipeConflictDetected;
+			_plc.ReconnectRecipeAvailable -= OnReconnectRecipeAvailable;
 
 			_plcStateSubscription?.Dispose();
 			_plcFaultsSubscription?.Dispose();
@@ -437,11 +436,24 @@ public sealed class RecipeCoordinator : IDisposable
 		return result;
 	}
 
-	/// <summary>A save runs inside an app flow, so a take during a save waits as a conflict.</summary>
-	private async Task<Result> ApplyReconnectPlcRecipeAsync(Recipe recipe)
+	/// <summary>Raised on the comparison thread; the take checks the screen again on the UI thread.</summary>
+	private void OnReconnectRecipeAvailable(Recipe recipe)
 	{
-		// Reconnect reconciliation resumes off-thread; marshal to the UI dispatcher before mutating.
-		return await Dispatcher.UIThread.InvokeAsync(() =>
+		Dispatcher.UIThread.Post(() => ApplyReconnectPlcRecipe(recipe));
+	}
+
+	/// <summary>A save runs inside an app flow, so a take during a save waits as a conflict.</summary>
+	private void ApplyReconnectPlcRecipe(Recipe recipe)
+	{
+		lock (_disposeLock)
+		{
+			if (_disposed)
+			{
+				return;
+			}
+		}
+
+		try
 		{
 			var applyResult = _plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: !_appFlows.IsIdle);
 			if (applyResult.IsFailed)
@@ -451,12 +463,12 @@ public sealed class RecipeCoordinator : IDisposable
 				_logger.LogWarning(
 					"Reconnect reconciliation failed to apply PLC recipe: {Errors}",
 					applyResult.FormatErrors());
-				return applyResult.ToResult();
+				return;
 			}
 
 			if (!applyResult.Value)
 			{
-				return Result.Ok();
+				return;
 			}
 
 			_logger.LogInformation(
@@ -465,9 +477,16 @@ public sealed class RecipeCoordinator : IDisposable
 
 			CompleteTake();
 			RebuildMessagePanel();
-
-			return applyResult.ToResult();
-		});
+		}
+		catch (Exception ex)
+		{
+			_plc.AbandonReconnectRecipe(recipe, new ExceptionalError(ex));
+			ExceptionReporter.ReportAndLog(
+				_messagePanel,
+				_logger,
+				new LocalizedText(nameof(Resources.PlcRecipeTakeFailed)),
+				ex);
+		}
 	}
 
 	private void CompleteTake()

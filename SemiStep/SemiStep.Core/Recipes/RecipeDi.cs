@@ -1,6 +1,5 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
 
-using SemiStep.Core.Plc;
 using SemiStep.Core.Recipes.Analysis;
 using SemiStep.Core.Recipes.Formulas;
 using SemiStep.Core.Recipes.Helpers;
@@ -18,7 +17,6 @@ public static class RecipeDi
 		services.AddSingleton<FormulaEvaluator>();
 
 		services.AddSingleton<RecipeSession>();
-		services.AddSingleton<PlcLifecycleManager>();
 
 		return services;
 	}

@@ -11,9 +11,9 @@ using SemiStep.Core.Recipes;
 namespace SemiStep.Core.Plc;
 
 /// <summary>
-/// The PLC facade the UI talks to. Sync on and off live in <see cref="PlcSyncSwitch"/>, the reconnect comparison in
-/// <see cref="PlcReconnectComparison"/>, the answers to its offers in <see cref="PlcComparisonAnswers"/>, and the
-/// write pause they end in <see cref="IPlcSyncService"/>.
+/// The PLC facade the UI talks to; it forwards each session revision to PLC sync. Sync on and off live in
+/// <see cref="PlcSyncSwitch"/>, the reconnect comparison in <see cref="PlcReconnectComparison"/>, the answers to its
+/// offers in <see cref="PlcComparisonAnswers"/>, and the write pause they end in <see cref="IPlcSyncService"/>.
 /// </summary>
 public sealed class PlcLifecycleManager : IDisposable
 {
@@ -34,8 +34,6 @@ public sealed class PlcLifecycleManager : IDisposable
 	private readonly PlcReconnectTake _reconnectTake;
 	private readonly PlcReconnectComparison _comparison;
 	private readonly PlcComparisonAnswers _answers;
-	private Action<PlcConnectionState>? _connectionStateHandler;
-	private bool _initialized;
 
 	// Written by Dispose (UI or teardown thread), read by the S7 connection callback; Interlocked.
 	private int _disposed;
@@ -90,6 +88,9 @@ public sealed class PlcLifecycleManager : IDisposable
 			_conflictNotifier,
 			recipeConverter,
 			logger);
+
+		_session.RecipeChanged += OnSessionRecipeChanged;
+		_connection.StateChanged += OnConnectionStateChanged;
 	}
 
 	public bool IsSyncEnabled => _syncService.IsSyncEnabled;
@@ -97,7 +98,6 @@ public sealed class PlcLifecycleManager : IDisposable
 	public bool IsRecipeActive => _executionStream.IsRecipeActive;
 	public IObservable<PlcExecutionInfo> ExecutionState => _executionStream.ExecutionState;
 
-	public PlcSyncStatus SyncStatus => _syncService.Status;
 	public DateTimeOffset? LastExchangeTime => _connection.LastExchangeTime;
 
 	/// <inheritdoc cref="IPlcSyncService.IsInSync"/>
@@ -123,19 +123,17 @@ public sealed class PlcLifecycleManager : IDisposable
 		remove => _conflictNotifier.ConflictDetected -= value;
 	}
 
-	private bool IsDisposed => Volatile.Read(ref _disposed) == 1;
-
-	public void Initialize()
+	/// <summary>
+	/// Raised on the comparison thread with the PLC recipe a reconnect comparison offers to an empty screen. The
+	/// subscriber takes it on the UI thread through <see cref="ApplyRecipeFromPlc"/>.
+	/// </summary>
+	public event Action<Recipe>? ReconnectRecipeAvailable
 	{
-		if (_initialized)
-		{
-			return;
-		}
-
-		_initialized = true;
-		_connectionStateHandler = OnConnectionStateChanged;
-		_connection.StateChanged += _connectionStateHandler;
+		add => _reconnectTake.RecipeAvailable += value;
+		remove => _reconnectTake.RecipeAvailable -= value;
 	}
+
+	private bool IsDisposed => Volatile.Read(ref _disposed) == 1;
 
 	public void Dispose()
 	{
@@ -144,10 +142,8 @@ public sealed class PlcLifecycleManager : IDisposable
 			return;
 		}
 
-		if (_connectionStateHandler is not null)
-		{
-			_connection.StateChanged -= _connectionStateHandler;
-		}
+		_connection.StateChanged -= OnConnectionStateChanged;
+		_session.RecipeChanged -= OnSessionRecipeChanged;
 
 		_lifetimeCts.Cancel();
 		_lifetimeCts.Dispose();
@@ -185,6 +181,12 @@ public sealed class PlcLifecycleManager : IDisposable
 		return _answers.ApplyRecipeFromPlc(recipe, isAppFlowRunning);
 	}
 
+	/// <summary>Ends the reconnect take offer the UI could not take; sync turns off with this cause.</summary>
+	public void AbandonReconnectRecipe(Recipe recipe, IError cause)
+	{
+		_answers.AbandonReconnectTake(recipe, cause);
+	}
+
 	/// <summary>
 	/// Compares again once the app flow a conflict waited for has ended, against the current screen recipe. A conflict
 	/// a link drop or sync off made stale starts nothing.
@@ -192,17 +194,6 @@ public sealed class PlcLifecycleManager : IDisposable
 	public void CompareAgain(long conflictComparisonId)
 	{
 		_comparison.StartAgain(conflictComparisonId);
-	}
-
-	/// <summary>
-	/// Registers the callback invoked by the reconnect-reconciliation path when an empty
-	/// local recipe is replaced with the recipe read from the PLC. The callback owns
-	/// the UI-thread marshalling and mutation-signal dispatch so the grid and dependent
-	/// view-models refresh; the lifecycle manager only knows when an apply should occur.
-	/// </summary>
-	public void RegisterReconnectApplyCallback(Func<Recipe, Task<Result>> callback)
-	{
-		_reconnectTake.RegisterApplyCallback(callback);
 	}
 
 	/// <summary>Writes the screen recipe now; see <see cref="IPlcSyncService.SendNowAsync"/>. UI thread only.</summary>
@@ -236,6 +227,15 @@ public sealed class PlcLifecycleManager : IDisposable
 	public Result<PlcTakeOutcome> TakeConflictRecipe(long comparisonId, Recipe screenRecipe, Result<Recipe> read)
 	{
 		return _answers.TakeConflictRecipe(comparisonId, screenRecipe, read);
+	}
+
+	/// <summary>Runs inside the session change, so a take ends the write pause only after sync saw its recipe.</summary>
+	private void OnSessionRecipeChanged(RecipeRevision revision)
+	{
+		if (_syncService.IsSyncEnabled)
+		{
+			_syncService.NotifyRecipeChanged(revision.Recipe, revision.IsValid);
+		}
 	}
 
 	private void OnConnectionStateChanged(PlcConnectionState state)

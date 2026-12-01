@@ -67,7 +67,6 @@ public sealed class RecipeSessionValueRangeTests
 			registry,
 			new FormulaEvaluator(registry, NullLogger<FormulaEvaluator>.Instance),
 			new ImportedRecipeValidator(registry),
-			new StubPlcSyncService(),
 			NullLogger<RecipeSession>.Instance);
 	}
 }

@@ -1,4 +1,5 @@
 ﻿using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 
 using AwesomeAssertions;
 
@@ -432,6 +433,27 @@ public sealed class RecipeCoordinatorTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
+	public async Task ReconnectTake_PostedBeforeDispose_DoesNothingAfterIt()
+	{
+		_fixture.Session.Reset();
+		_fixture.S7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 2);
+		_fixture.S7Service.RecipeToReturn = RecipeStubs.WithSteps(RecipeTestDriver.WaitActionId, 2);
+		var takeRaised = false;
+		_fixture.Coordinator.PlcRecipeTaken += () => takeRaised = true;
+		using var posted = new ManualResetEventSlim();
+		_fixture.Plc.ReconnectRecipeAvailable += _ => posted.Set();
+		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+
+		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Connected);
+		posted.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken).Should().BeTrue();
+		_fixture.Coordinator.Dispose();
+		Dispatcher.UIThread.RunJobs();
+
+		_fixture.Session.Current.StepCount.Should().Be(0, "the take was posted before the dispose and runs after it");
+		takeRaised.Should().BeFalse();
+	}
+
+	[AvaloniaFact]
 	public async Task ReconnectApply_Failure_SurfacesTransientErrorAndLeavesPanelClean()
 	{
 		_fixture.Session.Reset();
@@ -448,7 +470,7 @@ public sealed class RecipeCoordinatorTests : IAsyncLifetime
 		enableResult.IsSuccess.Should().BeTrue();
 
 		// Simulate an auto-reconnect: with an empty local recipe and a committed non-empty PLC
-		// recipe, the reconcile path routes the PLC recipe through ApplyReconnectPlcRecipeAsync.
+		// recipe, the reconcile path offers the PLC recipe to ApplyReconnectPlcRecipe.
 		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Connected);
 
 		await TestHelpers.WaitUntilAsync(

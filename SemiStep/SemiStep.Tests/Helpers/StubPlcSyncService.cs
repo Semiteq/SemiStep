@@ -35,8 +35,6 @@ public sealed class StubPlcSyncService : IPlcSyncService, IDisposable
 	/// <summary>Runs once, inside the next read of <see cref="IsSyncEnabled"/>, and is then cleared.</summary>
 	public Action? OnNextIsSyncEnabledRead { get; set; }
 
-	public PlcSyncStatus Status { get; set; } = PlcSyncStatus.Idle;
-
 	/// <summary>True by default, so a window a test closes with sync on closes without the exit send.</summary>
 	public bool IsInSync { get; set; } = true;
 
@@ -135,12 +133,11 @@ public sealed class StubPlcSyncService : IPlcSyncService, IDisposable
 		hook?.Invoke();
 	}
 
-	/// <summary>Sets <see cref="Status"/> to Synced and pushes a snapshot with it, as the real coordinator does.</summary>
+	/// <summary>Pushes a snapshot with the Synced status, as the real coordinator does.</summary>
 	public void EndWritePauseInSync()
 	{
 		IsWritePaused = false;
 		WritePauseEnds.Add((null, false));
-		Status = PlcSyncStatus.Synced;
 		_plcStateSubject.OnNext(_plcStateSubject.Value with
 		{
 			SyncStatus = PlcSyncStatus.Synced,

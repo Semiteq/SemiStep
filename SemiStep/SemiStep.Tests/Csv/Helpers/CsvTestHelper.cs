@@ -23,6 +23,7 @@ internal static class CsvTestHelper
 			.AddLogging()
 			.AddSingleton(configuration)
 			.AddRecipe()
+			.AddPlc()
 			.AddCsv()
 			.AddClipboard()
 			.AddSingleton<StubS7Service>()
@@ -34,8 +35,6 @@ internal static class CsvTestHelper
 			.BuildServiceProvider();
 
 		var session = services.GetRequiredService<RecipeSession>();
-		var plc = services.GetRequiredService<PlcLifecycleManager>();
-		plc.Initialize();
 		session.Reset().EnsureSuccess("Session reset");
 
 		var fileSerializer = services.GetRequiredService<CsvFileSerializer>();

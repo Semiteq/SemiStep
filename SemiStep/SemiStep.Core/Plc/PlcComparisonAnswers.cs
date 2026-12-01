@@ -33,34 +33,42 @@ internal sealed class PlcComparisonAnswers(
 	private readonly PlcConflictNotifier _conflictNotifier = conflictNotifier;
 	private readonly RecipeConverter _recipeConverter = recipeConverter;
 	private readonly ILogger _logger = logger;
+	private readonly PlcReconciliationLog _reconciliationLog = new(logger);
 
 	/// <summary>
 	/// The comparison saw an empty screen recipe off the UI thread. A screen that has steps or unsaved changes by now,
-	/// or an app flow in progress, gets the conflict instead of the take.
+	/// or an app flow in progress, gets the conflict instead of the take. Writes the outcome line of the comparison
+	/// that offered the take.
 	/// </summary>
 	public Result<bool> ApplyRecipeFromPlc(Recipe recipe, bool isAppFlowRunning)
 	{
 		PlcRecipeConflict? conflict = null;
 		Result<bool> result;
+		PlcReconciliationOutcome outcome;
+		RecipeRevision local;
 		lock (_state.Gate)
 		{
+			local = _session.Revision;
+			var screen = local.Recipe;
 			if (_state.TakeOfferLocked(offer => !offer.IsConflict && ReferenceEquals(offer.PlcRecipe, recipe)) is not
 				{ } offer)
 			{
-				_logger.LogInformation("PLC recipe take ignored: its comparison is stale");
-				return Result.Ok(false);
+				result = Result.Ok(false);
+				outcome = PlcReconciliationOutcome.Stale;
 			}
-
-			var screen = _session.Revision.Recipe;
-			if (isAppFlowRunning || screen.Steps.Count > 0 || _session.IsUnsaved(screen))
+			else if (isAppFlowRunning || screen.Steps.Count > 0 || _session.IsUnsaved(screen))
 			{
 				_state.ConvertTakeToConflictLocked(offer);
 				conflict = new PlcRecipeConflict(offer.ComparisonId, screen, recipe);
 				result = Result.Ok(false);
+				outcome = PlcReconciliationOutcome.ConflictRaised;
 			}
 			else
 			{
 				result = TakeLocked(recipe);
+				outcome = result.IsSuccess
+					? PlcReconciliationOutcome.AppliedFromPlc
+					: PlcReconciliationOutcome.ApplyFromPlcFailed;
 			}
 		}
 
@@ -69,7 +77,33 @@ internal sealed class PlcComparisonAnswers(
 			_conflictNotifier.Raise(conflict);
 		}
 
+		LogTakeOutcome(outcome, local, recipe);
 		return result;
+	}
+
+	/// <summary>
+	/// The UI failed before it took the offered recipe: ends the take offer and turns sync off, so the pause does not
+	/// hold with nothing on screen. An offer already answered or stale changes nothing.
+	/// </summary>
+	public void AbandonReconnectTake(Recipe recipe, IError cause)
+	{
+		SyncTurnOff? turnOff = null;
+		RecipeRevision local;
+		lock (_state.Gate)
+		{
+			local = _session.Revision;
+			if (_state.TakeOfferLocked(offer => !offer.IsConflict && ReferenceEquals(offer.PlcRecipe, recipe)) is not
+				null)
+			{
+				turnOff = _state.TurnOffLocked(new PlcRecipeNotLoadedError([cause]));
+			}
+		}
+
+		if (turnOff is { } dueTurnOff)
+		{
+			_syncSwitch.PostTurnOff(dueTurnOff);
+			LogTakeOutcome(PlcReconciliationOutcome.ApplyFromPlcFailed, local, recipe);
+		}
 	}
 
 	/// <summary>An answer to a stale conflict changes nothing.</summary>
@@ -209,6 +243,21 @@ internal sealed class PlcComparisonAnswers(
 		return takeResult.IsFailed
 			? takeResult.ToResult<PlcTakeOutcome>()
 			: Result.Ok(PlcTakeOutcome.Replaced).WithReasons(takeResult.Reasons);
+	}
+
+	/// <summary>
+	/// The local side is the revision before the take: after a take the session holds the PLC recipe. A take offer is
+	/// made only for a committed PLC recipe.
+	/// </summary>
+	private void LogTakeOutcome(PlcReconciliationOutcome outcome, RecipeRevision local, Recipe plcRecipe)
+	{
+		_reconciliationLog.Log(PlcReconciliationLog.BuildResult(
+			outcome,
+			local.Recipe,
+			local.IsValid,
+			plcRecipe.Steps.Count,
+			committed: true,
+			_conflictNotifier.HasSubscriber));
 	}
 
 	private Result<PlcTakeOutcome> ReadFailed(Result<Recipe> read, bool isLinkLossDeclared)

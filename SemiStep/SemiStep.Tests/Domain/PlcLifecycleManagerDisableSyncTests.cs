@@ -47,6 +47,7 @@ public sealed class PlcLifecycleManagerDisableSyncTests
 			.AddSingleton<ILogger<PlcLifecycleManager>>(logger)
 			.AddSingleton(configLoadResult.Value)
 			.AddRecipe()
+			.AddPlc()
 			.AddCsv()
 			.AddClipboard()
 			.AddSingleton<IS7Connection>(s7Service)
@@ -58,7 +59,6 @@ public sealed class PlcLifecycleManagerDisableSyncTests
 
 		services.GetRequiredService<RecipeSession>().Reset();
 		var plc = services.GetRequiredService<PlcLifecycleManager>();
-		plc.Initialize();
 		(await plc.EnableSync(PlcConfiguration.Default)).IsSuccess.Should().BeTrue();
 
 		return new Harness(plc, s7Service, syncService, ownership, logger);

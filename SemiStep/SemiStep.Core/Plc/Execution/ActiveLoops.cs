@@ -1,6 +1,7 @@
 ﻿using SemiStep.Core.Plc.State;
+using SemiStep.Core.Recipes;
 
-namespace SemiStep.Core.Recipes.Analysis;
+namespace SemiStep.Core.Plc.Execution;
 
 /// <summary>A loop the PLC is running, with the pass its counter reports (1-based).</summary>
 public sealed record ActiveLoop(LoopInfo Loop, int Pass);

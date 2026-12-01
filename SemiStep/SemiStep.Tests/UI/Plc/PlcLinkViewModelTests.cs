@@ -160,7 +160,6 @@ public sealed class PlcLinkViewModelTests : IAsyncLifetime
 	public void SyncError_LatchesFromTheSnapshot_NotFromTheLiveStatus()
 	{
 		_fixture.PlcSyncService.SetSyncEnabled(true);
-		_fixture.PlcSyncService.Status = PlcSyncStatus.Synced;
 		_fixture.PlcSyncService.PushPlcState(
 			new PlcSessionSnapshot(PlcConnectionState.Connected, PlcSyncStatus.Failed, IsSyncEnabled: true));
 		Dispatcher.UIThread.RunJobs();
@@ -406,7 +405,6 @@ public sealed class PlcLinkViewModelTests : IAsyncLifetime
 	private void Push(PlcSessionSnapshot snapshot)
 	{
 		_fixture.PlcSyncService.SetSyncEnabled(snapshot.IsSyncEnabled);
-		_fixture.PlcSyncService.Status = snapshot.SyncStatus;
 		_fixture.PlcSyncService.PushPlcState(snapshot);
 		Dispatcher.UIThread.RunJobs();
 	}

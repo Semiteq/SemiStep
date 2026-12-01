@@ -69,6 +69,7 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 			.AddLogging()
 			.AddSingleton(configLoadResult.Value)
 			.AddRecipe()
+			.AddPlc()
 			.AddCsv()
 			.AddClipboard()
 			.AddSingleton<IS7Connection>(s7Service)
@@ -81,7 +82,6 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 
 		var session = services.GetRequiredService<RecipeSession>();
 		var plc = services.GetRequiredService<PlcLifecycleManager>();
-		plc.Initialize();
 		session.Reset();
 
 		_disposables.Add(plc);
@@ -285,7 +285,7 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 
 		s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 1);
 		s7Service.RecipeToReturn = BuildSingleStepRecipe();
-		plc.RegisterReconnectApplyCallback(_ => Task.FromResult(Result.Ok()));
+		plc.ReconnectRecipeAvailable += recipe => plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false);
 
 		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
 		enableResult.IsSuccess.Should().BeTrue();
@@ -303,14 +303,14 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 	}
 
 	[Fact]
-	public async Task Reconciliation_WhenApplyCallbackMissing_LogsApplyFromPlcFailedAtWarning()
+	public async Task Reconciliation_WhenTakeHasNoSubscriber_LogsApplyFromPlcFailedAtWarning()
 	{
 		var (plc, _, s7Service, _, logger) = await BuildAsync();
 
 		s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 1);
 		s7Service.RecipeToReturn = BuildSingleStepRecipe();
 
-		// No reconnect apply callback registered: the PLC recipe is discarded.
+		// Nothing subscribes to the reconnect take: the PLC recipe is discarded.
 		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
 		enableResult.IsSuccess.Should().BeTrue();
 
@@ -323,13 +323,13 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 	}
 
 	[Fact]
-	public async Task Reconciliation_WhenApplyCallbackThrows_LogsApplyFromPlcFailedAtWarning()
+	public async Task Reconciliation_WhenTakeHandlerThrows_LogsApplyFromPlcFailedAtWarning()
 	{
 		var (plc, _, s7Service, _, logger) = await BuildAsync();
 
 		s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 1);
 		s7Service.RecipeToReturn = BuildSingleStepRecipe();
-		plc.RegisterReconnectApplyCallback(_ => throw new InvalidOperationException("apply blew up"));
+		plc.ReconnectRecipeAvailable += _ => throw new InvalidOperationException("apply blew up");
 
 		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
 		enableResult.IsSuccess.Should().BeTrue();
@@ -339,18 +339,17 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 		var entry = await WaitForOutcomeAsync(logger, PlcReconciliationOutcome.ApplyFromPlcFailed);
 
 		entry.Level.Should().Be(LogLevel.Warning,
-			"a callback that throws leaves the PLC recipe discarded, which must not read as an adoption");
+			"a handler that throws leaves the PLC recipe discarded, which must not read as an adoption");
 	}
 
 	[Fact]
-	public async Task Reconciliation_WhenApplyCallbackFails_LogsApplyFromPlcFailedAtWarning()
+	public async Task Reconciliation_WhenTakeFailsTheCheck_LogsApplyFromPlcFailedAtWarning()
 	{
 		var (plc, _, s7Service, _, logger) = await BuildAsync();
 
-		s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 1);
-		s7Service.RecipeToReturn = BuildSingleStepRecipe();
-		plc.RegisterReconnectApplyCallback(
-			_ => Task.FromResult(Result.Fail("recipe analysis rejected the PLC recipe")));
+		s7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 5);
+		s7Service.RecipeToReturn = RecipeStubs.LoopsNestedDeeperThanLimit();
+		plc.ReconnectRecipeAvailable += recipe => plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false);
 
 		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
 		enableResult.IsSuccess.Should().BeTrue();

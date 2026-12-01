@@ -435,7 +435,8 @@ panel without a context.
 
 `MessagePanelViewModel` posts every write to the UI thread itself (`PostOnUiThread`), so a caller on any thread
 writes to the panel without marshalling. Marshalling in a caller exists only for the caller's own UI-thread state, for
-example the session that `RecipeCoordinator.ApplyReconnectPlcRecipeAsync` changes from Core's reconnect loop.
+example the session that `RecipeCoordinator.ApplyReconnectPlcRecipe` changes after Core's reconnect loop offers a
+recipe.
 
 ## Invoking a command imperatively
 

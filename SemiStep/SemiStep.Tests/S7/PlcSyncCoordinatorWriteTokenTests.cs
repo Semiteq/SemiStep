@@ -76,7 +76,8 @@ public sealed class PlcSyncCoordinatorWriteTokenTests
 		await coordinator.WaitForPendingSyncAsync(TestToken);
 
 		ShouldCommitAfterLastArrayWrite(transport);
-		coordinator.Status.Should().Be(PlcSyncStatus.Idle, "the outcome of the write is stale after the reset");
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Idle,
+			"the outcome of the write is stale after the reset");
 		CoordinatorWarnings(logs).Should().Be(0, "a stale write that succeeded left the PLC committed");
 	}
 
@@ -140,7 +141,7 @@ public sealed class PlcSyncCoordinatorWriteTokenTests
 		hold.Fail(new DriverNotConnectedException());
 		await coordinator.WaitForPendingSyncAsync(TestToken);
 
-		coordinator.Status.Should().Be(PlcSyncStatus.Failed);
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Failed);
 		CoordinatorWarnings(logs).Should().Be(1,
 			"a NotConnectedError write failure is logged nowhere else above Debug");
 	}
@@ -156,7 +157,8 @@ public sealed class PlcSyncCoordinatorWriteTokenTests
 		hold.Fail(new InvalidOperationException("array write failed"));
 		await coordinator.WaitForPendingSyncAsync(TestToken);
 
-		coordinator.Status.Should().Be(PlcSyncStatus.Idle, "the outcome of the write is stale after the reset");
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Idle,
+			"the outcome of the write is stale after the reset");
 		CoordinatorWarnings(logs).Should().Be(1, "a failed write whose outcome is dropped is logged once");
 	}
 
@@ -189,7 +191,7 @@ public sealed class PlcSyncCoordinatorWriteTokenTests
 		hold.Fail(new InvalidOperationException("array write failed"));
 		await coordinator.WaitForPendingSyncAsync(TestToken);
 
-		coordinator.Status.Should().Be(PlcSyncStatus.Failed);
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Failed);
 		CoordinatorWarnings(logs).Should().Be(0, "the transaction executor already logs this failure as an Error");
 	}
 }

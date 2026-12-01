@@ -2,7 +2,6 @@
 
 using Microsoft.Extensions.Logging;
 
-using SemiStep.Core.Plc;
 using SemiStep.Core.Recipes.Analysis;
 using SemiStep.Core.Recipes.Errors;
 using SemiStep.Core.Recipes.Formulas;
@@ -12,7 +11,7 @@ namespace SemiStep.Core.Recipes;
 
 /// <summary>
 /// Owns the live recipe, its saved point and the mutations that produce new revisions; runs analyzer and
-/// formula passes and notifies PLC sync. History lives in <see cref="RecipeHistory"/>, input checks in
+/// formula passes and raises <see cref="RecipeChanged"/>. History lives in <see cref="RecipeHistory"/>, input checks in
 /// <see cref="StepMutationValidator"/>.
 /// </summary>
 public sealed class RecipeSession(
@@ -20,7 +19,6 @@ public sealed class RecipeSession(
 	RecipeMetadataRegistry recipeMetadataRegistry,
 	FormulaEvaluator formulaEvaluator,
 	ImportedRecipeValidator importedRecipeValidator,
-	IPlcSyncService syncService,
 	ILogger<RecipeSession> logger)
 {
 	private readonly RecipeAnalyzer _analyzer = analyzer;
@@ -30,7 +28,6 @@ public sealed class RecipeSession(
 	private readonly ILogger<RecipeSession> _logger = logger;
 	private readonly RecipeMetadataRegistry _recipeMetadataRegistry = recipeMetadataRegistry;
 	private readonly StepMutationValidator _stepMutationValidator = new(recipeMetadataRegistry);
-	private readonly IPlcSyncService _syncService = syncService;
 
 	// Compared by identity, not equality: a retyped old value stays unsaved, as in text editors.
 	private Recipe _savedRecipe = Recipe.Empty;
@@ -39,6 +36,12 @@ public sealed class RecipeSession(
 	// comparison on the thread pool. Pool readers and PLC decisions take one Revision, so a recipe never pairs
 	// with another recipe's validity; the single-field properties below are for UI-thread code only.
 	private volatile RecipeRevision _revision = new(Result.Ok(RecipeSnapshot.Empty));
+
+	/// <summary>
+	/// Raised with each new revision on the thread that changed the session, before the changing call returns. A take of
+	/// the PLC recipe relies on this: PLC sync sees the taken recipe while its write pause still holds.
+	/// </summary>
+	internal event Action<RecipeRevision>? RecipeChanged;
 
 	public Recipe Current => _revision.Recipe;
 
@@ -67,7 +70,7 @@ public sealed class RecipeSession(
 
 		_history.Push(Current);
 		Publish(snapshot);
-		NotifySyncIfEnabled();
+		RaiseRecipeChanged();
 
 		return Result.Ok().WithReasons(snapshot.Reasons);
 	}
@@ -122,7 +125,7 @@ public sealed class RecipeSession(
 				string.Join("; ", snapshot.Errors.Select(e => e.Message)));
 		}
 
-		NotifySyncIfEnabled();
+		RaiseRecipeChanged();
 
 		_logger.LogInformation("Recipe session reset to empty");
 
@@ -165,7 +168,7 @@ public sealed class RecipeSession(
 
 		_history.Clear();
 		Publish(snapshot);
-		NotifySyncIfEnabled();
+		RaiseRecipeChanged();
 
 		_logger.LogInformation("Recipe loaded as current: {StepCount} steps", recipe.StepCount);
 
@@ -464,7 +467,7 @@ public sealed class RecipeSession(
 
 		commitMove(Current);
 		Publish(snapshot);
-		NotifySyncIfEnabled();
+		RaiseRecipeChanged();
 
 		return Result.Ok().WithReasons(snapshot.Reasons);
 	}
@@ -474,12 +477,8 @@ public sealed class RecipeSession(
 		_revision = new RecipeRevision(snapshot);
 	}
 
-	private void NotifySyncIfEnabled()
+	private void RaiseRecipeChanged()
 	{
-		if (_syncService.IsSyncEnabled)
-		{
-			var revision = _revision;
-			_syncService.NotifyRecipeChanged(revision.Recipe, revision.IsValid);
-		}
+		RecipeChanged?.Invoke(_revision);
 	}
 }

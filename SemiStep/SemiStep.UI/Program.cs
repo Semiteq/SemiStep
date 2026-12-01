@@ -175,6 +175,7 @@ public static class Program
 				.AddSingleton(startup.Configuration)
 				.AddSingleton(startup.LinkAddress)
 				.AddRecipe()
+				.AddPlc()
 				.AddS7()
 				.AddCsv()
 				.AddClipboard()

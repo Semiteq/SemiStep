@@ -33,7 +33,8 @@ public sealed class PlcSyncCoordinatorWritePauseTests
 
 		coordinator.EndWritePause(Recipe.Empty, isValid: true);
 
-		await WaitForAsync(() => transport.WriteLog.Count > 0 && coordinator.Status == PlcSyncStatus.Synced);
+		await WaitForAsync(() => transport.WriteLog.Count > 0
+			&& coordinator.Snapshot.SyncStatus == PlcSyncStatus.Synced);
 		transport.WriteLog.Should().NotBeEmpty();
 	}
 
@@ -45,7 +46,8 @@ public sealed class PlcSyncCoordinatorWritePauseTests
 
 		coordinator.EndWritePause(Recipe.Empty, isValid: true);
 
-		await WaitForAsync(() => transport.WriteLog.Count > 0 && coordinator.Status == PlcSyncStatus.Synced);
+		await WaitForAsync(() => transport.WriteLog.Count > 0
+			&& coordinator.Snapshot.SyncStatus == PlcSyncStatus.Synced);
 		transport.WriteLog.Should().NotBeEmpty();
 	}
 
@@ -96,7 +98,7 @@ public sealed class PlcSyncCoordinatorWritePauseTests
 		await coordinator.WaitForPendingSyncAsync(TestToken);
 
 		transport.WriteLog.Should().BeEmpty();
-		coordinator.Status.Should().Be(PlcSyncStatus.OutOfSync);
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.OutOfSync);
 	}
 
 	[Fact]
@@ -111,7 +113,8 @@ public sealed class PlcSyncCoordinatorWritePauseTests
 		transport.WriteLog.Should().BeEmpty("the PLC already holds the screen recipe");
 
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
-		await WaitForAsync(() => transport.WriteLog.Count > 0 && coordinator.Status == PlcSyncStatus.Synced);
+		await WaitForAsync(() => transport.WriteLog.Count > 0
+			&& coordinator.Snapshot.SyncStatus == PlcSyncStatus.Synced);
 		transport.WriteLog.Should().NotBeEmpty("the pause has ended");
 	}
 
@@ -125,13 +128,13 @@ public sealed class PlcSyncCoordinatorWritePauseTests
 		transport.SetReadResponseForDb(layout.FloatDb.DbNumber, (_, count) => new byte[count]);
 		transport.SetReadResponseForDb(layout.StringDb.DbNumber, (_, count) => new byte[count]);
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
-		await WaitForAsync(() => coordinator.Status == PlcSyncStatus.Failed);
+		await WaitForAsync(() => coordinator.Snapshot.SyncStatus == PlcSyncStatus.Failed);
 		var snapshots = new List<PlcSessionSnapshot>();
 		using var subscription = coordinator.PlcState.Subscribe(snapshots.Add);
 
 		coordinator.EndWritePauseInSync();
 
-		coordinator.Status.Should().Be(PlcSyncStatus.Synced);
+		coordinator.Snapshot.SyncStatus.Should().Be(PlcSyncStatus.Synced);
 		snapshots.Last().SyncStatus.Should().Be(PlcSyncStatus.Synced, "the link slot clears its error latch on it");
 	}
 

@@ -53,6 +53,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 			.AddSingleton<ILogger<PlcLifecycleManager>>(logger)
 			.AddSingleton(configLoadResult.Value)
 			.AddRecipe()
+			.AddPlc()
 			.AddCsv()
 			.AddClipboard()
 			.AddSingleton<IS7Connection>(s7Service)
@@ -64,7 +65,6 @@ public sealed class PlcLifecycleManagerReconnectTests
 
 		var session = services.GetRequiredService<RecipeSession>();
 		var plc = services.GetRequiredService<PlcLifecycleManager>();
-		plc.Initialize();
 		session.Reset();
 
 		var converter = new RecipeConverter(services.GetRequiredService<RecipeMetadataRegistry>());
@@ -246,7 +246,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 	}
 
 	[Fact]
-	public async Task StateChanged_Connected_WhenLocalEmptyAndPlcNonEmpty_InvokesReconnectApplyCallback()
+	public async Task StateChanged_Connected_WhenLocalEmptyAndPlcNonEmpty_RaisesReconnectRecipeAvailable()
 	{
 		var (plc, _, s7Service, _, _, _) = await BuildAsync();
 
@@ -255,11 +255,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 		s7Service.RecipeToReturn = plcRecipe;
 
 		Recipe? appliedRecipe = null;
-		plc.RegisterReconnectApplyCallback(recipe =>
-		{
-			appliedRecipe = recipe;
-			return Task.FromResult(Result.Ok());
-		});
+		plc.ReconnectRecipeAvailable += recipe => appliedRecipe = recipe;
 
 		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
 		enableResult.IsSuccess.Should().BeTrue();
@@ -271,7 +267,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 			cancellationToken: TestContext.Current.CancellationToken);
 
 		appliedRecipe.Should().Be(plcRecipe,
-			"reconnect reconciliation must route the PLC recipe through the registered callback "
+			"reconnect reconciliation must offer the PLC recipe through the event "
 			+ "so the coordinator can marshal to the UI thread and dispatch the mutation signal");
 	}
 
@@ -287,11 +283,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 		// The session must remain empty: the lifecycle manager is forbidden from mutating it directly,
 		// because such a mutation skips UI-thread marshalling and the mutation-signal channel.
 		var callbackInvoked = false;
-		plc.RegisterReconnectApplyCallback(_ =>
-		{
-			callbackInvoked = true;
-			return Task.FromResult(Result.Ok());
-		});
+		plc.ReconnectRecipeAvailable += _ => callbackInvoked = true;
 
 		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
 		enableResult.IsSuccess.Should().BeTrue();
@@ -303,7 +295,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 			cancellationToken: TestContext.Current.CancellationToken);
 
 		session.Current.StepCount.Should().Be(0,
-			"the lifecycle manager must delegate session mutation to the registered callback; "
+			"the lifecycle manager must delegate session mutation to the event subscriber; "
 			+ "direct mutation would silently desynchronize the grid VM from the session");
 	}
 
@@ -392,11 +384,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 		s7Service.RecipeToReturn = BuildSingleStepRecipe();
 
 		var applyCallbackInvoked = false;
-		plc.RegisterReconnectApplyCallback(_ =>
-		{
-			applyCallbackInvoked = true;
-			return Task.FromResult(Result.Ok());
-		});
+		plc.ReconnectRecipeAvailable += _ => applyCallbackInvoked = true;
 
 		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
 		enableResult.IsSuccess.Should().BeTrue();
@@ -431,19 +419,6 @@ public sealed class PlcLifecycleManagerReconnectTests
 			"the recipe read is downstream of the managing-area read; a cancel at the read leaves it uncalled");
 		applyCallbackInvoked.Should().BeFalse(
 			"aborting at the managing-area read must not reach the apply callback");
-	}
-
-	[Fact]
-	public async Task RegisterReconnectApplyCallback_CalledTwice_Throws()
-	{
-		var (plc, _, _, _, _, _) = await BuildAsync();
-
-		plc.RegisterReconnectApplyCallback(_ => Task.FromResult(Result.Ok()));
-
-		var act = () => plc.RegisterReconnectApplyCallback(_ => Task.FromResult(Result.Ok()));
-
-		act.Should().Throw<InvalidOperationException>(
-			"a single coordinator owns the reconnect-apply pipeline; double registration indicates a wiring bug");
 	}
 
 	[Fact]

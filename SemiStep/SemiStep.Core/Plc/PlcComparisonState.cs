@@ -76,7 +76,10 @@ internal sealed class PlcComparisonState : IDisposable
 		}
 	}
 
-	/// <summary>Returns whether the connect raised Connected, so the first comparison is due.</summary>
+	/// <summary>
+	/// Returns whether the connect raised Connected, so the first comparison is due. A Connected delivered after this
+	/// call starts an ordinary comparison instead, which reads the version once more.
+	/// </summary>
 	public bool EndEnabling()
 	{
 		lock (Gate)

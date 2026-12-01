@@ -53,6 +53,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 		var registry = BuildRegistryWithoutWaitAction();
 		using var surface = new CanonicalRecipeGridSurface(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.EditGate,
 			registry,
 			new ComboBoxItemsProvider(registry),
@@ -74,6 +75,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 		var registry = BuildRegistryWithoutWaitAction();
 		using var surface = new TransposedRecipeGridSurface(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.EditGate,
 			registry,
 			new ComboBoxItemsProvider(registry),
@@ -95,6 +97,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 		var registry = BuildRegistryWithoutWaitAction();
 		using var surface = new CanonicalRecipeGridSurface(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.EditGate,
 			registry,
 			new ComboBoxItemsProvider(registry),
@@ -122,6 +125,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 		var registry = BuildRegistryWithoutWaitAction();
 		using var surface = new TransposedRecipeGridSurface(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.EditGate,
 			registry,
 			new ComboBoxItemsProvider(registry),
@@ -150,6 +154,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 		var logger = new RecordingLogger<CanonicalRecipeGridSurface>();
 		using var surface = new CanonicalRecipeGridSurface(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.EditGate,
 			registry,
 			new ComboBoxItemsProvider(registry),
@@ -175,6 +180,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 		var registry = BuildRegistryWithoutWaitAction();
 		using var surface = new CanonicalRecipeGridSurface(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.EditGate,
 			registry,
 			new ComboBoxItemsProvider(registry),

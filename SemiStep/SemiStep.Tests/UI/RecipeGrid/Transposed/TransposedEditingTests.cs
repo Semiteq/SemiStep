@@ -355,7 +355,7 @@ public sealed class TransposedEditingTests : IAsyncLifetime
 		var stepBefore = _fixture.Coordinator.CurrentRecipe.Steps[0];
 		_surface.StepColumns[0].Row[RecipeTestDriver.StepDurationColumn].Should().Be(
 			90.5f, "precondition: the file holds a fractional duration");
-		_fixture.Coordinator.CanUndo.Should().BeFalse("precondition: an opened recipe starts with no history");
+		_fixture.Session.CanUndo.Should().BeFalse("precondition: an opened recipe starts with no history");
 		var (view, stepListBox) = ShowView();
 		EnterTextEdit(stepListBox, 0, RecipeTestDriver.StepDurationColumn);
 
@@ -365,7 +365,7 @@ public sealed class TransposedEditingTests : IAsyncLifetime
 		view.IsEditing.Should().BeFalse("Escape cancels the cell edit");
 		_fixture.Coordinator.CurrentRecipe.Steps[0].Should().Be(stepBefore, "Esc writes nothing back");
 		_surface.StepColumns[0].Row[RecipeTestDriver.StepDurationColumn].Should().Be(90.5f);
-		_fixture.Coordinator.CanUndo.Should().BeFalse("Esc adds no undo entry");
+		_fixture.Session.CanUndo.Should().BeFalse("Esc adds no undo entry");
 	}
 
 	// Esc hands focus to the column, as the combo Esc does, so the next arrow key moves within the grid.

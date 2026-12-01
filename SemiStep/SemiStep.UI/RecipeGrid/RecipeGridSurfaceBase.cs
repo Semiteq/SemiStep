@@ -44,6 +44,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 
 	protected RecipeGridSurfaceBase(
 		RecipeCoordinator coordinator,
+		PlcUiAdapter plcUiAdapter,
 		RecipeEditGate editGate,
 		RecipeMetadataRegistry recipeMetadataRegistry,
 		MessagePanelViewModel messagePanel,
@@ -87,7 +88,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 			.Where(readOnly => readOnly)
 			.Select(_ => Unit.Default);
 
-		SubscribeToExecutionState(coordinator.ExecutionState);
+		SubscribeToExecutionState(plcUiAdapter.ExecutionState);
 
 		coordinator.Mutated += OnMutation;
 		Disposable.Create(() => coordinator.Mutated -= OnMutation)

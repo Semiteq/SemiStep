@@ -13,6 +13,7 @@ namespace SemiStep.UI.RecipeGrid.Transposed;
 
 public class TransposedRecipeGridSurface(
 	RecipeCoordinator coordinator,
+	PlcUiAdapter plcUiAdapter,
 	RecipeEditGate editGate,
 	RecipeMetadataRegistry recipeMetadataRegistry,
 	ComboBoxItemsProvider comboBoxItemsProvider,
@@ -22,7 +23,14 @@ public class TransposedRecipeGridSurface(
 	IScheduler scheduler,
 	ILogger<TransposedRecipeGridSurface> logger)
 	: RecipeGridSurfaceBase<StepColumnViewModel>(
-		coordinator, editGate, recipeMetadataRegistry, messagePanel, changeMarkClearBroadcaster, scheduler, logger)
+		coordinator,
+		plcUiAdapter,
+		editGate,
+		recipeMetadataRegistry,
+		messagePanel,
+		changeMarkClearBroadcaster,
+		scheduler,
+		logger)
 {
 	// Field initializers run before the base constructor subscribes to coordinator events,
 	// so a callback can never observe a half-constructed surface.

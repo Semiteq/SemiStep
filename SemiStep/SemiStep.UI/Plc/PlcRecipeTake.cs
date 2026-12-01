@@ -21,7 +21,7 @@ namespace SemiStep.UI.Plc;
 /// </summary>
 public sealed class PlcRecipeTake(
 	RecipeCoordinator coordinator,
-	PlcLifecycleManager plc,
+	PlcUiAdapter plcUiAdapter,
 	RecipeFileViewModel recipeFile,
 	IScheduler scheduler,
 	ILogger logger) : ReactiveObject
@@ -29,7 +29,7 @@ public sealed class PlcRecipeTake(
 	internal static readonly TimeSpan ReadBound = TimeSpan.FromSeconds(10);
 
 	private readonly RecipeCoordinator _coordinator = coordinator;
-	private readonly PlcLifecycleManager _plc = plc;
+	private readonly PlcUiAdapter _plcUiAdapter = plcUiAdapter;
 	private readonly RecipeFileViewModel _recipeFile = recipeFile;
 	private readonly IScheduler _scheduler = scheduler;
 	private readonly ILogger _logger = logger;
@@ -50,7 +50,7 @@ public sealed class PlcRecipeTake(
 		{
 			var screenRecipe = _coordinator.CurrentRecipe;
 			var mayDropScreen = await _recipeFile.ConfirmDiscardAsync();
-			if (!_plc.IsConflictCurrent(comparisonId))
+			if (!_plcUiAdapter.IsConflictCurrent(comparisonId))
 			{
 				_logger.LogInformation("The PLC conflict went stale during the take prompt; the take is abandoned");
 				return true;
@@ -76,7 +76,7 @@ public sealed class PlcRecipeTake(
 		try
 		{
 			var read = await ReadBoundedAsync();
-			return _coordinator.TakeConflictRecipe(comparisonId, screenRecipe, read);
+			return _plcUiAdapter.TakeConflictRecipe(comparisonId, screenRecipe, read);
 		}
 		finally
 		{
@@ -89,7 +89,7 @@ public sealed class PlcRecipeTake(
 	{
 		try
 		{
-			return await Observable.FromAsync(_plc.ReadRecipeForTakeAsync)
+			return await Observable.FromAsync(_plcUiAdapter.ReadRecipeForTakeAsync)
 				.Timeout(ReadBound, _scheduler);
 		}
 		catch (TimeoutException)

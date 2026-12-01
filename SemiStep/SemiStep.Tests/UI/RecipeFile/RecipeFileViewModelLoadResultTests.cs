@@ -31,6 +31,7 @@ public sealed class RecipeFileViewModelLoadResultTests : IAsyncLifetime
 		await _fixture.InitializeAsync();
 		_recipeFile = new RecipeFileViewModel(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.EditGate,
 			_fixture.AppFlows,
 			_fixture.MessagePanel,

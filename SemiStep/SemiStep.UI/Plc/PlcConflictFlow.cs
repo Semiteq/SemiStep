@@ -20,8 +20,7 @@ namespace SemiStep.UI.Plc;
 /// </summary>
 public sealed class PlcConflictFlow : IDisposable
 {
-	private readonly RecipeCoordinator _coordinator;
-	private readonly PlcLifecycleManager _plc;
+	private readonly PlcUiAdapter _plcUiAdapter;
 	private readonly AppFlows _appFlows;
 	private readonly PlcRecipeTake _take;
 	private readonly MessagePanelViewModel _messagePanel;
@@ -31,15 +30,13 @@ public sealed class PlcConflictFlow : IDisposable
 	private (long ComparisonId, PlcConflictDialogViewModel Dialog)? _openConflictDialog;
 
 	public PlcConflictFlow(
-		RecipeCoordinator coordinator,
-		PlcLifecycleManager plc,
+		PlcUiAdapter plcUiAdapter,
 		AppFlows appFlows,
 		PlcRecipeTake take,
 		MessagePanelViewModel messagePanel,
 		ILogger logger)
 	{
-		_coordinator = coordinator;
-		_plc = plc;
+		_plcUiAdapter = plcUiAdapter;
 		_appFlows = appFlows;
 		_take = take;
 		_messagePanel = messagePanel;
@@ -47,13 +44,13 @@ public sealed class PlcConflictFlow : IDisposable
 		ResolveConflictInteraction = new Interaction<PlcConflictDialogViewModel, PlcConflictChoice>();
 
 		var handlingFailed = new LocalizedText(nameof(Resources.PlcConflictHandlingFailed));
-		_coordinator.PlcRecipeConflictDetected
+		_plcUiAdapter.PlcRecipeConflictDetected
 			.Subscribe(
 				conflict => Guarded(handlingFailed, () => _ = HandleConflictAsync(conflict)),
 				ex => ExceptionReporter.ReportAndLog(_messagePanel, _logger, handlingFailed, ex))
 			.DisposeWith(_disposables);
 
-		_coordinator.PlcConflictOpenChanges
+		_plcUiAdapter.PlcConflictOpenChanges
 			.Where(isOpen => !isOpen)
 			.Subscribe(
 				_ => Guarded(handlingFailed, WithdrawStaleConflictDialog),
@@ -113,13 +110,13 @@ public sealed class PlcConflictFlow : IDisposable
 		// fault the discarded task and surface only through the nondeterministic TaskScheduler hook.
 		Guarded(
 			new LocalizedText(nameof(Resources.PlcConflictResolutionFailed)),
-			() => _coordinator.ResolveConflict(conflict.ComparisonId, answer));
+			() => _plcUiAdapter.ResolveConflict(conflict.ComparisonId, answer));
 	}
 
 	/// <summary>The dialog shows the step counts of the comparison that found the conflict.</summary>
 	private async Task<PlcConflictChoice> ShowConflictDialogAsync(PlcRecipeConflict conflict)
 	{
-		if (!_plc.IsConflictCurrent(conflict.ComparisonId))
+		if (!_plcUiAdapter.IsConflictCurrent(conflict.ComparisonId))
 		{
 			_logger.LogInformation("PLC conflict {ComparisonId} went stale before its dialog", conflict.ComparisonId);
 			return PlcConflictChoice.LinkLost;
@@ -142,7 +139,7 @@ public sealed class PlcConflictFlow : IDisposable
 
 	private void WithdrawStaleConflictDialog()
 	{
-		if (_openConflictDialog is { } open && !_plc.IsConflictCurrent(open.ComparisonId))
+		if (_openConflictDialog is { } open && !_plcUiAdapter.IsConflictCurrent(open.ComparisonId))
 		{
 			_logger.LogInformation("PLC conflict {ComparisonId} went stale; its dialog closes", open.ComparisonId);
 			open.Dialog.Withdraw();
@@ -159,7 +156,7 @@ public sealed class PlcConflictFlow : IDisposable
 		_waitingConflict = null;
 		Guarded(
 			new LocalizedText(nameof(Resources.PlcConflictHandlingFailed)),
-			() => _coordinator.CompareAgain(conflict.ComparisonId));
+			() => _plcUiAdapter.CompareAgain(conflict.ComparisonId));
 	}
 
 	private void Guarded(LocalizedText context, Action body)

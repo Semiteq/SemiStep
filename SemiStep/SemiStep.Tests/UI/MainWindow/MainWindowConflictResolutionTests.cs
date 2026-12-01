@@ -61,7 +61,7 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 		_fixture.PlcSyncService.WritePauseEnds.Should().ContainSingle()
 			.Which.Recipe.Should().BeSameAs(_fixture.Coordinator.CurrentRecipe);
 		_fixture.PlcSyncService.IsWritePaused.Should().BeFalse();
-		_fixture.Coordinator.IsSyncEnabled.Should().BeTrue();
+		_fixture.PlcUiAdapter.IsSyncEnabled.Should().BeTrue();
 	}
 
 	[AvaloniaFact]
@@ -77,7 +77,7 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 		_fixture.PlcSyncService.WritePauseEnds.Should().ContainSingle()
 			.Which.Recipe.Should().BeNull("the PLC already holds the recipe the screen now shows");
 		_fixture.Coordinator.CurrentRecipe.StepCount.Should().Be(plcRecipe.StepCount);
-		_fixture.Coordinator.IsSyncEnabled.Should().BeTrue();
+		_fixture.PlcUiAdapter.IsSyncEnabled.Should().BeTrue();
 	}
 
 	[AvaloniaFact]
@@ -116,6 +116,22 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
+	public async Task ClosedWithoutAChoice_TurnsTheSwitchOff_WithNoEditAndNoToggle()
+	{
+		_viewModel.ConflictFlow.ResolveConflictInteraction
+			.RegisterHandler(context => context.SetOutput(PlcConflictChoice.Closed));
+		await RaiseConflictAsync();
+		await WaitForSyncOffAsync();
+		var raised = new List<string>();
+		_viewModel.PropertyChanged += (_, args) => raised.Add(args.PropertyName ?? string.Empty);
+		// The stub publishes no snapshot on a switch; PlcSyncCoordinator publishes this one on every switch.
+		_fixture.PlcSyncService.PushPlcState(_fixture.PlcSyncService.Snapshot with { IsSyncEnabled = false });
+		await WaitUntilAsync(() => raised.Contains(nameof(MainWindowViewModel.IsSyncEnabled)));
+
+		_viewModel.IsSyncEnabled.Should().BeFalse();
+	}
+
+	[AvaloniaFact]
 	public async Task SyncTurnedOffMessage_OutlivesEdits_UntilSyncTurnsOnAgain()
 	{
 		_viewModel.ConflictFlow.ResolveConflictInteraction
@@ -132,7 +148,7 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 		_fixture.MessagePanel.Entries.Should().Contain(entry => entry.Message == message,
 			"an edit does not clear the reason sync turned off");
 
-		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+		(await _fixture.PlcUiAdapter.EnableSync()).IsSuccess.Should().BeTrue();
 		_fixture.PlcSyncService.PushPlcState(
 			new PlcSessionSnapshot(PlcConnectionState.Connecting, PlcSyncStatus.Idle, IsSyncEnabled: true));
 		await WaitUntilAsync(() => _fixture.MessagePanel.Entries.All(entry => entry.Message != message));
@@ -178,7 +194,7 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 
 		_fixture.PlcSyncService.WritePauseEnds.Should().BeEmpty("the answer belongs to a comparison the drop made stale");
 		_fixture.PlcSyncService.IsWritePaused.Should().BeTrue();
-		_fixture.Coordinator.IsSyncEnabled.Should().BeTrue();
+		_fixture.PlcUiAdapter.IsSyncEnabled.Should().BeTrue();
 	}
 
 	[AvaloniaFact]
@@ -235,7 +251,7 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 		_fixture.S7Service.ManagingAreaToReturn =
 			new PlcManagingAreaState(Committed: true, RecipeLines: conflictingRecipe.StepCount);
 		_fixture.S7Service.RecipeToReturn = conflictingRecipe;
-		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+		(await _fixture.PlcUiAdapter.EnableSync()).IsSuccess.Should().BeTrue();
 
 		var conflictRaised = false;
 		_fixture.Plc.PlcRecipeConflictDetected += _ => conflictRaised = true;
@@ -248,7 +264,7 @@ public sealed class MainWindowConflictResolutionTests : IAsyncLifetime
 
 	private Task WaitForSyncOffAsync()
 	{
-		return WaitUntilAsync(() => !_fixture.Coordinator.IsSyncEnabled && !_turnOffReasons.IsEmpty);
+		return WaitUntilAsync(() => !_fixture.PlcUiAdapter.IsSyncEnabled && !_turnOffReasons.IsEmpty);
 	}
 
 	private static async Task WaitUntilAsync(Func<bool> predicate)

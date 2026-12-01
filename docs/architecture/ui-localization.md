@@ -56,7 +56,7 @@ The last-exchange age is a set of bucket strings, one resource per bucket: `Link
 `LinkAgeOverHour`; `LinkNever` stands in before the first successful read. Only the first bucket
 carries a number. A number next to a Russian noun needs plural forms (`1 минута` / `3 минуты` /
 `5 минут`), and resx cannot select one for a single label. `PlcLinkView` picks the bucket from the
-injected `IScheduler.Now` and the last successful PLC read (`RecipeCoordinator.LastExchangeTime`).
+injected `IScheduler.Now` and the last successful PLC read (`PlcUiAdapter.LastExchangeTime`).
 
 The status-bar strings follow the same rule: the link texts (`Link*`), the execution texts
 (`ExecutionRunningFormat`, `ExecutionRunningStepOnlyFormat`, `ExecutionRunning`, `ExecutionIdle`,

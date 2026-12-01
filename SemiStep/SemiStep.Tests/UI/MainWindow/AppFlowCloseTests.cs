@@ -174,7 +174,7 @@ public sealed class AppFlowCloseTests : IAsyncLifetime
 		_fixture.S7Service.ManagingAreaToReturn =
 			new PlcManagingAreaState(Committed: true, RecipeLines: plcRecipe.StepCount);
 		_fixture.S7Service.RecipeToReturn = plcRecipe;
-		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+		(await _fixture.PlcUiAdapter.EnableSync()).IsSuccess.Should().BeTrue();
 		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Connected);
 		await WaitUntilAsync(() => _conflictsRaised == 1);
 	}

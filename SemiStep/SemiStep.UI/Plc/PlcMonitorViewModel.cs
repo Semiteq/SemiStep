@@ -33,6 +33,7 @@ public sealed class PlcMonitorViewModel : ReactiveObject, IDisposable
 
 	public PlcMonitorViewModel(
 		RecipeCoordinator coordinator,
+		PlcUiAdapter plcUiAdapter,
 		RecipeMetadataRegistry recipeMetadataRegistry,
 		MessagePanelViewModel messagePanel,
 		IScheduler scheduler,
@@ -44,20 +45,20 @@ public sealed class PlcMonitorViewModel : ReactiveObject, IDisposable
 		_scheduler = scheduler;
 		_logger = logger;
 		_baseUtc = _scheduler.Now.UtcDateTime;
-		_isLinkConnected = coordinator.IsConnected;
+		_isLinkConnected = plcUiAdapter.IsConnected;
 
 		var executionStateUpdateFailed = new LocalizedText(nameof(Resources.ExecutionStateUpdateFailed));
 		var plcStateUpdateFailed = new LocalizedText(nameof(Resources.PlcStateUpdateFailed));
 		var executionStateGuard = new FaultStreakGuard(_messagePanel, _logger, executionStateUpdateFailed);
 		var interpolationGuard = new FaultStreakGuard(_messagePanel, _logger, executionStateUpdateFailed);
 
-		coordinator.ExecutionState
+		plcUiAdapter.ExecutionState
 			.Subscribe(
 				info => executionStateGuard.Run(() => OnExecutionStateChanged(info)),
 				exception => ReportAndLog(executionStateUpdateFailed, exception))
 			.DisposeWith(_disposables);
 
-		coordinator.PlcStateChanged
+		plcUiAdapter.PlcStateChanged
 			.Subscribe(
 				snapshot => Guarded(plcStateUpdateFailed, () => OnPlcStateChanged(snapshot)),
 				exception => ReportAndLog(plcStateUpdateFailed, exception))

@@ -155,7 +155,7 @@ public sealed class CanonicalCellKeyboardTests : IAsyncLifetime
 		mutations.Should().Be(0, "Esc writes nothing back");
 		_fixture.Coordinator.CurrentRecipe.Steps[RowIndex].Should().Be(stepBefore);
 		StoredDuration().Should().Be(90.5f, "Esc keeps the stored value");
-		_fixture.Coordinator.CanUndo.Should().BeFalse("Esc adds no undo entry");
+		_fixture.Session.CanUndo.Should().BeFalse("Esc adds no undo entry");
 	}
 
 	// The display drops the fraction; the editor must show it, in the invariant culture the model parses.
@@ -256,7 +256,7 @@ public sealed class CanonicalCellKeyboardTests : IAsyncLifetime
 		await _fixture.ReloadFromCsvAsync();
 		Dispatcher.UIThread.RunJobs();
 		StoredDuration().Should().Be(90.5f, "precondition: the file holds a fractional duration");
-		_fixture.Coordinator.CanUndo.Should().BeFalse("precondition: an opened recipe starts with no history");
+		_fixture.Session.CanUndo.Should().BeFalse("precondition: an opened recipe starts with no history");
 		var column = _grid.DataGrid.Columns.Single(c => Equals(c.Tag, RecipeTestDriver.StepDurationColumn));
 		DataGridTestHelper.SetCurrentCell(_grid.DataGrid, RowIndex, column);
 	}

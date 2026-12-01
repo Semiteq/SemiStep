@@ -22,21 +22,21 @@ public sealed class PlcLinkViewModel : ReactiveObject, IDisposable
 	private readonly ObservableAsPropertyHelper<PlcLinkView> _view;
 
 	public PlcLinkViewModel(
-		RecipeCoordinator coordinator,
+		PlcUiAdapter plcUiAdapter,
 		PlcLinkAddress address,
 		IObservable<SyncToggleDirection> syncToggle,
 		IObservable<bool> isTakeReading,
 		IObservable<bool> isExitSending,
 		IScheduler scheduler)
 	{
-		var latchedSnapshots = coordinator.PlcStateChanged
-			.StartWith(coordinator.PlcSnapshot)
+		var latchedSnapshots = plcUiAdapter.PlcStateChanged
+			.StartWith(plcUiAdapter.PlcSnapshot)
 			.Scan(
 				new LatchedSnapshot(PlcSessionSnapshot.InitialState, IsErrorLatched: false),
 				(previous, snapshot) => new LatchedSnapshot(snapshot, Latch(previous.IsErrorLatched, snapshot.SyncStatus)));
 
-		var conflictOpen = coordinator.PlcConflictOpenChanges
-			.StartWith(coordinator.IsPlcConflictOpen)
+		var conflictOpen = plcUiAdapter.PlcConflictOpenChanges
+			.StartWith(plcUiAdapter.IsPlcConflictOpen)
 			.DistinctUntilChanged();
 
 		var toggleDirection = syncToggle
@@ -68,7 +68,7 @@ public sealed class PlcLinkViewModel : ReactiveObject, IDisposable
 				input.kind ?? Resolve(input.latched, input.isConflictOpen, input.direction),
 				input.latched.Snapshot.NotWrittenCause,
 				address,
-				coordinator.LastExchangeTime,
+				plcUiAdapter.LastExchangeTime,
 				scheduler.Now))
 			.ToProperty(this, x => x.View, initialValue: PlcLinkView.Build(
 				PlcLinkKind.SyncOff, PlcNotWrittenCause.None, address, lastExchange: null, scheduler.Now))

@@ -12,6 +12,7 @@ namespace SemiStep.UI.RecipeGrid;
 
 public class CanonicalRecipeGridSurface(
 	RecipeCoordinator coordinator,
+	PlcUiAdapter plcUiAdapter,
 	RecipeEditGate editGate,
 	RecipeMetadataRegistry recipeMetadataRegistry,
 	ComboBoxItemsProvider comboBoxItemsProvider,
@@ -21,7 +22,14 @@ public class CanonicalRecipeGridSurface(
 	IScheduler scheduler,
 	ILogger<CanonicalRecipeGridSurface> logger)
 	: RecipeGridSurfaceBase<RecipeRowViewModel>(
-		coordinator, editGate, recipeMetadataRegistry, messagePanel, changeMarkClearBroadcaster, scheduler, logger)
+		coordinator,
+		plcUiAdapter,
+		editGate,
+		recipeMetadataRegistry,
+		messagePanel,
+		changeMarkClearBroadcaster,
+		scheduler,
+		logger)
 {
 	public ColumnBuilder ColumnBuilder { get; } = columnBuilder;
 

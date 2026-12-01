@@ -5,7 +5,6 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
-using SemiStep.Core.Configuration;
 using SemiStep.Core.Configuration.Facade;
 using SemiStep.Core.Plc;
 using SemiStep.Core.Plc.Sync.Ownership;
@@ -159,23 +158,19 @@ public sealed class RecipeCoordinatorSaveGateTests
 			.BuildServiceProvider();
 
 		var session = services.GetRequiredService<RecipeSession>();
-		var plc = services.GetRequiredService<PlcLifecycleManager>();
+		// PlcLifecycleManager forwards each session change to the sync service the tests read.
+		_ = services.GetRequiredService<PlcLifecycleManager>();
 		session.Reset().EnsureSuccess("Session reset");
 
 		var recipeMetadataRegistry = services.GetRequiredService<RecipeMetadataRegistry>();
 		var panel = new MessagePanelViewModel();
-		var appConfiguration = services.GetRequiredService<AppConfiguration>();
 		var csvService = services.GetRequiredService<CsvService>();
 		var coordinator = new RecipeCoordinator(
 			session,
-			plc,
 			csvService,
-			appConfiguration,
 			recipeMetadataRegistry,
-			new AppFlows(),
 			panel,
 			NullLogger<RecipeCoordinator>.Instance);
-		coordinator.Initialize();
 
 		return new CoordinatorFixture(
 			coordinator,
@@ -194,7 +189,6 @@ public sealed class RecipeCoordinatorSaveGateTests
 	{
 		public void Dispose()
 		{
-			Coordinator.Dispose();
 			Panel.Dispose();
 			Services.Dispose();
 		}

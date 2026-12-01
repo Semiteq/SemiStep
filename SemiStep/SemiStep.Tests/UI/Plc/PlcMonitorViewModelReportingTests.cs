@@ -45,6 +45,7 @@ public sealed class PlcMonitorViewModelReportingTests : IAsyncLifetime
 		var failure = new InvalidOperationException("execution stream failed");
 		using var monitor = new PlcMonitorViewModel(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.RecipeMetadataRegistry,
 			_fixture.MessagePanel,
 			new HistoricalScheduler(),
@@ -69,6 +70,7 @@ public sealed class PlcMonitorViewModelReportingTests : IAsyncLifetime
 		var failure = new InvalidOperationException("handler failed");
 		using var monitor = new PlcMonitorViewModel(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.RecipeMetadataRegistry,
 			_fixture.MessagePanel,
 			new HistoricalScheduler(),

@@ -11,7 +11,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-using SemiStep.Core.Configuration;
 using SemiStep.Core.Configuration.Facade;
 using SemiStep.Core.Plc;
 using SemiStep.Core.Plc.Sync.Ownership;
@@ -61,7 +60,6 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 		}
 		finally
 		{
-			coordinator.Dispose();
 			panel.Dispose();
 			File.Delete(tempFilePath);
 		}
@@ -90,7 +88,6 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 		}
 		finally
 		{
-			coordinator.Dispose();
 			panel.Dispose();
 		}
 	}
@@ -131,7 +128,6 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 		}
 		finally
 		{
-			coordinator.Dispose();
 			panel.Dispose();
 			services.Dispose();
 			File.Delete(tempFilePath);
@@ -154,7 +150,6 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 		}
 		finally
 		{
-			coordinator.Dispose();
 			panel.Dispose();
 		}
 	}
@@ -177,7 +172,6 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 		}
 		finally
 		{
-			coordinator.Dispose();
 			panel.Dispose();
 			File.Delete(tempFilePath);
 		}
@@ -209,7 +203,6 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 		}
 		finally
 		{
-			coordinator.Dispose();
 			panel.Dispose();
 			File.Delete(tempFilePath);
 		}
@@ -233,7 +226,6 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 		}
 		finally
 		{
-			coordinator.Dispose();
 			panel.Dispose();
 		}
 	}
@@ -267,7 +259,6 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 		finally
 		{
 			heldCsvService?.Release();
-			coordinator.Dispose();
 			panel.Dispose();
 			File.Delete(tempFilePath);
 		}
@@ -295,7 +286,6 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 		}
 		finally
 		{
-			coordinator.Dispose();
 			panel.Dispose();
 			File.Delete(blockingFile);
 		}
@@ -329,7 +319,6 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 		}
 		finally
 		{
-			coordinator.Dispose();
 			panel.Dispose();
 			File.Delete(tempFilePath);
 		}
@@ -369,23 +358,17 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 		var services = serviceCollection.BuildServiceProvider();
 
 		var session = services.GetRequiredService<RecipeSession>();
-		var plc = services.GetRequiredService<PlcLifecycleManager>();
 		session.Reset().EnsureSuccess("Session reset");
 
 		var recipeMetadataRegistry = services.GetRequiredService<RecipeMetadataRegistry>();
 		var panel = new MessagePanelViewModel();
-		var appConfiguration = services.GetRequiredService<AppConfiguration>();
 		var csvService = services.GetRequiredService<CsvService>();
 		var coordinator = new RecipeCoordinator(
 			session,
-			plc,
 			csvService,
-			appConfiguration,
 			recipeMetadataRegistry,
-			new AppFlows(),
 			panel,
 			logger ?? NullLogger<RecipeCoordinator>.Instance);
-		coordinator.Initialize();
 
 		return (coordinator, panel, services);
 	}

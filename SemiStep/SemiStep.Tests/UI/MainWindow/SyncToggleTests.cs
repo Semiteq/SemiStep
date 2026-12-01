@@ -1,4 +1,5 @@
 ﻿using System.Reactive.Linq;
+using System.Reactive.Threading.Tasks;
 
 using Avalonia;
 using Avalonia.Controls;
@@ -131,12 +132,17 @@ public sealed class SyncToggleTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
-	public void ToggleAndMenuItem_StayEnabled_DuringABackgroundReconnect()
+	public async Task ToggleAndMenuItem_StayEnabled_DuringABackgroundReconnect()
 	{
 		var window = ShowMainWindow();
 
 		_fixture.PlcSyncService.SetSyncEnabled(true);
+		var connecting = _fixture.PlcUiAdapter.PlcStateChanged
+			.FirstAsync(snapshot => snapshot.ConnectionState == PlcConnectionState.Connecting)
+			.Timeout(TimeSpan.FromSeconds(10))
+			.ToTask(TestContext.Current.CancellationToken);
 		_fixture.PlcSyncService.PushPlcState(new PlcSessionSnapshot(PlcConnectionState.Connecting, PlcSyncStatus.Idle, true));
+		await connecting;
 		Dispatcher.UIThread.RunJobs();
 
 		_viewModel.PlcLink.View.Kind.Should().Be(PlcLinkKind.NoLink, "precondition: the link is reconnecting");

@@ -238,6 +238,7 @@ public sealed class ExecutionSlotTests : IAsyncLifetime
 	{
 		return new PlcMonitorViewModel(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.RecipeMetadataRegistry,
 			_fixture.MessagePanel,
 			scheduler ?? new HistoricalScheduler(),

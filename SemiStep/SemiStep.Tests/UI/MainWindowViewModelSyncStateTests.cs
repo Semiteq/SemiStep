@@ -79,7 +79,7 @@ public sealed class MainWindowViewModelSyncStateTests : IAsyncLifetime
 	/// <summary>Completes after the view model, subscribed earlier, has handled the Connecting snapshot.</summary>
 	private Task WaitForConnectingSnapshotAsync()
 	{
-		return _fixture.Coordinator.PlcStateChanged
+		return _fixture.PlcUiAdapter.PlcStateChanged
 			.FirstAsync(snapshot => snapshot.ConnectionState == PlcConnectionState.Connecting)
 			.Timeout(TimeSpan.FromSeconds(10))
 			.ToTask(TestContext.Current.CancellationToken);

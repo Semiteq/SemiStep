@@ -178,7 +178,7 @@ public sealed class ChangeMarkUndoTests : IAsyncLifetime
 			context => context.SetOutput(UnsavedChangesChoice.DontSave));
 		_fixture.S7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 4);
 		_fixture.S7Service.RecipeToReturn = plcRecipe;
-		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+		(await _fixture.PlcUiAdapter.EnableSync()).IsSuccess.Should().BeTrue();
 
 		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Connected);
 		await TestHelpers.WaitUntilAsync(
@@ -199,7 +199,7 @@ public sealed class ChangeMarkUndoTests : IAsyncLifetime
 		_fixture.Session.MarkSaved();
 		_fixture.S7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 3);
 		_fixture.S7Service.RecipeToReturn = plcRecipe;
-		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+		(await _fixture.PlcUiAdapter.EnableSync()).IsSuccess.Should().BeTrue();
 
 		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Connected);
 		await TestHelpers.WaitUntilAsync(
@@ -214,12 +214,12 @@ public sealed class ChangeMarkUndoTests : IAsyncLifetime
 	{
 		ChangeAction(0, RecipeTestDriver.ForLoopActionId);
 		ChangeAction(1, RecipeTestDriver.ForLoopActionId);
-		var canUndoBefore = _fixture.Coordinator.CanUndo;
+		var canUndoBefore = _fixture.Session.CanUndo;
 		var dirtyBefore = _fixture.Coordinator.IsDirty;
 
 		ClearCommand.Execute(null);
 
-		_fixture.Coordinator.CanUndo.Should().Be(canUndoBefore);
+		_fixture.Session.CanUndo.Should().Be(canUndoBefore);
 		_fixture.Coordinator.IsDirty.Should().Be(dirtyBefore);
 
 		_fixture.Coordinator.Undo();

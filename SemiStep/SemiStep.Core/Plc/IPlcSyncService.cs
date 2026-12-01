@@ -18,11 +18,11 @@ public interface IPlcSyncService
 	/// </summary>
 	void EndWritePause(Recipe screenRecipe, bool isValid);
 
-	/// <summary>Ends the write pause and drops the recipe notified during it: the PLC already holds the screen recipe.</summary>
-	void EndWritePauseWithoutWrite();
-
-	/// <summary>The PLC holds the screen recipe: sets the status to Synced, which clears the latch of a failed write.</summary>
-	void ConfirmInSync();
+	/// <summary>
+	/// The PLC already holds the screen recipe: ends the write pause, drops the recipe notified during it and sets the
+	/// status to Synced, which clears the latch of a failed write.
+	/// </summary>
+	void EndWritePauseInSync();
 
 	/// <summary>
 	/// Writes <paramref name="screenRecipe"/> now through the one write path. Succeeds only once the PLC confirmed the

@@ -135,15 +135,11 @@ public sealed class StubPlcSyncService : IPlcSyncService, IDisposable
 		hook?.Invoke();
 	}
 
-	public void EndWritePauseWithoutWrite()
+	/// <summary>Sets <see cref="Status"/> to Synced and pushes a snapshot with it, as the real coordinator does.</summary>
+	public void EndWritePauseInSync()
 	{
 		IsWritePaused = false;
 		WritePauseEnds.Add((null, false));
-	}
-
-	/// <summary>Sets <see cref="Status"/> to Synced and pushes a snapshot with it, as the real coordinator does.</summary>
-	public void ConfirmInSync()
-	{
 		Status = PlcSyncStatus.Synced;
 		_plcStateSubject.OnNext(_plcStateSubject.Value with
 		{

@@ -33,7 +33,7 @@ public sealed class PlcSyncCoordinatorWritePauseTests
 
 		coordinator.EndWritePause(Recipe.Empty, isValid: true);
 
-		await WaitForAsync(() => coordinator.Status == PlcSyncStatus.Synced);
+		await WaitForAsync(() => transport.WriteLog.Count > 0 && coordinator.Status == PlcSyncStatus.Synced);
 		transport.WriteLog.Should().NotBeEmpty();
 	}
 
@@ -45,7 +45,7 @@ public sealed class PlcSyncCoordinatorWritePauseTests
 
 		coordinator.EndWritePause(Recipe.Empty, isValid: true);
 
-		await WaitForAsync(() => coordinator.Status == PlcSyncStatus.Synced);
+		await WaitForAsync(() => transport.WriteLog.Count > 0 && coordinator.Status == PlcSyncStatus.Synced);
 		transport.WriteLog.Should().NotBeEmpty();
 	}
 
@@ -100,23 +100,23 @@ public sealed class PlcSyncCoordinatorWritePauseTests
 	}
 
 	[Fact]
-	public async Task EndWritePauseWithoutWrite_DropsTheHeldRecipe_AndLetsTheNextEditWrite()
+	public async Task EndWritePauseInSync_DropsTheHeldRecipe_AndLetsTheNextEditWrite()
 	{
 		var (coordinator, transport, _) = PlcSyncCoordinatorTests.Build(connected: true);
 		coordinator.SetSyncEnabled(true);
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
 
-		coordinator.EndWritePauseWithoutWrite();
+		coordinator.EndWritePauseInSync();
 		await coordinator.WaitForPendingSyncAsync(TestToken);
 		transport.WriteLog.Should().BeEmpty("the PLC already holds the screen recipe");
 
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
-		await WaitForAsync(() => coordinator.Status == PlcSyncStatus.Synced);
+		await WaitForAsync(() => transport.WriteLog.Count > 0 && coordinator.Status == PlcSyncStatus.Synced);
 		transport.WriteLog.Should().NotBeEmpty("the pause has ended");
 	}
 
 	[Fact]
-	public async Task ConfirmInSync_AfterAFailedWrite_SetsTheStatusToSynced()
+	public async Task EndWritePauseInSync_AfterAFailedWrite_SetsTheStatusToSynced()
 	{
 		var (coordinator, transport, _) = PlcSyncCoordinatorTests.Build(connected: true);
 		transport.WriteException = new InvalidOperationException("transport write blew up");
@@ -129,14 +129,14 @@ public sealed class PlcSyncCoordinatorWritePauseTests
 		var snapshots = new List<PlcSessionSnapshot>();
 		using var subscription = coordinator.PlcState.Subscribe(snapshots.Add);
 
-		coordinator.ConfirmInSync();
+		coordinator.EndWritePauseInSync();
 
 		coordinator.Status.Should().Be(PlcSyncStatus.Synced);
 		snapshots.Last().SyncStatus.Should().Be(PlcSyncStatus.Synced, "the link slot clears its error latch on it");
 	}
 
 	[Fact]
-	public void ConfirmInSync_AfterATakeWithWarnings_EndsWithASnapshotThatHoldsNothingUnwritten()
+	public void EndWritePauseInSync_AfterATakeWithWarnings_EndsWithASnapshotThatHoldsNothingUnwritten()
 	{
 		var (coordinator, _, _) = PlcSyncCoordinatorTests.Build(connected: true);
 		var snapshots = new List<PlcSessionSnapshot>();
@@ -144,8 +144,7 @@ public sealed class PlcSyncCoordinatorWritePauseTests
 		coordinator.HandleConnectionLost();
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: false);
 
-		coordinator.EndWritePauseWithoutWrite();
-		coordinator.ConfirmInSync();
+		coordinator.EndWritePauseInSync();
 
 		snapshots.Last().Should().Match<PlcSessionSnapshot>(snapshot =>
 			snapshot.SyncStatus == PlcSyncStatus.Synced
@@ -158,7 +157,7 @@ public sealed class PlcSyncCoordinatorWritePauseTests
 	{
 		var (coordinator, transport, _) = PlcSyncCoordinatorTests.Build(connected: true);
 		coordinator.SetSyncEnabled(true);
-		coordinator.EndWritePauseWithoutWrite();
+		coordinator.EndWritePauseInSync();
 		coordinator.SetSyncEnabled(false);
 
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);

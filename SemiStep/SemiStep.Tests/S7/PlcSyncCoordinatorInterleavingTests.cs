@@ -87,6 +87,7 @@ public sealed class PlcSyncCoordinatorInterleavingTests
 		var (coordinator, transport, _) = PlcSyncCoordinatorTests.Build(connected: true);
 		var firstTransactionWrites = 0;
 		using var subscription = coordinator.PlcState
+			.Skip(1)
 			.Where(snapshot => snapshot.SyncStatus == PlcSyncStatus.Synced)
 			.Take(1)
 			.Subscribe(_ =>
@@ -156,7 +157,7 @@ public sealed class PlcSyncCoordinatorInterleavingTests
 	{
 		var (coordinator, transport, hold) = BuildHeld();
 		coordinator.SetSyncEnabled(true);
-		coordinator.EndWritePauseWithoutWrite();
+		coordinator.EndWritePauseInSync();
 
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
 		await hold.Reached.WaitAsync(_waitTimeout, TestToken);
@@ -164,7 +165,7 @@ public sealed class PlcSyncCoordinatorInterleavingTests
 		coordinator.SetSyncEnabled(false);
 		coordinator.ResetForDisable();
 		coordinator.SetSyncEnabled(true);
-		coordinator.EndWritePauseWithoutWrite();
+		coordinator.EndWritePauseInSync();
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
 
 		hold.Release();

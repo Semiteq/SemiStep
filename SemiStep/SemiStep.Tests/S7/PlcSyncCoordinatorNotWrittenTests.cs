@@ -32,7 +32,7 @@ public sealed class PlcSyncCoordinatorNotWrittenTests
 
 		coordinator.SetSyncEnabled(true);
 		var whilePaused = Latest(coordinator).IsWritePaused;
-		coordinator.EndWritePauseWithoutWrite();
+		coordinator.EndWritePauseInSync();
 
 		new[] { whilePaused, Latest(coordinator).IsWritePaused }.Should().Equal(true, false);
 	}

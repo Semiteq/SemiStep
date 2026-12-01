@@ -9,7 +9,7 @@ namespace SemiStep.Core.Plc.Sync;
 
 /// <summary>
 /// The two stateless steps of one sync attempt, a pre-check and a write.
-/// <see cref="PlcSyncCoordinator"/> owns the state.
+/// <see cref="PlcSyncState"/> holds the state.
 /// </summary>
 internal sealed class PlcSyncExecutor(
 	PlcTransactionExecutor transactionExecutor,

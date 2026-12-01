@@ -889,4 +889,10 @@
   <data name="PlcFaultReportFailed" xml:space="preserve">
     <value>Failed to report a PLC fault</value>
   </data>
+  <data name="RecipeTableUpdateFailed" xml:space="preserve">
+    <value>Recipe table update failed</value>
+  </data>
+  <data name="ExecutionStateUpdateFailed" xml:space="preserve">
+    <value>Execution state update failed</value>
+  </data>
 </root>

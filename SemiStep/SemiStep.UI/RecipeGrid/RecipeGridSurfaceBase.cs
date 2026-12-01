@@ -15,6 +15,7 @@ using Microsoft.Extensions.Logging;
 
 using ReactiveUI;
 
+using SemiStep.Core.Plc.State;
 using SemiStep.Core.Recipes;
 
 using SemiStep.UI.Coordinator;
@@ -85,24 +86,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 			.Where(readOnly => readOnly)
 			.Select(_ => Unit.Default);
 
-		coordinator.ExecutionState
-			.Subscribe(_executionHighlightTracker.OnExecutionStateChanged)
-			.DisposeWith(_disposables);
-
-		coordinator.ExecutionState
-			.Subscribe(
-				_runningStepFollower.OnExecutionStateChanged,
-				exception => _logger.LogError(exception, "Running step follow failed"))
-			.DisposeWith(_disposables);
-
-		// Only the fields a pill reads; a poll that advances the step time alone recomputes nothing.
-		coordinator.ExecutionState
-			.DistinctUntilChanged(info =>
-				(info.RecipeActive, info.ActualLine, info.ForLoopCount1, info.ForLoopCount2, info.ForLoopCount3))
-			.Subscribe(
-				_rowAnnotationRefresher.OnLoopExecutionChanged,
-				exception => _logger.LogError(exception, "Loop pass refresh failed"))
-			.DisposeWith(_disposables);
+		SubscribeToExecutionState(coordinator.ExecutionState);
 
 		coordinator.Mutated += OnMutation;
 		Disposable.Create(() => coordinator.Mutated -= OnMutation)
@@ -154,6 +138,40 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 	public IObservable<int> RunningStepScrollRequests => _runningStepFollower.ScrollRequests;
 
 	protected abstract RecipeRowViewModel RowOf(TItem item);
+
+	private void SubscribeToExecutionState(IObservable<PlcExecutionInfo> executionState)
+	{
+		var context = new LocalizedText(nameof(Resources.ExecutionStateUpdateFailed));
+		var highlightGuard = new FaultStreakGuard(_messagePanel, _logger, context);
+		var followGuard = new FaultStreakGuard(_messagePanel, _logger, context);
+		var loopPassGuard = new FaultStreakGuard(_messagePanel, _logger, context);
+
+		executionState
+			.Subscribe(
+				info => highlightGuard.Run(() => _executionHighlightTracker.OnExecutionStateChanged(info)),
+				exception => ReportAndLog(context, exception))
+			.DisposeWith(_disposables);
+
+		executionState
+			.Subscribe(
+				info => followGuard.Run(() => _runningStepFollower.OnExecutionStateChanged(info)),
+				exception => ReportAndLog(context, exception))
+			.DisposeWith(_disposables);
+
+		// Only the fields a pill reads; a poll that advances the step time alone recomputes nothing.
+		executionState
+			.DistinctUntilChanged(info =>
+				(info.RecipeActive, info.ActualLine, info.ForLoopCount1, info.ForLoopCount2, info.ForLoopCount3))
+			.Subscribe(
+				info => loopPassGuard.Run(() => _rowAnnotationRefresher.OnLoopExecutionChanged(info)),
+				exception => ReportAndLog(context, exception))
+			.DisposeWith(_disposables);
+	}
+
+	private void ReportAndLog(LocalizedText context, Exception exception)
+	{
+		ExceptionReporter.ReportAndLog(_messagePanel, _logger, context, exception);
+	}
 
 	protected abstract TItem CreateItem(int stepNumber, Step step, ActionDefinition action);
 
@@ -243,11 +261,9 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 		}
 		catch (UnknownActionKeyException exception)
 		{
-			_logger.LogError(
-				exception,
-				"Projection update failed for {Kind}: unknown action key",
-				signal.GetType().Name);
-			_messagePanel.ReportError(exception.Message);
+			var context = new LocalizedText(nameof(Resources.RecipeTableUpdateFailed));
+			_logger.LogError(exception, "{Context} for {Kind}", context.Invariant, signal.GetType().Name);
+			ExceptionReporter.Report(_messagePanel, context, exception);
 			return;
 		}
 

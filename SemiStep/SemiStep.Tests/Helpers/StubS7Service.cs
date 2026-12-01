@@ -43,6 +43,12 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 		_executionState.OnNext(info);
 	}
 
+	/// <summary>Ends the execution stream with an error; the real monitor never does, a subscriber still must not crash.</summary>
+	public void FailExecutionState(Exception error)
+	{
+		_executionState.OnError(error);
+	}
+
 	public event Action<PlcConnectionState>? StateChanged;
 
 	/// <summary>

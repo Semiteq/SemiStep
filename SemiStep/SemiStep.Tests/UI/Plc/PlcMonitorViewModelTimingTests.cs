@@ -5,6 +5,8 @@ using Avalonia.Headless.XUnit;
 
 using AwesomeAssertions;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 using SemiStep.Core.Plc.State;
 
 using SemiStep.Tests.Core.Helpers;
@@ -38,7 +40,9 @@ public sealed class PlcMonitorViewModelTimingTests : IAsyncLifetime
 		return new PlcMonitorViewModel(
 			_fixture.Coordinator,
 			_fixture.RecipeMetadataRegistry,
-			new HistoricalScheduler());
+			_fixture.MessagePanel,
+			new HistoricalScheduler(),
+			NullLogger<PlcMonitorViewModel>.Instance);
 	}
 
 	private RecipeTestDriver Driver()
@@ -174,7 +178,9 @@ public sealed class PlcMonitorViewModelTimingTests : IAsyncLifetime
 		using var monitor = new PlcMonitorViewModel(
 			_fixture.Coordinator,
 			_fixture.RecipeMetadataRegistry,
-			scheduler);
+			_fixture.MessagePanel,
+			scheduler,
+			NullLogger<PlcMonitorViewModel>.Instance);
 
 		var before = monitor.TimeLeftInRecipeText;
 		scheduler.AdvanceBy(TimeSpan.FromSeconds(5));
@@ -192,7 +198,9 @@ public sealed class PlcMonitorViewModelTimingTests : IAsyncLifetime
 		using var monitor = new PlcMonitorViewModel(
 			_fixture.Coordinator,
 			_fixture.RecipeMetadataRegistry,
-			scheduler);
+			_fixture.MessagePanel,
+			scheduler,
+			NullLogger<PlcMonitorViewModel>.Instance);
 
 		_fixture.StubS7.PushExecutionState(State(true, 0, 0f));
 

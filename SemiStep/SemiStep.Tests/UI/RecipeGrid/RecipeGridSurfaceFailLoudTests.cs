@@ -4,13 +4,16 @@ using Avalonia.Headless.XUnit;
 
 using AwesomeAssertions;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using SemiStep.Core.Recipes;
 using SemiStep.Tests.Core.Helpers;
+using SemiStep.Tests.Helpers;
 using SemiStep.Tests.UI.Helpers;
 
 using SemiStep.UI.Coordinator;
+using SemiStep.UI.Localization;
 using SemiStep.UI.RecipeGrid;
 using SemiStep.UI.RecipeGrid.Transposed;
 
@@ -134,6 +137,30 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 		var errorEntry = _fixture.MessagePanel.Entries.Should()
 			.ContainSingle(entry => entry.IsError).Subject;
 		errorEntry.Message.Should().Match($"*Step 2*unknown action key*{RecipeTestDriver.WaitActionId}*");
+	}
+
+	[AvaloniaFact]
+	public void Mutation_UnknownActionKey_ReportsUnderTheTableContextAndLogsTheException()
+	{
+		var registry = BuildRegistryWithoutWaitAction();
+		var logger = new RecordingLogger<CanonicalRecipeGridSurface>();
+		using var surface = new CanonicalRecipeGridSurface(
+			_fixture.Coordinator,
+			registry,
+			new ComboBoxItemsProvider(registry),
+			_fixture.ColumnBuilder,
+			_fixture.MessagePanel,
+			_fixture.ChangeMarkClearBroadcaster,
+			ImmediateScheduler.Instance,
+			logger);
+
+		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
+
+		var errorEntry = _fixture.MessagePanel.Entries.Should().ContainSingle(entry => entry.IsError).Subject;
+		errorEntry.Message.Should().StartWith(new LocalizedText(nameof(Resources.RecipeTableUpdateFailed)).Localized);
+		var logged = logger.Snapshot().Should().ContainSingle(entry => entry.Level == LogLevel.Error).Subject;
+		logged.Exception.Should().BeOfType<UnknownActionKeyException>();
+		logged.Properties.Should().Contain("Kind", nameof(MutationSignal.StepAppended));
 	}
 
 	[AvaloniaFact]

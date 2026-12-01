@@ -271,7 +271,12 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 
 	internal Action<Exception> OnSubscriptionError(LocalizedText context)
 	{
-		return ex => ExceptionReporter.ReportAndLog(MessagePanel, _logger, context, ex);
+		return ex => ReportAndLog(context, ex);
+	}
+
+	internal void ReportAndLog(LocalizedText context, Exception exception)
+	{
+		ExceptionReporter.ReportAndLog(MessagePanel, _logger, context, exception);
 	}
 
 	internal void Guarded(LocalizedText context, Action body)

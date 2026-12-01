@@ -5,6 +5,8 @@ using Avalonia.Threading;
 
 using AwesomeAssertions;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 using SemiStep.Core.Plc.State;
 using SemiStep.Tests.Core.Helpers;
 using SemiStep.Tests.UI.Helpers;
@@ -73,7 +75,12 @@ public sealed class TimerTextTests : IAsyncLifetime
 
 	private PlcMonitorViewModel CreateMonitor()
 	{
-		return new PlcMonitorViewModel(_fixture.Coordinator, _fixture.RecipeMetadataRegistry, new HistoricalScheduler());
+		return new PlcMonitorViewModel(
+			_fixture.Coordinator,
+			_fixture.RecipeMetadataRegistry,
+			_fixture.MessagePanel,
+			new HistoricalScheduler(),
+			NullLogger<PlcMonitorViewModel>.Instance);
 	}
 
 	private RecipeTestDriver Driver()

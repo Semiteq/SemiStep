@@ -190,7 +190,9 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 		var plcMonitor = new PlcMonitorViewModel(
 			Coordinator,
 			RecipeMetadataRegistry,
-			Scheduler);
+			MessagePanel,
+			Scheduler,
+			NullLogger<PlcMonitorViewModel>.Instance);
 		_ownedDisposables.Add(plcMonitor);
 
 		var gridStyleEditorViewModelFactory = styleEditorFactory ?? new Func<GridStyleEditorViewModel>(

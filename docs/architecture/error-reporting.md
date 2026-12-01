@@ -414,6 +414,29 @@ Modal dialogs are the exception: `GridStyleEditorViewModel.SaveCommand` surfaces
 editor's own `ErrorMessage` property (and logs), not the shared panel, because a modal owns its error
 surface while it is open.
 
+## Subscription and catch-site pipe (report + log)
+
+A view model that subscribes to a `RecipeCoordinator` stream (`ExecutionState`, `PlcStateChanged`, a timer)
+passes two handlers, as `MainWindowViewModel`, `PlcConflictFlow`, `PlcMonitorViewModel` and
+`RecipeGridSurfaceBase` do:
+
+- the onNext body runs inside `ExceptionReporter.Guard`. A throw in an onNext body does not reach onError: Rx
+  rethrows it on the dispatcher, and under `Publish()` the subscribers after it miss that value. A polled
+  subscription (`ExecutionState`, the monitor's 1 s timer) uses `FaultStreakGuard` instead: it reports and logs the
+  first throw of a failing streak and stays silent until the handler succeeds again, so a persistent fault does not
+  log a stack per poll or rewrite the operation slot each time;
+- onError is `ExceptionReporter.ReportAndLog`. The Core streams behind these subscriptions emit no `OnError` today,
+  so this handler is the cover for a future upstream change, not a known path.
+
+Both take a `LocalizedText` context, so the panel shows `"{context.Localized}: {ex.Message}"` and the log records the
+English context with the exception. A `catch` block that reports an exception (the grid's unknown-action-key catch,
+the exit catch in `MainWindow.RunExitAsync`) calls the same `ReportAndLog`, so no site writes `ex.Message` to the
+panel without a context.
+
+`MessagePanelViewModel` posts every write to the UI thread itself (`PostOnUiThread`), so a caller on any thread
+writes to the panel without marshalling. Marshalling in a caller exists only for the caller's own UI-thread state, for
+example the session that `RecipeCoordinator.ApplyReconnectPlcRecipeAsync` changes from Core's reconnect loop.
+
 ## Invoking a command imperatively
 
 When code fires a command directly rather than through a bound control (a hotkey handler, for example),

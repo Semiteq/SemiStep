@@ -1,10 +1,14 @@
 ﻿using System.Collections.Immutable;
 
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 
 using AwesomeAssertions;
 
+using FluentResults;
+
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using SemiStep.Core.Configuration;
@@ -297,15 +301,51 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 		}
 	}
 
-	private static async Task<(RecipeCoordinator Coordinator, MessagePanelViewModel Panel)>
-		BuildCoordinatorAsync(Action<IServiceCollection> registerCsvService)
+	[AvaloniaFact]
+	public async Task LoadAndSave_WhenTheFileWorkEndsOnAPoolThread_RunOnTheUiThread()
 	{
-		var (coordinator, panel, _) = await BuildCoordinatorWithServicesAsync(registerCsvService);
+		PoolThreadCsvService? csvService = null;
+		var logger = new ContextRecordingLogger();
+		var (coordinator, panel) = await BuildCoordinatorAsync(
+			services =>
+			{
+				services.AddCsv();
+				services.AddSingleton<CsvService>(sp =>
+					csvService = new PoolThreadCsvService(sp.GetRequiredService<CsvFileSerializer>()));
+			},
+			logger);
+		var tempFilePath = Path.Combine(Path.GetTempPath(), $"{TempFilePrefix}.{Guid.NewGuid():N}.csv");
+		coordinator.AppendStep(RecipeTestDriver.WaitActionId);
+
+		try
+		{
+			(await coordinator.SaveRecipeAsync(tempFilePath)).IsSuccess.Should().BeTrue();
+			(await coordinator.LoadRecipeAsync(tempFilePath)).IsSuccess.Should().BeTrue();
+
+			csvService!.CallsEndedOffTheUiThread.Should().Be(2, "precondition: both file calls end on a pool thread");
+			coordinator.IsDirty.Should().BeFalse();
+			logger.EntriesOnUiThread.Should().NotBeEmpty()
+				.And.OnlyContain(onUiThread => onUiThread, "the session changes on the thread the coordinator logs from");
+		}
+		finally
+		{
+			coordinator.Dispose();
+			panel.Dispose();
+			File.Delete(tempFilePath);
+		}
+	}
+
+	private static async Task<(RecipeCoordinator Coordinator, MessagePanelViewModel Panel)>
+		BuildCoordinatorAsync(Action<IServiceCollection> registerCsvService, ILogger<RecipeCoordinator>? logger = null)
+	{
+		var (coordinator, panel, _) = await BuildCoordinatorWithServicesAsync(registerCsvService, logger);
 		return (coordinator, panel);
 	}
 
 	private static async Task<(RecipeCoordinator Coordinator, MessagePanelViewModel Panel, ServiceProvider Services)>
-		BuildCoordinatorWithServicesAsync(Action<IServiceCollection> registerCsvService)
+		BuildCoordinatorWithServicesAsync(
+			Action<IServiceCollection> registerCsvService,
+			ILogger<RecipeCoordinator>? logger = null)
 	{
 		var configDir = TestConfigLocator.GetConfigDirectory("WithGroups");
 		var configLoadResult = await ConfigFacade.LoadAndValidateAsync(configDir);
@@ -344,7 +384,7 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 			recipeMetadataRegistry,
 			new AppFlows(),
 			panel,
-			NullLogger<RecipeCoordinator>.Instance);
+			logger ?? NullLogger<RecipeCoordinator>.Instance);
 		coordinator.Initialize();
 
 		return (coordinator, panel, services);
@@ -374,5 +414,62 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 		}
 
 		return new Recipe(steps);
+	}
+
+	/// <summary>Ends each file call on a pool thread with no synchronization context.</summary>
+	private sealed class PoolThreadCsvService(CsvFileSerializer csvFileSerializer)
+		: CsvService(csvFileSerializer, NullLogger<CsvService>.Instance)
+	{
+		public int CallsEndedOffTheUiThread { get; private set; }
+
+		public override async Task<Result<Recipe>> LoadAsync(string filePath)
+		{
+			await Task.Delay(1).ConfigureAwait(false);
+			var result = await base.LoadAsync(filePath);
+			CountIfOffTheUiThread();
+			return result;
+		}
+
+		public override async Task<Result> SaveAsync(Recipe recipe, string filePath)
+		{
+			await Task.Delay(1).ConfigureAwait(false);
+			var result = await base.SaveAsync(recipe, filePath);
+			CountIfOffTheUiThread();
+			return result;
+		}
+
+		private void CountIfOffTheUiThread()
+		{
+			if (SynchronizationContext.Current is not AvaloniaSynchronizationContext)
+			{
+				CallsEndedOffTheUiThread++;
+			}
+		}
+	}
+
+	/// <summary>Records, per log call, whether it ran on the UI thread.</summary>
+	private sealed class ContextRecordingLogger : ILogger<RecipeCoordinator>
+	{
+		public List<bool> EntriesOnUiThread { get; } = [];
+
+		public IDisposable? BeginScope<TState>(TState state) where TState : notnull
+		{
+			return null;
+		}
+
+		public bool IsEnabled(LogLevel logLevel)
+		{
+			return true;
+		}
+
+		public void Log<TState>(
+			LogLevel logLevel,
+			EventId eventId,
+			TState state,
+			Exception? exception,
+			Func<TState, Exception?, string> formatter)
+		{
+			EntriesOnUiThread.Add(SynchronizationContext.Current is AvaloniaSynchronizationContext);
+		}
 	}
 }

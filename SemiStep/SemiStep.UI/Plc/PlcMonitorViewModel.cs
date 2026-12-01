@@ -4,6 +4,8 @@ using System.Reactive.Disposables;
 using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
 
+using Microsoft.Extensions.Logging;
+
 using ReactiveUI;
 
 using SemiStep.Core.Plc.State;
@@ -12,6 +14,7 @@ using SemiStep.Core.Recipes.Analysis;
 
 using SemiStep.UI.Coordinator;
 using SemiStep.UI.Localization;
+using SemiStep.UI.MessageService;
 
 namespace SemiStep.UI.Plc;
 
@@ -22,7 +25,9 @@ public sealed class PlcMonitorViewModel : ReactiveObject, IDisposable
 	private readonly RecipeCoordinator _coordinator;
 	private readonly CompositeDisposable _disposables = [];
 	private readonly RecipeMetadataRegistry _recipeMetadataRegistry;
+	private readonly MessagePanelViewModel _messagePanel;
 	private readonly IScheduler _scheduler;
+	private readonly ILogger<PlcMonitorViewModel> _logger;
 	private PlcExecutionInfo _lastInfo = PlcExecutionInfo.Empty;
 	private bool _isLinkConnected;
 	private DateTime _baseUtc;
@@ -30,27 +35,42 @@ public sealed class PlcMonitorViewModel : ReactiveObject, IDisposable
 	public PlcMonitorViewModel(
 		RecipeCoordinator coordinator,
 		RecipeMetadataRegistry recipeMetadataRegistry,
-		IScheduler scheduler)
+		MessagePanelViewModel messagePanel,
+		IScheduler scheduler,
+		ILogger<PlcMonitorViewModel> logger)
 	{
 		_coordinator = coordinator;
 		_recipeMetadataRegistry = recipeMetadataRegistry;
+		_messagePanel = messagePanel;
 		_scheduler = scheduler;
+		_logger = logger;
 		_baseUtc = _scheduler.Now.UtcDateTime;
 		_isLinkConnected = coordinator.IsConnected;
 
+		var executionStateUpdateFailed = new LocalizedText(nameof(Resources.ExecutionStateUpdateFailed));
+		var plcStateUpdateFailed = new LocalizedText(nameof(Resources.PlcStateUpdateFailed));
+		var executionStateGuard = new FaultStreakGuard(_messagePanel, _logger, executionStateUpdateFailed);
+		var interpolationGuard = new FaultStreakGuard(_messagePanel, _logger, executionStateUpdateFailed);
+
 		coordinator.ExecutionState
-			.Subscribe(OnExecutionStateChanged)
+			.Subscribe(
+				info => executionStateGuard.Run(() => OnExecutionStateChanged(info)),
+				exception => ReportAndLog(executionStateUpdateFailed, exception))
 			.DisposeWith(_disposables);
 
 		coordinator.PlcStateChanged
-			.Subscribe(OnPlcStateChanged)
+			.Subscribe(
+				snapshot => Guarded(plcStateUpdateFailed, () => OnPlcStateChanged(snapshot)),
+				exception => ReportAndLog(plcStateUpdateFailed, exception))
 			.DisposeWith(_disposables);
 
 		coordinator.Mutated += OnCoordinatorMutated;
 		_disposables.Add(Disposable.Create(() => coordinator.Mutated -= OnCoordinatorMutated));
 
 		Observable.Interval(TimeSpan.FromSeconds(1), _scheduler)
-			.Subscribe(_ => OnInterpolationTick())
+			.Subscribe(
+				_ => interpolationGuard.Run(OnInterpolationTick),
+				exception => ReportAndLog(executionStateUpdateFailed, exception))
 			.DisposeWith(_disposables);
 
 		RecalculateAll();
@@ -114,6 +134,16 @@ public sealed class PlcMonitorViewModel : ReactiveObject, IDisposable
 	{
 		_disposables.Dispose();
 		GC.SuppressFinalize(this);
+	}
+
+	private void Guarded(LocalizedText context, Action body)
+	{
+		ExceptionReporter.Guard(_messagePanel, _logger, context, body);
+	}
+
+	private void ReportAndLog(LocalizedText context, Exception exception)
+	{
+		ExceptionReporter.ReportAndLog(_messagePanel, _logger, context, exception);
 	}
 
 	private static string FormatTimeSpan(TimeSpan value)

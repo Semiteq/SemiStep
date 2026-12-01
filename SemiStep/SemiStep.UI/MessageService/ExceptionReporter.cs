@@ -9,6 +9,12 @@ internal static class ExceptionReporter
 	public static void ReportAndLog(MessagePanelViewModel panel, ILogger logger, LocalizedText context, Exception exception)
 	{
 		logger.LogError(exception, "{Context}", context.Invariant);
+		Report(panel, context, exception);
+	}
+
+	/// <summary>The panel half of <see cref="ReportAndLog"/>, for a site that logs with its own template.</summary>
+	public static void Report(MessagePanelViewModel panel, LocalizedText context, Exception exception)
+	{
 		panel.ReportError($"{context.Localized}: {exception.Message}");
 	}
 

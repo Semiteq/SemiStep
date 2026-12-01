@@ -359,6 +359,7 @@ public sealed class RecipeCoordinator : IDisposable
 		return TrackVoid(_session.Reset(), new MutationSignal.RecipeReplaced());
 	}
 
+	/// <summary>Call on the UI thread: the awaits resume on it, so the session changes there.</summary>
 	public async Task<Result> LoadRecipeAsync(string filePath)
 	{
 		_logger.LogInformation("Loading recipe from file: {FilePath}", filePath);
@@ -366,22 +367,7 @@ public sealed class RecipeCoordinator : IDisposable
 		var loadResult = await _csvService.LoadAsync(filePath);
 		var result = loadResult.IsFailed
 			? loadResult.ToResult()
-			: await Dispatcher.UIThread.InvokeAsync(() =>
-			{
-				var validateResult = _session.LoadAsCurrentValidated(loadResult.Value);
-				if (validateResult.IsFailed)
-				{
-					return validateResult;
-				}
-
-				_session.MarkSaved();
-
-				// Carry only the CSV load-integrity warning through the return. The structural
-				// analysis reasons already surface via RebuildMessagePanel -> RefreshReasons, so
-				// merging them here would double-count and hide the load warning behind the same
-				// Warning type the viewmodel inspects.
-				return Result.Ok().WithReasons(loadResult.Successes);
-			});
+			: ApplyLoadedRecipe(loadResult);
 
 		if (result.IsFailed)
 		{
@@ -404,6 +390,24 @@ public sealed class RecipeCoordinator : IDisposable
 		return result;
 	}
 
+	private Result ApplyLoadedRecipe(Result<Recipe> loadResult)
+	{
+		var validateResult = _session.LoadAsCurrentValidated(loadResult.Value);
+		if (validateResult.IsFailed)
+		{
+			return validateResult;
+		}
+
+		_session.MarkSaved();
+
+		// Carry only the CSV load-integrity warning through the return. The structural
+		// analysis reasons already surface via RebuildMessagePanel -> RefreshReasons, so
+		// merging them here would double-count and hide the load warning behind the same
+		// Warning type the viewmodel inspects.
+		return Result.Ok().WithReasons(loadResult.Successes);
+	}
+
+	/// <summary>Call on the UI thread: the awaits resume on it, so the session changes there.</summary>
 	public async Task<Result> SaveRecipeAsync(string filePath)
 	{
 		var recipe = _session.Current;
@@ -422,7 +426,7 @@ public sealed class RecipeCoordinator : IDisposable
 		}
 		else
 		{
-			await Dispatcher.UIThread.InvokeAsync(() => _session.MarkSaved(recipe));
+			_session.MarkSaved(recipe);
 			_logger.LogInformation("Saved recipe to {FilePath}", filePath);
 			// Not a step-graph mutation; subscribers refresh window-title / IsDirty / status.
 			DispatchMutation(new MutationSignal.StateRefreshed());
@@ -506,7 +510,7 @@ public sealed class RecipeCoordinator : IDisposable
 			signal.GetType().Name,
 			_session.Current.StepCount);
 
-		// Async file/PLC paths may resume off-thread; the grid sink asserts UI-thread, so marshal explicitly.
+		// PLC paths may resume off-thread; the grid sink asserts UI-thread, so marshal explicitly.
 		if (Dispatcher.UIThread.CheckAccess())
 		{
 			RaiseMutatedSafely(signal);

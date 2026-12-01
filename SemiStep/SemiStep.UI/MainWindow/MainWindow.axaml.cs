@@ -11,6 +11,7 @@ using Avalonia.LogicalTree;
 using ReactiveUI;
 using ReactiveUI.Avalonia;
 
+using SemiStep.UI.Localization;
 using SemiStep.UI.Plc;
 using SemiStep.UI.RecipeFile;
 using SemiStep.UI.ShutdownService;
@@ -224,7 +225,7 @@ internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 		}
 		catch (Exception ex)
 		{
-			viewModel.MessagePanel.ReportError($"{LocalizationResources.ExitFailed}: {ex.Message}");
+			viewModel.ReportAndLog(new LocalizedText(nameof(LocalizationResources.ExitFailed)), ex);
 		}
 	}
 

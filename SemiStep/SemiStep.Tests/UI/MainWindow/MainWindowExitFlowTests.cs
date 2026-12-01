@@ -7,7 +7,10 @@ using Avalonia.Threading;
 
 using AwesomeAssertions;
 
+using Microsoft.Extensions.Logging;
+
 using SemiStep.Tests.Core.Helpers;
+using SemiStep.Tests.Helpers;
 using SemiStep.Tests.UI.Helpers;
 
 using SemiStep.UI.MainWindow;
@@ -114,7 +117,8 @@ public sealed class MainWindowExitFlowTests : IAsyncLifetime
 		// An unshown owner makes ExitConfirmationDialog.ShowDialog(this) throw, standing in for any
 		// fault in the async-void closing path. Without the guard the throw escapes the async void
 		// event handler and crashes the process.
-		var viewModel = _fixture.CreateMainWindowViewModel();
+		var logger = new RecordingLogger<MainWindowViewModel>();
+		var viewModel = _fixture.CreateMainWindowViewModel(logger: logger);
 		try
 		{
 			var window = new MainWindowView { ViewModel = viewModel };
@@ -122,6 +126,8 @@ public sealed class MainWindowExitFlowTests : IAsyncLifetime
 			await window.ShowExitChoiceAsync();
 
 			viewModel.MessagePanel.Entries.Should().ContainSingle(e => e.Severity == MessageSeverity.Error);
+			logger.Snapshot().Should().ContainSingle(entry => entry.Level == LogLevel.Error)
+				.Which.Exception.Should().NotBeNull();
 		}
 		finally
 		{

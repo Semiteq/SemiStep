@@ -8,6 +8,8 @@ using Avalonia.Threading;
 
 using AwesomeAssertions;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 using SemiStep.Core.Plc.State;
 using SemiStep.Tests.Core.Helpers;
 using SemiStep.Tests.UI.Helpers;
@@ -237,7 +239,9 @@ public sealed class ExecutionSlotTests : IAsyncLifetime
 		return new PlcMonitorViewModel(
 			_fixture.Coordinator,
 			_fixture.RecipeMetadataRegistry,
-			scheduler ?? new HistoricalScheduler());
+			_fixture.MessagePanel,
+			scheduler ?? new HistoricalScheduler(),
+			NullLogger<PlcMonitorViewModel>.Instance);
 	}
 
 	private void PushLink(PlcConnectionState link, bool isSyncEnabled)

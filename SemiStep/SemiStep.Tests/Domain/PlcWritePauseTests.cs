@@ -245,7 +245,10 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 		_s7Service.RaiseStateChanged(PlcConnectionState.Disconnected);
 		gate.Release();
 
-		await WaitAsync(() => !_plc.IsSyncEnabled);
+		// The turn-off clears the sync flag before it publishes its reason, so the wait is on the reason.
+		await WaitAsync(() => !_turnOffReasons.IsEmpty);
+		await WaitForOutcomeAsync(PlcReconciliationOutcome.Stale);
+		_plc.IsSyncEnabled.Should().BeFalse();
 		_turnOffReasons.OfType<ComparisonReadsFailedError>().Should().ContainSingle();
 		_s7Service.DeclareLinkLostCallCount.Should().Be(2, "the late failed read is stale and closes nothing");
 	}

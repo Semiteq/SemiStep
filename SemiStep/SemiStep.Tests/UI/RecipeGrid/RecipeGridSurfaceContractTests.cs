@@ -432,15 +432,13 @@ public abstract class RecipeGridSurfaceContractTests : IAsyncLifetime
 		// A single Core re-analysis runs per mutation regardless of how many surfaces subscribe, so the
 		// extra allocation a second subscribed surface adds to one append is that surface's OnMutation
 		// tail: a fresh row view model (size-independent) plus the start-time refresh. The constant
-		// row-VM term cancels in largeDelta - smallDelta, leaving only the start-time refresh's growth.
+		// row-VM term cancels in largeDelta - smallDelta, leaving only the tail's growth with recipe size.
 		//
-		// Incremental refresh formats one row at any recipe size, so the growth is ~0 (measured
-		// deterministically negative: the large sample allocates no more than the small one). A reverted
-		// full-scan tail re-formats every existing row, so the growth jumps to ~(512 - 8) row-formats --
-		// measured ~57 KB and up. The absolute ceiling sits an order of magnitude above the incremental
-		// floor and well below the full-scan regression, so the guard fails loudly on a reverted full
-		// scan (>= ~7x the budget) yet never flakes on the incremental tail. An absolute ceiling, not a
-		// ratio, because the constant row-VM term would otherwise dilute a same-surface ratio.
+		// The incremental tail still grows by about 8 B per row: 3984-4032 B from 8 to 512 rows. A
+		// reverted full-scan tail re-formats every existing row, so the growth jumps to ~(512 - 8)
+		// row-formats -- measured ~57 KB and up. The ceiling sits twice above the incremental floor and far
+		// below the full-scan regression. An absolute ceiling, not a ratio, because the constant row-VM term
+		// would otherwise dilute a same-surface ratio.
 		var perSurfaceTailGrowthBudgetBytes = 8 * 1024;
 		var growth = largeDelta - smallDelta;
 
@@ -452,10 +450,10 @@ public abstract class RecipeGridSurfaceContractTests : IAsyncLifetime
 	}
 
 	// Extra allocation one additional subscribed surface adds to a single append. Both the one- and
-	// two-surface appends run consecutively on the same JIT-warm recipe (two rows apart), so the large,
-	// reproducible per-mutation Core re-analysis cancels in the difference and only its two-row residual
-	// survives -- negligible next to the tail growth this guard watches. The difference is therefore the
-	// second surface's OnMutation tail: a constant fresh row view model plus the start-time refresh.
+	// two-surface appends run on the same recipe a few rows apart, so the large, reproducible per-mutation
+	// Core re-analysis cancels in the difference and only its few-row residual survives -- negligible next
+	// to the tail growth this guard watches. The difference is therefore the second surface's OnMutation
+	// tail: a constant fresh row view model plus the start-time refresh.
 	private long MeasureSecondSurfaceAppendDelta(int seedCount)
 	{
 		Fixture.Coordinator.NewRecipe();
@@ -464,29 +462,38 @@ public abstract class RecipeGridSurfaceContractTests : IAsyncLifetime
 			Fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
 		}
 
-		// Warm the single-surface path, then measure one append with only the fixture's surface.
-		Fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
-		var oneSurfaceAllocation = MeasureAppendAllocation();
+		var oneSurfaceAllocation = MeasureWarmAppendAllocation();
 
 		var secondSurface = CreateSurface(Fixture);
 		secondSurface.Initialize();
-
-		// Warm the two-surface path, then measure one append with both surfaces subscribed.
-		Fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
-		var twoSurfaceAllocation = MeasureAppendAllocation();
-
+		var twoSurfaceAllocation = MeasureWarmAppendAllocation();
 		secondSurface.Dispose();
 
 		return twoSurfaceAllocation - oneSurfaceAllocation;
 	}
 
-	private long MeasureAppendAllocation()
+	// One append allocates the same bytes every time once warm, except for one-off extras: a tier-up of the
+	// JIT on a loaded machine, a cache refilled after a GC, a list growing its array. The minimum of
+	// several samples drops those extras and keeps the steady cost.
+	private long MeasureWarmAppendAllocation()
 	{
-		var before = GC.GetAllocatedBytesForCurrentThread();
-		Fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
-		var after = GC.GetAllocatedBytesForCurrentThread();
+		const int WarmUpAppendCount = 2;
+		const int SampleCount = 5;
 
-		return after - before;
+		for (var i = 0; i < WarmUpAppendCount; i++)
+		{
+			Fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
+		}
+
+		var minimum = long.MaxValue;
+		for (var i = 0; i < SampleCount; i++)
+		{
+			var before = GC.GetAllocatedBytesForCurrentThread();
+			Fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
+			minimum = Math.Min(minimum, GC.GetAllocatedBytesForCurrentThread() - before);
+		}
+
+		return minimum;
 	}
 
 	private void SeedDistinctDurations(int count)

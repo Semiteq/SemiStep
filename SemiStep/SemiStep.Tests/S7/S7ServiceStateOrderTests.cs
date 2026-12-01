@@ -6,6 +6,7 @@ using SemiStep.Core.Plc.Configuration;
 using SemiStep.Core.Plc.S7;
 using SemiStep.Core.Plc.State;
 using SemiStep.Tests.Helpers;
+using SemiStep.Tests.S7.Helpers;
 
 using Xunit;
 
@@ -74,11 +75,11 @@ public sealed class S7ServiceStateOrderTests
 		var configuration = S7ServiceTests.BuildConfiguration(keepAliveIntervalMs: NeverMs, pollingIntervalMs: NeverMs);
 		for (var iteration = 0; iteration < IterationsPerWorker; iteration++)
 		{
-			var (service, _) = S7ServiceTests.BuildService(configuration);
+			var (service, driver) = S7ServiceTests.BuildService(configuration);
 			var observed = new ConcurrentQueue<PlcConnectionState>();
 			service.StateChanged += observed.Enqueue;
 
-			var loss = Task.Run(() => LoseLinkOnceConnected(service));
+			var loss = Task.Run(() => LoseLinkOnceConnected(service, driver, observed));
 			var connect = Task.Run(() => service.ConnectAsync(PlcConnectionSettings.Default));
 			await Task.WhenAll(connect, loss);
 
@@ -93,7 +94,10 @@ public sealed class S7ServiceStateOrderTests
 		}
 	}
 
-	private static void LoseLinkOnceConnected(S7Service service)
+	private static void LoseLinkOnceConnected(
+		S7Service service,
+		FakeS7Driver driver,
+		ConcurrentQueue<PlcConnectionState> observed)
 	{
 		var spinWait = new SpinWait();
 		while (service.State != PlcConnectionState.Connected)
@@ -101,6 +105,10 @@ public sealed class S7ServiceStateOrderTests
 			spinWait.SpinOnce();
 		}
 
-		service.OnConnectionLost();
+		driver.PassRequestDeadline();
+		while (!observed.Contains(PlcConnectionState.Disconnected))
+		{
+			spinWait.SpinOnce();
+		}
 	}
 }

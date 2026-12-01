@@ -201,15 +201,12 @@ exception kept in the log — see the modal-dialog note under "Command-exception
 With this surface typed, the editor no longer shows mixed languages (English loader error next to Russian
 validator error). The **startup** config load — which reads YAML to *establish* the UI culture, so no culture
 exists yet — is now the sole English-by-design surface among the config/recipe/editor operator surfaces
-(the PLC layer keeps two malformed-wire diagnostic edges English by design — the short protocol-version
-read and the codec decode failures — noted in "PLC faults localize by type" below).
+(the PLC layer is typed too, including its malformed-wire edges; see "PLC faults localize by type" below).
 
 Still free-text (deferred to a later wave): the five formula-internal free-text inners (null expression,
 evaluation exception, non-finite, Int32/float overflow), which stay English under `ru` because their inner
 is wrapped in a plain `new Error(text)`. (The style-editor surface is now typed — see "The style-editor
-surface localizes by type" below. PLC is now typed — see "PLC faults localize by type" below —
-except the short protocol-version read and the codec decode failures, which stay English by design as noted
-there; the enable-catch cancellation message is also plain English, settled by slice 6c.)
+surface localizes by type" below. PLC is now typed — see "PLC faults localize by type" below.)
 
 ### PLC faults localize by type
 
@@ -253,20 +250,18 @@ show anyway.
 transport exception message (a socket/timeout string) is not operator-useful, so it rides `.CausedBy(ex)`
 into the result chain and a `_logger.Log(ex, …)` line at the catch (writes at `LogError`, reads at
 `LogWarning`) into the diagnostics log, while the localized headline is what the operator reads. Same shape
-as `RecipeLoadFailedError`. `PlcTransactionExecutor`'s five read/write catches raise it; the exception type
-survives on `Reasons` for future consumers.
+as `RecipeLoadFailedError`. The one guard of `PlcTransactionExecutor` (`GuardAsync`), which every read and write
+runs through, raises it; the exception type survives on `Reasons` for future consumers.
 
-**Producers that stay English by design:** `PlcTransactionExecutor`'s short
-protocol-version read (`"…returned {n} bytes, expected {m}"`) is a malformed-wire diagnostic edge, not an
-operator-actionable fault (still deferred to a future wave). `PlcLifecycleManager`'s enable catch was
-settled by slice 6c: the genuine-cancel arm returns a plain internal `Result.Fail` for a shutdown race,
-deliberately un-typed so it stays out of the localization coverage gate, while the failure arm forwards
-`ex.Message` as before. A third, still deferred: the codec decode failures (`ExecutionStateCodec`
-and `ManagingAreaCodec` return a plain `new Error("…data length …")` on a short read) are still untyped, so
-when the sync pre-check forwards them as its failed outcome (`Errors[0]`) a decode-Fail reaches the
-panel as raw English. This is a malformed-wire diagnostic edge like the short-version read, not an
-operator-actionable fault; typing the codec layer is out of scope for this wave. The two malformed-wire
-edges stay free-text until then.
+**Malformed-wire and enable edges are typed too.** `ProtocolVersionReadIncompleteError(actualBytes,
+expectedBytes)` is the short protocol-version read, and `PlcDataTooShortError(actualLength, expectedLength)` is
+the short read both codecs (`ExecutionStateCodec`, `ManagingAreaCodec`) report; both live in
+`SemiStep.Core/Plc/S7/Protocol/`. `PlcSyncSwitch`'s enable catch returns `SyncEnableCancelledError` for the
+shutdown race and `SyncEnableFailedError(detail)` for a throw, with the exception message as `Detail`.
+`ReconnectTakeUnsubscribedError` is the cause of the sync turn-off when nothing takes a reconnect offer.
+`FileSyncOwnership` refuses with `OwnedByUnknownInstanceError` when the owner record cannot be read and with
+`SyncOwnershipUnavailableError` when the lock file cannot be opened. `RecipeConverter` forwards the registry's
+typed `ActionByIdNotFoundError` and `PropertyNotFoundError`.
 
 ### The published rule (public error surface)
 

@@ -24,8 +24,6 @@ internal sealed class PlcSyncSwitch(
 	ILogger logger,
 	CancellationToken lifetime) : IDisposable
 {
-	internal const string SyncEnableCancelledMessage = "PLC sync enable cancelled";
-
 	private static readonly TimeSpan _disableWriteWaitTimeout = TimeSpan.FromSeconds(5);
 
 	private readonly IS7Connection _connection = connection;
@@ -154,8 +152,21 @@ internal sealed class PlcSyncSwitch(
 		}
 	}
 
-	/// <summary>The version is read before a comparison may start, so a mismatched PLC is never compared or written.</summary>
 	private async Task<Result> TurnOnAsync(PlcConfiguration config)
+	{
+		var result = await ConnectAndCheckVersionAsync(config);
+		if (result.IsFailed)
+		{
+			_logger.LogWarning(
+				"Enabling PLC sync failed: {Errors}",
+				string.Join("; ", result.Errors.Select(error => error.Message)));
+		}
+
+		return result;
+	}
+
+	/// <summary>The version is read before a comparison may start, so a mismatched PLC is never compared or written.</summary>
+	private async Task<Result> ConnectAndCheckVersionAsync(PlcConfiguration config)
 	{
 		_state.TurnOn(() => _syncService.SetSyncEnabled(true));
 		try
@@ -174,13 +185,12 @@ internal sealed class PlcSyncSwitch(
 		catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
 		{
 			RollBack();
-			return Result.Fail(SyncEnableCancelledMessage);
+			return Result.Fail(new SyncEnableCancelledError());
 		}
 		catch (Exception ex)
 		{
 			RollBack();
-			_logger.LogWarning("Enabling PLC sync failed: {Message}", ex.Message);
-			return Result.Fail(ex.Message);
+			return Result.Fail(new SyncEnableFailedError(ex.Message));
 		}
 	}
 

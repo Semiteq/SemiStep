@@ -79,7 +79,7 @@ internal sealed class RecipeConverter(RecipeMetadataRegistry recipeMetadataRegis
 	{
 		intValues.Add(step.ActionKey);
 
-		var actionResult = ResolveAction(step.ActionKey);
+		var actionResult = recipeMetadataRegistry.GetAction(step.ActionKey);
 		if (actionResult.IsFailed)
 		{
 			return actionResult.ToResult();
@@ -111,7 +111,7 @@ internal sealed class RecipeConverter(RecipeMetadataRegistry recipeMetadataRegis
 		}
 
 		var actionKey = data.IntValues[intIndex++];
-		var actionResult = ResolveAction(actionKey);
+		var actionResult = recipeMetadataRegistry.GetAction(actionKey);
 		if (actionResult.IsFailed)
 		{
 			return actionResult.ToResult<Step>();
@@ -211,25 +211,15 @@ internal sealed class RecipeConverter(RecipeMetadataRegistry recipeMetadataRegis
 				return Result.Ok(PropertyValue.FromString(data.StringValues[stringIndex++]));
 
 			default:
-				return Result.Fail($"Unknown property type: {propertyTypeResult.Value}");
+				throw new ArgumentOutOfRangeException(
+					nameof(propertyDef), propertyTypeResult.Value, "Unnamed property type");
 		}
 	}
 
 	private Result<PropertyType> ResolvePropertyType(ActionPropertyDefinition propertyDef)
 	{
 		var propertyDefResult = recipeMetadataRegistry.GetProperty(propertyDef.PropertyTypeId);
-		return propertyDefResult.IsFailed
-			? (Result<PropertyType>)Result.Fail(
-				$"Property type '{propertyDef.PropertyTypeId}' not found in configuration registry")
-			: Result.Ok(PropertyTypeMapping.FromSystemType(propertyDefResult.Value.SystemType));
-	}
-
-	private Result<ActionDefinition> ResolveAction(int actionKey)
-	{
-		var actionResult = recipeMetadataRegistry.GetAction(actionKey);
-		return actionResult.IsFailed
-			? (Result<ActionDefinition>)Result.Fail($"Action with key {actionKey} not found in configuration registry")
-			: Result.Ok(actionResult.Value);
+		return propertyDefResult.Map(definition => PropertyTypeMapping.FromSystemType(definition.SystemType));
 	}
 
 	private static PropertyType? FindArrayWithLeftovers(

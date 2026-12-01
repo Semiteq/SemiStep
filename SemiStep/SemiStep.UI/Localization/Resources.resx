@@ -238,6 +238,27 @@
   <data name="ErrorProtocolVersionMismatch" xml:space="preserve">
     <value>PLC protocol version {0} does not match expected {1}</value>
   </data>
+  <data name="ErrorProtocolVersionReadIncomplete" xml:space="preserve">
+    <value>Protocol version read returned {0} bytes, expected {1}</value>
+  </data>
+  <data name="ErrorReconnectTakeUnsubscribed" xml:space="preserve">
+    <value>Nothing takes the PLC recipe offered on reconnect</value>
+  </data>
+  <data name="ErrorSyncEnableCancelled" xml:space="preserve">
+    <value>PLC sync enable cancelled</value>
+  </data>
+  <data name="ErrorSyncEnableFailed" xml:space="preserve">
+    <value>Could not turn PLC sync on: {0}</value>
+  </data>
+  <data name="ErrorPlcDataTooShort" xml:space="preserve">
+    <value>PLC data length {0} is less than expected {1}</value>
+  </data>
+  <data name="ErrorSyncOwnershipUnavailable" xml:space="preserve">
+    <value>PLC sync is owned by another instance or the lock is unavailable.</value>
+  </data>
+  <data name="ErrorOwnedByUnknownInstance" xml:space="preserve">
+    <value>PLC sync is owned by another instance.</value>
+  </data>
   <data name="ErrorRecipeActive" xml:space="preserve">
     <value>Recipe is being executed on PLC</value>
   </data>

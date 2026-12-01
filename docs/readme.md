@@ -574,15 +574,14 @@ _Сообщение об ошибке соединения с ПЛК в пане
 2026-08-07 12:31:04.402 [INF] SemiStep.Core.Plc.PlcLifecycleManager: PLC reconciliation outcome ConflictRaised: local 12 steps (valid True), PLC 9 steps, committed True, conflict subscriber True
 ```
 
-Поля строки результата: `local N steps` — число шагов рецепта на ПК; `valid` — проходит ли локальный рецепт валидацию (при `False` в ПЛК ничего не записывается); `PLC N steps` — число шагов, прочитанных из ПЛК; `committed` — флаг фиксации рецепта в управляющей области; `conflict subscriber` — подписан ли интерфейс на событие конфликта. У веток `NotCommitted` и `RecipeReadFailed` рецепт из ПЛК не читался, и строка содержит `PLC null steps`. Ветки, на которых неизвестны оба этих значения (`ProtocolVersionMismatch`, `ProtocolVersionCheckFailed`, `ManagingAreaReadFailed`, `TimedOut`, `Faulted`, `Cancelled`), пишут укороченный вариант — только результат и поля `local N steps` и `valid`.
+Поля строки результата: `local N steps` — число шагов рецепта на ПК; `valid` — проходит ли локальный рецепт валидацию (при `False` в ПЛК ничего не записывается); `PLC N steps` — число шагов, прочитанных из ПЛК; `committed` — флаг фиксации рецепта в управляющей области; `conflict subscriber` — подписан ли интерфейс на событие конфликта. У ветки `NotCommitted` рецепт из ПЛК не читался, и строка содержит `PLC null steps`. Ветки, на которых неизвестны оба этих значения (`ProtocolVersionMismatch`, `ProtocolVersionCheckFailed`, `RecipeReadFailed`, `TimedOut`, `Faulted`, `Cancelled`), пишут укороченный вариант — только результат и поля `local N steps` и `valid`.
 
 | Результат                    | Уровень     | Что произошло                                                           |
 | ---------------------------- | ----------- | ----------------------------------------------------------------------- |
 | `ProtocolVersionMismatch`    | Warning     | Версия протокола ПЛК не совпала с ожидаемой; синхронизация выключается  |
 | `ProtocolVersionCheckFailed` | Warning     | Версию протокола не удалось прочитать; неудачное чтение                 |
-| `ManagingAreaReadFailed`     | Warning     | Управляющая область не прочитана; неудачное чтение                      |
 | `NotCommitted`               | Warning     | Рецепт в ПЛК не зафиксирован; рецепт ПК отдан на запись в ПЛК           |
-| `RecipeReadFailed`           | Warning     | Рецепт из ПЛК не прочитан; неудачное чтение                             |
+| `RecipeReadFailed`           | Warning     | Управляющая область или рецепт из ПЛК не прочитаны; неудачное чтение    |
 | `AppliedFromPlc`             | Information | Локальный рецепт был пуст; рецепт загружен из ПЛК                       |
 | `ApplyFromPlcFailed`         | Warning     | Загрузка рецепта из ПЛК не выполнена; синхронизация выключается         |
 | `ConflictRaised`             | Information | Рецепты различаются (раздел 4.2); поднято событие конфликта             |

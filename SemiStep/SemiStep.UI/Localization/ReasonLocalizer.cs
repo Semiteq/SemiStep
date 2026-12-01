@@ -3,6 +3,7 @@
 using FluentResults;
 
 using SemiStep.Core.Configuration;
+using SemiStep.Core.Plc;
 using SemiStep.Core.Plc.S7.Protocol;
 using SemiStep.Core.Plc.Sync;
 using SemiStep.Core.Plc.Sync.Ownership;
@@ -31,6 +32,15 @@ public static class ReasonLocalizer
 			NotConnectedError => Resources.ErrorNotConnected,
 			ProtocolVersionMismatchError error => Format(
 				Resources.ErrorProtocolVersionMismatch, error.Actual, error.Expected),
+			ProtocolVersionReadIncompleteError error => Format(
+				Resources.ErrorProtocolVersionReadIncomplete, error.ActualBytes, error.ExpectedBytes),
+			ReconnectTakeUnsubscribedError => Resources.ErrorReconnectTakeUnsubscribed,
+			SyncEnableCancelledError => Resources.ErrorSyncEnableCancelled,
+			SyncEnableFailedError error => Format(Resources.ErrorSyncEnableFailed, error.Detail),
+			PlcDataTooShortError error => Format(
+				Resources.ErrorPlcDataTooShort, error.ActualLength, error.ExpectedLength),
+			SyncOwnershipUnavailableError => Resources.ErrorSyncOwnershipUnavailable,
+			OwnedByUnknownInstanceError => Resources.ErrorOwnedByUnknownInstance,
 			GridStyleConfigMissingError => Resources.ErrorGridStyleConfigMissing,
 			GridStyleSectionMissingError error => Format(Resources.ErrorGridStyleSectionMissing, error.Section),
 			GridStyleOrientationInvalidError error => Format(

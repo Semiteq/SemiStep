@@ -522,7 +522,7 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		var harness = await BuildHarnessAsync();
 		harness.Session.AppendStep(ValveActionId).IsSuccess.Should().BeTrue();
 
-		var undoCountBefore = harness.Session.UndoCount;
+		var stepBefore = harness.Session.Current.Steps[0];
 
 		harness.Session.UpdateStepForSelectorChange(
 			0,
@@ -532,9 +532,12 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 			columnsToSeed: [DurationColumn])
 			.IsSuccess.Should().BeTrue();
 
-		harness.Session.UndoCount.Should().Be(
-			undoCountBefore + 1,
+		harness.Session.Undo().IsSuccess.Should().BeTrue();
+		harness.Session.Current.Steps[0].Should().Be(stepBefore,
 			"a batched selector change is a single undo unit regardless of how many columns it drops or seeds");
+		harness.Session.Undo().IsSuccess.Should().BeTrue();
+		harness.Session.Current.StepCount.Should().Be(0, "the next undo entry is the append");
+		harness.Session.CanUndo.Should().BeFalse();
 	}
 
 	[Fact]
@@ -590,11 +593,7 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		harness.Session.AppendStep(ValveActionId).IsSuccess.Should().BeTrue();
 		harness.Session.UpdateStepProperty(0, CommentColumn, "first").IsSuccess.Should().BeTrue();
 
-		var undoCountBefore = harness.Session.UndoCount;
-
 		harness.Session.UpdateStepProperty(0, CommentColumn, "second").IsSuccess.Should().BeTrue();
-
-		harness.Session.UndoCount.Should().Be(undoCountBefore + 1, "an ordinary single-property edit is one undo unit");
 
 		harness.Session.Undo().IsSuccess.Should().BeTrue();
 		harness.Session.Current.Steps[0].Properties[new PropertyId(CommentColumn)].AsString()
@@ -676,7 +675,7 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 	#region LoadAsCurrent / LoadAsCurrentValidated
 
 	[Fact]
-	public async Task LoadAsCurrent_ReplacesRecipeAndClearsUndoRedo()
+	public async Task LoadAsCurrentValidated_ReplacesRecipeAndClearsUndoRedo()
 	{
 		var harness = await BuildHarnessAsync();
 		AppendWait(harness, 5f);
@@ -688,7 +687,7 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 
 		var loaded = Recipe.Empty.AppendStep(BuildPauseStep(harness));
 
-		harness.Session.LoadAsCurrent(loaded).IsSuccess.Should().BeTrue();
+		harness.Session.LoadAsCurrentValidated(loaded).IsSuccess.Should().BeTrue();
 
 		harness.Session.Current.StepCount.Should().Be(1);
 		harness.Session.Current.Steps[0].ActionKey.Should().Be(PauseActionId);
@@ -836,26 +835,27 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 	}
 
 	[Fact]
-	public async Task LoadAsCurrent_Success_NotifiesSyncOnceWithPostChangeState()
+	public async Task LoadAsCurrentValidated_Success_NotifiesSyncOnceWithPostChangeState()
 	{
 		var harness = await BuildHarnessAsync();
 		var sync = EnableSync(harness);
 
-		harness.Session.LoadAsCurrent(Recipe.Empty.AppendStep(BuildPauseStep(harness))).IsSuccess
+		harness.Session.LoadAsCurrentValidated(Recipe.Empty.AppendStep(BuildPauseStep(harness))).IsSuccess
 			.Should().BeTrue();
 
 		ShouldHaveSingleNotificationOfCurrentState(harness, sync);
 	}
 
 	[Fact]
-	public async Task LoadAsCurrent_FailedAnalysis_DoesNotNotifySync()
+	public async Task LoadAsCurrentValidated_FailedAnalysis_DoesNotNotifySync()
 	{
 		var harness = await BuildHarnessAsync();
 		AppendWait(harness, 5f);
 		var failingRecipe = BuildRecipeFailingAnalysis(harness);
 		var sync = EnableSync(harness);
 
-		harness.Session.LoadAsCurrent(failingRecipe).IsFailed.Should().BeTrue();
+		harness.Session.LoadAsCurrentValidated(failingRecipe).HasError<MaxLoopNestingDepthExceededError>()
+			.Should().BeTrue();
 
 		sync.NotifyRecipeChangedCalls.Should().BeEmpty();
 	}
@@ -936,8 +936,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 			harness.Session.AppendStep(PauseActionId).IsSuccess.Should().BeTrue();
 		}
 
-		harness.Session.UndoCount.Should().Be(100);
-
 		for (var i = 0; i < 100; i++)
 		{
 			harness.Session.Undo().IsSuccess.Should().BeTrue();
@@ -972,19 +970,19 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 	}
 
 	[Fact]
-	public async Task LoadAsCurrent_Success_SetsDirty()
+	public async Task LoadAsCurrentValidated_Success_SetsDirty()
 	{
 		var harness = await BuildHarnessAsync();
 		harness.Session.MarkSaved();
 
-		harness.Session.LoadAsCurrent(Recipe.Empty.AppendStep(BuildPauseStep(harness))).IsSuccess
+		harness.Session.LoadAsCurrentValidated(Recipe.Empty.AppendStep(BuildPauseStep(harness))).IsSuccess
 			.Should().BeTrue();
 
 		harness.Session.IsDirty.Should().BeTrue();
 	}
 
 	[Fact]
-	public async Task LoadAsCurrent_FailedAnalysis_LeavesRecipeHistoryAndDirtyFlagUnchanged()
+	public async Task LoadAsCurrentValidated_FailedAnalysis_LeavesRecipeHistoryAndDirtyFlagUnchanged()
 	{
 		var harness = await BuildHarnessAsync();
 		var failingRecipe = BuildRecipeFailingAnalysis(harness);
@@ -994,7 +992,7 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		harness.Session.MarkSaved();
 		var snapshotBefore = harness.Session.Snapshot;
 
-		var result = harness.Session.LoadAsCurrent(failingRecipe);
+		var result = harness.Session.LoadAsCurrentValidated(failingRecipe);
 
 		result.HasError<MaxLoopNestingDepthExceededError>().Should().BeTrue();
 		harness.Session.Snapshot.Should().BeSameAs(snapshotBefore);

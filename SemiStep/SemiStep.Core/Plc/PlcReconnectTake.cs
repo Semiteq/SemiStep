@@ -31,7 +31,7 @@ internal sealed class PlcReconnectTake(PlcComparisonState state, PlcSyncSwitch s
 			if (RecipeAvailable is not { } handler)
 			{
 				_logger.LogWarning("Reconnect reconciliation discarded the PLC recipe: nothing subscribes to the take");
-				delivery = Result.Fail("Nothing subscribes to the reconnect take");
+				delivery = Result.Fail(new ReconnectTakeUnsubscribedError());
 			}
 			else
 			{

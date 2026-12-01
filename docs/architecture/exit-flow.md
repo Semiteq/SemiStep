@@ -180,7 +180,7 @@ does on Windows session end.
 
 The teardown follows the order of `PlcLifecycleManager.DisableSync`:
 
-1. `PlcSyncCoordinator.Dispose` cancels the debounce and waits up to 5 s for a started write. Past
+1. `PlcSyncCoordinator.DisposeAsync` cancels the debounce and waits up to 5 s for a started write. Past
    that bound it cancels the write and logs a warning. An edit still in the 1 s debounce is dropped
    on purpose, because only a started write completes. An ordinary close never reaches teardown with
    one: the PLC check at exit sends it first, or the operator chose to close without it.
@@ -191,9 +191,10 @@ The order is explicit because the container disposes singletons in reverse captu
 `PlcLifecycleManager` is captured after the coordinator and the S7 forwards it depends on. Left to the
 container, the lease release and the disconnect would both run before the write wait (probed on
 Microsoft.Extensions.DependencyInjection 11.0.0). The container calls `DisposeAsync` once per
-registration that resolved an instance, so `S7Service` guards its teardown and leaves the `S7Driver`
-it did not create to the container. Sync `Dispose` throws, because `S7Service` and `S7Driver`
-implement only `IAsyncDisposable`.
+registration that resolved an instance, so `S7Service` and `PlcSyncCoordinator` guard their teardown, and
+`S7Service` leaves the `S7Driver` and the `PlcExecutionMonitor` it did not create to the container. Sync
+`Dispose` throws, because `S7Service`, `S7Driver`, `PlcExecutionMonitor` and `PlcSyncCoordinator` implement only
+`IAsyncDisposable`.
 
 A throw is handled differently per step. In step 3 the container's `DisposeAsync` continues past a
 service that throws and rethrows at the end. A throw in step 1 or 2 skips the rest of those steps,

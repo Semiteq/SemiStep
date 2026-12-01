@@ -115,7 +115,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 
 	private static async Task AssertIdenticalOutcomeLoggedAsync(RecordingLogger<PlcLifecycleManager> logger)
 	{
-		var prefix = PlcLifecycleManager.ReconciliationOutcomePrefix;
+		var prefix = PlcReconciliationLog.OutcomePrefix;
 		var outcomeField = nameof(PlcReconciliationResult.Outcome);
 
 		await TestHelpers.WaitUntilAsync(
@@ -426,7 +426,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 	{
 		var (plc, session, s7Service, syncService, converter, logger) = await BuildAsync();
 		var localRecipe = BuildWaitRecipeWithoutCommentKey();
-		session.LoadAsCurrent(localRecipe).IsSuccess.Should().BeTrue();
+		session.LoadAsCurrentValidated(localRecipe).IsSuccess.Should().BeTrue();
 
 		var plcRecipe = RoundTripThroughPlcData(converter, localRecipe);
 
@@ -442,7 +442,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 	{
 		var (plc, session, s7Service, syncService, converter, _) = await BuildAsync();
 		var localRecipe = BuildWaitRecipeWithoutCommentKey();
-		session.LoadAsCurrent(localRecipe).IsSuccess.Should().BeTrue();
+		session.LoadAsCurrentValidated(localRecipe).IsSuccess.Should().BeTrue();
 
 		var roundTrip = RoundTripThroughPlcData(converter, localRecipe);
 		var plcRecipe = Recipe.Empty.AppendStep(
@@ -477,7 +477,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 			new Step(WaitActionId, [])
 				.WithProperty(RecipeTestDriver.StepDurationColumn, PropertyValue.FromFloat(10f))
 				.WithProperty(CommentKey, PropertyValue.FromInt(5)));
-		session.LoadAsCurrent(localRecipe).IsSuccess.Should().BeTrue();
+		session.Apply(localRecipe).IsSuccess.Should().BeTrue();
 		var plcRecipe = RoundTripThroughPlcData(converter, BuildWaitRecipeWithoutCommentKey());
 
 		var conflict = await ReconcileAndReportConflictAsync(plc, s7Service, syncService, plcRecipe);
@@ -494,7 +494,7 @@ public sealed class PlcLifecycleManagerReconnectTests
 	{
 		var (plc, session, s7Service, syncService, converter, _) = await BuildAsync();
 		var localRecipe = BuildWaitRecipeWithoutCommentKey();
-		session.LoadAsCurrent(localRecipe).IsSuccess.Should().BeTrue();
+		session.LoadAsCurrentValidated(localRecipe).IsSuccess.Should().BeTrue();
 
 		var roundTrip = RoundTripThroughPlcData(converter, localRecipe);
 		var plcRecipe = Recipe.Empty.AppendStep(

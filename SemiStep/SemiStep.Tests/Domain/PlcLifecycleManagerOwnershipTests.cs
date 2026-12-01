@@ -210,9 +210,9 @@ public sealed class PlcLifecycleManagerOwnershipTests
 
 		result.IsFailed.Should().BeTrue(
 			"a lifetime cancel landing mid-handshake must fail EnableSync via the genuine-cancel branch");
-		result.Errors[0].Message.Should().Be(PlcLifecycleManager.SyncEnableCancelledMessage,
-			"the genuine-cancel branch must surface its own message, not the generic failure path's "
-			+ "forwarded exception message; this is the only observable state that discriminates the two catch arms");
+		result.Errors[0].Should().BeOfType<SyncEnableCancelledError>(
+			"the genuine-cancel branch must surface its own error, not the generic failure path's "
+			+ "forwarded exception; this is the only observable state that discriminates the two catch arms");
 		ownership.LastLease.Should().NotBeNull();
 		ownership.LastLease!.DisposeCallCount.Should().Be(1,
 			"the genuine-cancel branch must release the ownership lease exactly once");

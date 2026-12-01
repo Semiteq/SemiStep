@@ -56,8 +56,6 @@ public sealed class RecipeSession(
 
 	public bool CanUndo => _history.UndoCount > 0;
 
-	internal int UndoCount => _history.UndoCount;
-
 	public bool CanRedo => _history.CanRedo;
 
 	public Result Apply(Recipe newRecipe)
@@ -154,7 +152,7 @@ public sealed class RecipeSession(
 	/// Loads a recipe that already passed <see cref="LoadAsCurrentValidated"/> as a fresh editing session
 	/// with cleared undo history; a recipe that fails analysis changes nothing.
 	/// </summary>
-	public Result LoadAsCurrent(Recipe recipe)
+	private Result LoadAsCurrent(Recipe recipe)
 	{
 		var snapshot = _analyzer.Analyze(recipe);
 		if (snapshot.IsFailed)

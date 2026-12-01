@@ -4,7 +4,9 @@ using FluentResults;
 
 using SemiStep.Core.Plc;
 using SemiStep.Core.Plc.Configuration;
+using SemiStep.Core.Plc.S7.Protocol;
 using SemiStep.Core.Plc.State;
+using SemiStep.Core.Plc.Sync;
 using SemiStep.Core.Recipes;
 
 namespace SemiStep.Tests.Helpers;
@@ -52,12 +54,13 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 	public event Action<PlcConnectionState>? StateChanged;
 
 	/// <summary>
-	/// When set, <see cref="ReadManagingAreaAsync"/> returns this value instead of a failure.
+	/// The managing area <see cref="ReadRecipeFromPlcAsync"/> reads first, as the real executor does: null fails the
+	/// read, an uncommitted area returns <see cref="RecipeNotCommittedError"/>.
 	/// </summary>
 	public PlcManagingAreaState? ManagingAreaToReturn { get; set; }
 
 	/// <summary>
-	/// When set, <see cref="ReadRecipeFromPlcAsync"/> returns this recipe instead of a failure.
+	/// When set, <see cref="ReadRecipeFromPlcAsync"/> returns this recipe for a committed managing area.
 	/// </summary>
 	public Recipe? RecipeToReturn { get; set; }
 
@@ -76,8 +79,8 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 	public bool ProtocolVersionReadShouldThrowCanceled { get; set; }
 
 	/// <summary>
-	/// When set, <see cref="ReadManagingAreaAsync"/> awaits this gate (observing the token) before
-	/// returning. Lets a test suspend reconnect reconciliation at the managing-area read and cancel
+	/// When set, the managing-area step of <see cref="ReadRecipeFromPlcAsync"/> awaits this gate (observing the
+	/// token). Lets a test suspend reconnect reconciliation at the managing-area read and cancel
 	/// the token mid-wait to prove the read is interrupted rather than polled.
 	/// </summary>
 	public ReadGate? ManagingAreaReadGate { get; set; }
@@ -95,7 +98,7 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 	/// <summary>When set, <see cref="ConnectAsync"/> awaits this gate before it reports the connect.</summary>
 	public ReadGate? ConnectGate { get; set; }
 
-	/// <summary>When set, <see cref="ReadManagingAreaAsync"/> throws it, standing in for a comparison that throws.</summary>
+	/// <summary>When set, <see cref="ReadRecipeFromPlcAsync"/> throws it, standing in for a comparison that throws.</summary>
 	public Exception? ManagingAreaReadException { get; set; }
 
 	/// <summary>Number of times <see cref="DeclareLinkLost"/> was called.</summary>
@@ -163,18 +166,18 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 			: Task.CompletedTask;
 	}
 
-	/// <summary>Number of times <see cref="ReadManagingAreaAsync"/> was called.</summary>
+	/// <summary>Number of managing-area reads, one per <see cref="ReadRecipeFromPlcAsync"/> call.</summary>
 	public int ReadManagingAreaCallCount { get; private set; }
 
-	/// <summary>Number of times <see cref="ReadRecipeFromPlcAsync"/> was called.</summary>
+	/// <summary>Number of <see cref="ReadRecipeFromPlcAsync"/> calls that found a committed managing area.</summary>
 	public int ReadRecipeFromPlcCallCount { get; private set; }
 
 	private readonly TaskCompletionSource _recipeReadReached = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-	/// <summary>Completes the first time <see cref="ReadRecipeFromPlcAsync"/> is entered.</summary>
+	/// <summary>Completes the first time <see cref="ReadRecipeFromPlcAsync"/> reaches the recipe data.</summary>
 	public Task RecipeReadReached => _recipeReadReached.Task;
 
-	public Task<Result<PlcManagingAreaState>> ReadManagingAreaAsync(CancellationToken ct = default)
+	public async Task<Result<Recipe>> ReadRecipeFromPlcAsync(CancellationToken ct = default)
 	{
 		ct.ThrowIfCancellationRequested();
 
@@ -185,32 +188,27 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 			throw ManagingAreaReadException;
 		}
 
-		return ManagingAreaReadGate is not null
-			? GateThenReadManagingAreaAsync(ManagingAreaReadGate, ct)
-			: Task.FromResult(BuildManagingAreaResult());
-	}
+		if (ManagingAreaReadGate is not null)
+		{
+			await ManagingAreaReadGate.WaitAsync(ManagingAreaReadIgnoresCancellation ? CancellationToken.None : ct);
+		}
 
-	private async Task<Result<PlcManagingAreaState>> GateThenReadManagingAreaAsync(ReadGate gate, CancellationToken ct)
-	{
-		await gate.WaitAsync(ManagingAreaReadIgnoresCancellation ? CancellationToken.None : ct);
-		return BuildManagingAreaResult();
-	}
+		if (ManagingAreaToReturn is null)
+		{
+			return Result.Fail<Recipe>(new NotConnectedError());
+		}
 
-	private Result<PlcManagingAreaState> BuildManagingAreaResult()
-	{
-		return ManagingAreaToReturn is not null ? Result.Ok(ManagingAreaToReturn) : Result.Fail<PlcManagingAreaState>("Not connected");
-	}
-
-	public Task<Result<Recipe>> ReadRecipeFromPlcAsync(CancellationToken ct = default)
-	{
-		ct.ThrowIfCancellationRequested();
+		if (!ManagingAreaToReturn.Committed)
+		{
+			return Result.Fail<Recipe>(new RecipeNotCommittedError());
+		}
 
 		ReadRecipeFromPlcCallCount++;
 		_recipeReadReached.TrySetResult();
 
 		return RecipeToReturn is not null
-			? Task.FromResult(Result.Ok(RecipeToReturn))
-			: Task.FromResult(Result.Fail<Recipe>("Not connected"));
+			? Result.Ok(RecipeToReturn)
+			: Result.Fail<Recipe>(new NotConnectedError());
 	}
 
 	/// <summary>Number of times <see cref="ReadProtocolVersionAsync"/> was called.</summary>

@@ -14,7 +14,7 @@ namespace SemiStep.Core.Plc.Sync;
 /// Runs every change of <see cref="PlcSyncState"/> under the state lock and emits its snapshot and fault under the
 /// emission gate. <see cref="PlcSyncAttemptRunner"/> runs the attempts.
 /// </summary>
-internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
+internal sealed class PlcSyncCoordinator : IPlcSyncService, IAsyncDisposable
 {
 	private static readonly TimeSpan _disposeWaitTimeout = TimeSpan.FromSeconds(5);
 
@@ -157,7 +157,7 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 		}
 	}
 
-	public void Dispose()
+	public async ValueTask DisposeAsync()
 	{
 		if (UnderStateLock(state => state.BeginDispose()) is not (var currentAttempt, var taskToWait))
 		{
@@ -166,7 +166,7 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 
 		_runEndSubscription.Dispose();
 		currentAttempt?.Cancel();
-		if (!SyncTaskEndedWithinDisposeBound(taskToWait))
+		if (!await SyncTaskEndedWithinDisposeBoundAsync(taskToWait))
 		{
 			_logger.LogWarning(
 				"Sync attempt did not complete within {Timeout} during disposal; cancelling it",
@@ -219,7 +219,7 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 	}
 
 	/// <summary>A cancelled or faulted attempt task counts as ended; only the timeout says it still runs.</summary>
-	private bool SyncTaskEndedWithinDisposeBound(Task? taskToWait)
+	private async Task<bool> SyncTaskEndedWithinDisposeBoundAsync(Task? taskToWait)
 	{
 		if (taskToWait is null)
 		{
@@ -228,13 +228,18 @@ internal sealed class PlcSyncCoordinator : IPlcSyncService, IDisposable
 
 		try
 		{
-			return taskToWait.Wait(_disposeWaitTimeout);
+			await taskToWait.WaitAsync(_disposeWaitTimeout);
+			return true;
 		}
-		catch (AggregateException ex) when (ex.Flatten().InnerExceptions.All(e => e is OperationCanceledException))
+		catch (TimeoutException)
+		{
+			return false;
+		}
+		catch (OperationCanceledException)
 		{
 			return true;
 		}
-		catch (AggregateException ex)
+		catch (Exception ex)
 		{
 			_logger.LogWarning(ex, "Sync task did not complete cleanly during disposal");
 			return true;

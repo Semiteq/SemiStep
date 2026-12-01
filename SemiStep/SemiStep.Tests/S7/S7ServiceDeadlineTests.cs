@@ -34,7 +34,7 @@ public sealed class S7ServiceDeadlineTests
 		await service.ConnectAsync(server.Settings).WaitAsync(_hangGuard, TestContext.Current.CancellationToken);
 		var stopwatch = Stopwatch.StartNew();
 
-		var result = await service.ReadManagingAreaAsync(TestContext.Current.CancellationToken)
+		var result = await service.ReadRecipeFromPlcAsync(TestContext.Current.CancellationToken)
 			.WaitAsync(_hangGuard, TestContext.Current.CancellationToken);
 
 		stopwatch.Elapsed.Should().BeLessThan(_deadline + _deadlineMargin);

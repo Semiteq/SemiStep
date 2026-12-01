@@ -142,13 +142,8 @@ internal sealed class PlcComparisonAnswers(
 	{
 		try
 		{
-			var managingArea = await _reader.ReadManagingAreaAsync(ct);
-			if (managingArea.IsFailed)
-			{
-				return managingArea.ToResult<Recipe>();
-			}
-
-			return managingArea.Value.Committed ? await _reader.ReadRecipeFromPlcAsync(ct) : Result.Ok(Recipe.Empty);
+			var read = await _reader.ReadRecipeFromPlcAsync(ct);
+			return read.HasError<RecipeNotCommittedError>() ? Result.Ok(Recipe.Empty) : read;
 		}
 		catch (OperationCanceledException ex)
 		{

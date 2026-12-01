@@ -16,8 +16,7 @@ internal sealed class ManagingAreaCodec(ManagingDbLayout layout)
 	{
 		if (data.Length < _layout.TotalSize)
 		{
-			return Result.Fail(
-				$"Data length {data.Length} is less than expected {_layout.TotalSize}");
+			return Result.Fail(new PlcDataTooShortError(data.Length, _layout.TotalSize));
 		}
 
 		var committed = data[_layout.CommittedOffset] != 0;

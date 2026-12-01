@@ -49,6 +49,7 @@ internal sealed class S7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 		_logger = logger;
 		_stateChanges = new ConnectionStateChangeQueue(logger);
 		_s7Driver.RequestDeadlinePassed += OnRequestDeadlinePassed;
+		_plcExecutionMonitor.ConnectionLost += OnExecutionMonitorConnectionLost;
 	}
 
 	/// <summary>A set can return before subscribers see the new state, while another thread delivers an earlier one.</summary>
@@ -84,8 +85,8 @@ internal sealed class S7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 		}
 
 		_s7Driver.RequestDeadlinePassed -= OnRequestDeadlinePassed;
+		_plcExecutionMonitor.ConnectionLost -= OnExecutionMonitorConnectionLost;
 		await DisconnectAsync();
-		_plcExecutionMonitor.Dispose();
 	}
 
 	public bool IsConnected => State == PlcConnectionState.Connected;
@@ -152,42 +153,21 @@ internal sealed class S7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 		_logger.LogInformation("Disconnected from PLC");
 	}
 
-	public async Task<Result<PlcManagingAreaState>> ReadManagingAreaAsync(CancellationToken ct = default)
+	public Task<Result<Recipe>> ReadRecipeFromPlcAsync(CancellationToken ct = default)
 	{
-		var result = await _plcTransactionExecutor.ReadManagingAreaAsync(ct);
-		if (result.IsFailed)
-		{
-			_logger.LogWarning("Failed to read managing area from PLC: {Reason}", result.Errors.Count > 0 ? result.Errors[0].Message : "(no message)");
-			return result.ToResult<PlcManagingAreaState>();
-		}
-		return result;
+		return _plcTransactionExecutor.ReadRecipeFromPlcAsync(ct);
 	}
 
-	public async Task<Result<Recipe>> ReadRecipeFromPlcAsync(CancellationToken ct = default)
+	public Task<Result<int>> ReadProtocolVersionAsync(CancellationToken ct = default)
 	{
-		var result = await _plcTransactionExecutor.ReadRecipeFromPlcAsync(ct);
-		if (result.IsFailed)
-		{
-			_logger.LogWarning("Failed to read recipe from PLC: {Reason}", result.Errors.Count > 0 ? result.Errors[0].Message : "(no message)");
-		}
-		return result;
+		return _plcTransactionExecutor.ReadProtocolVersionAsync(ct);
 	}
 
-	public async Task<Result<int>> ReadProtocolVersionAsync(CancellationToken ct = default)
-	{
-		var result = await _plcTransactionExecutor.ReadProtocolVersionAsync(ct);
-		if (result.IsFailed)
-		{
-			_logger.LogWarning("Failed to read protocol version from PLC: {Reason}", result.Errors.Count > 0 ? result.Errors[0].Message : "(no message)");
-		}
-		return result;
-	}
-
-	internal void OnConnectionLost()
+	private async Task OnConnectionLostAsync()
 	{
 		if (TryMarkLinkLost())
 		{
-			CompleteLinkLoss();
+			await CompleteLinkLossAsync();
 		}
 	}
 
@@ -206,12 +186,12 @@ internal sealed class S7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 		}
 	}
 
-	private void CompleteLinkLoss()
+	private async Task CompleteLinkLossAsync()
 	{
 		_stateChanges.Deliver();
 
 		_ = StopKeepAlive();
-		_plcExecutionMonitor.Stop();
+		await _plcExecutionMonitor.StopAsync();
 		_logger.LogWarning("PLC connection lost");
 
 		StartReconnectLoop();
@@ -219,7 +199,7 @@ internal sealed class S7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 
 	public void DeclareLinkLost()
 	{
-		// The caller can be a StateChanged subscriber, and OnConnectionLost raises StateChanged synchronously.
+		// The caller can be a StateChanged subscriber, and the link loss raises StateChanged synchronously.
 		_ = Task.Run(CloseAndDeclareLinkLostAsync).ContinueWith(
 			task => _logger.LogError(task.Exception, "Declaring PLC link loss after a failed read failed"),
 			CancellationToken.None,
@@ -241,15 +221,25 @@ internal sealed class S7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 		}
 		finally
 		{
-			CompleteLinkLoss();
+			await CompleteLinkLossAsync();
 		}
 	}
 
 	private void OnRequestDeadlinePassed()
 	{
-		// The timed-out request can be the execution poll, and OnConnectionLost waits for that poll to stop.
-		_ = Task.Run(OnConnectionLost).ContinueWith(
+		// The timed-out request can be the execution poll, and the link loss waits for that poll to stop.
+		_ = Task.Run(OnConnectionLostAsync).ContinueWith(
 			task => _logger.LogError(task.Exception, "Declaring PLC link loss after a passed transport deadline failed"),
+			CancellationToken.None,
+			TaskContinuationOptions.OnlyOnFaulted,
+			TaskScheduler.Default);
+	}
+
+	/// <summary>The poll loop has ended before it raises the event, so the link loss finds no poll to wait for.</summary>
+	private void OnExecutionMonitorConnectionLost()
+	{
+		_ = OnConnectionLostAsync().ContinueWith(
+			task => _logger.LogError(task.Exception, "Declaring PLC link loss after a failed execution poll failed"),
 			CancellationToken.None,
 			TaskContinuationOptions.OnlyOnFaulted,
 			TaskScheduler.Default);
@@ -277,7 +267,7 @@ internal sealed class S7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 			State = PlcConnectionState.Connected;
 			_logger.LogInformation("Connected to PLC at {IpAddress}", settings.IpAddress);
 
-			_plcExecutionMonitor.Start();
+			await _plcExecutionMonitor.StartAsync();
 			StartKeepAlive();
 		}
 		catch (Exception ex)
@@ -340,7 +330,7 @@ internal sealed class S7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 			catch (Exception ex)
 			{
 				_logger.LogWarning("Keep-alive probe failed, connection assumed lost: {Message}", ex.Message);
-				OnConnectionLost();
+				await OnConnectionLostAsync();
 
 				return;
 			}

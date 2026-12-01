@@ -221,10 +221,10 @@ public sealed class PlcSyncCoordinatorTests
 	}
 
 	[Fact]
-	public void Dispose_PreventsSubsequentNotifications()
+	public async Task Dispose_PreventsSubsequentNotifications()
 	{
 		var (coordinator, _, _) = Build(connected: false);
-		coordinator.Dispose();
+		await coordinator.DisposeAsync();
 
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: false);
 

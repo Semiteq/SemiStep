@@ -79,7 +79,7 @@ public sealed class RecipeSessionSelectorSeedIntegrationTests
 				.Add(new PropertyId("mode"), PropertyValue.FromInt(2))
 				.Add(new PropertyId("a"), PropertyValue.FromFloat(5f))
 				.Add(new PropertyId("b"), PropertyValue.FromFloat(10f)));
-		session.LoadAsCurrent(Recipe.Empty.AppendStep(step)).IsSuccess.Should().BeTrue();
+		session.LoadAsCurrentValidated(Recipe.Empty.AppendStep(step)).IsSuccess.Should().BeTrue();
 
 		var result = session.UpdateStepForSelectorChange(
 			0,

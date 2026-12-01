@@ -308,13 +308,13 @@ public sealed class PlcTransactionExecutorTests
 	}
 
 	[Fact]
-	public async Task ReadManagingAreaAsync_DriverDroppedPlcInstance_ReturnsNotConnectedError()
+	public async Task ReadRecipeFromPlcAsync_DriverDroppedPlcInstance_ReturnsNotConnectedError()
 	{
 		var (executor, transport) = BuildExecutor();
 		var managingDb = BuildTestConfiguration().Layout.ManagingDb;
 		transport.SetReadResponseForDb(managingDb.DbNumber, (_, _) => throw new DriverNotConnectedException());
 
-		var result = await executor.ReadManagingAreaAsync(TestContext.Current.CancellationToken);
+		var result = await executor.ReadRecipeFromPlcAsync(TestContext.Current.CancellationToken);
 
 		result.HasError<NotConnectedError>().Should().BeTrue();
 		result.HasError<PlcCommandFailedError>().Should().BeFalse();

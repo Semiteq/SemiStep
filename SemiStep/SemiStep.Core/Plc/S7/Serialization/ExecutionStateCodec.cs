@@ -3,6 +3,7 @@
 using FluentResults;
 
 using SemiStep.Core.Plc.Configuration.Memory;
+using SemiStep.Core.Plc.S7.Protocol;
 using SemiStep.Core.Plc.State;
 
 namespace SemiStep.Core.Plc.S7.Serialization;
@@ -14,8 +15,7 @@ internal sealed class ExecutionStateCodec(ExecutionDbLayout layout)
 	public Result<PlcExecutionInfo> Decode(byte[] data)
 	{
 		return data.Length < _layout.TotalSize
-			? (Result<PlcExecutionInfo>)Result.Fail(
-				$"Execution state data length {data.Length} is less than expected {_layout.TotalSize}")
+			? Result.Fail<PlcExecutionInfo>(new PlcDataTooShortError(data.Length, _layout.TotalSize))
 			: Result.Ok(new PlcExecutionInfo(
 			RecipeActive: data[_layout.RecipeActiveOffset] != 0 ||
 						  data[_layout.RecipeActiveOffset + 1] != 0,

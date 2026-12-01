@@ -88,7 +88,7 @@ public sealed class PlcSyncCoordinatorWriteTokenTests
 
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
 		await hold.Reached.WaitAsync(_waitTimeout, TestToken);
-		var disposeTask = Task.Run(coordinator.Dispose, TestToken);
+		var disposeTask = Task.Run(() => coordinator.DisposeAsync().AsTask(), TestToken);
 		await Task.Delay(_disposeBlockProbe, TestToken);
 
 		disposeTask.IsCompleted.Should().BeFalse("Dispose must wait for the write in flight");
@@ -122,7 +122,7 @@ public sealed class PlcSyncCoordinatorWriteTokenTests
 
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
 		await hold.Reached.WaitAsync(_waitTimeout, TestToken);
-		await Task.Run(coordinator.Dispose, TestToken).WaitAsync(_disposeBoundWait, TestToken);
+		await Task.Run(() => coordinator.DisposeAsync().AsTask(), TestToken).WaitAsync(_disposeBoundWait, TestToken);
 
 		hold.HeldToken.IsCancellationRequested.Should().BeTrue("Dispose cancels the write once its bound expires");
 		hold.Release();

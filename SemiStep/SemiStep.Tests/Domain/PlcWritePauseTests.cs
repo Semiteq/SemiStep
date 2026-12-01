@@ -237,14 +237,14 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 	{
 		await EnableAsync();
 
-		for (var attempt = 1; attempt <= PlcLifecycleManager.FailedComparisonLimit; attempt++)
+		for (var attempt = 1; attempt <= PlcComparisonState.FailedComparisonLimit; attempt++)
 		{
 			await CompareAsync(() => _s7Service.DeclareLinkLostCallCount == attempt || !_plc.IsSyncEnabled);
 		}
 
 		await WaitAsync(() => !_plc.IsSyncEnabled && !_turnOffReasons.IsEmpty);
 		_turnOffReasons.OfType<ComparisonReadsFailedError>().Should().ContainSingle();
-		_s7Service.DeclareLinkLostCallCount.Should().Be(PlcLifecycleManager.FailedComparisonLimit - 1,
+		_s7Service.DeclareLinkLostCallCount.Should().Be(PlcComparisonState.FailedComparisonLimit - 1,
 			"the third failure turns sync off instead of reconnecting");
 	}
 
@@ -523,7 +523,7 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 		var openedRecipe = RecipeStubs.WithSteps(WaitActionId, 1);
 		_plc.ReconnectRecipeAvailable += recipe =>
 		{
-			_session.LoadAsCurrent(openedRecipe).IsSuccess.Should().BeTrue();
+			_session.LoadAsCurrentValidated(openedRecipe).IsSuccess.Should().BeTrue();
 			_session.MarkSaved();
 			_plc.ApplyRecipeFromPlc(recipe, isAppFlowRunning: false);
 		};
@@ -743,7 +743,7 @@ public sealed class PlcWritePauseTests : IAsyncLifetime
 	private Task WaitForOutcomeAsync(PlcReconciliationOutcome outcome)
 	{
 		return WaitAsync(() => _logger.Snapshot().Any(entry =>
-			entry.Message.StartsWith(PlcLifecycleManager.ReconciliationOutcomePrefix, StringComparison.Ordinal)
+			entry.Message.StartsWith(PlcReconciliationLog.OutcomePrefix, StringComparison.Ordinal)
 			&& outcome.Equals(entry.Properties.GetValueOrDefault(nameof(PlcReconciliationResult.Outcome)))));
 	}
 

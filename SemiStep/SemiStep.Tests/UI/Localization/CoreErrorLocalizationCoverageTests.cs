@@ -3,6 +3,7 @@
 using FluentResults;
 
 using SemiStep.Core.Configuration;
+using SemiStep.Core.Plc;
 using SemiStep.Core.Plc.S7.Protocol;
 using SemiStep.Core.Plc.Sync;
 using SemiStep.Core.Plc.Sync.Ownership;
@@ -34,6 +35,20 @@ public sealed class CoreErrorLocalizationCoverageTests
 			new NotConnectedError(),
 		[typeof(ProtocolVersionMismatchError)] =
 			new ProtocolVersionMismatchError(2, 1),
+		[typeof(ProtocolVersionReadIncompleteError)] =
+			new ProtocolVersionReadIncompleteError(2, 4),
+		[typeof(PlcDataTooShortError)] =
+			new PlcDataTooShortError(3, 18),
+		[typeof(ReconnectTakeUnsubscribedError)] =
+			new ReconnectTakeUnsubscribedError(),
+		[typeof(SyncEnableCancelledError)] =
+			new SyncEnableCancelledError(),
+		[typeof(SyncEnableFailedError)] =
+			new SyncEnableFailedError("connection refused"),
+		[typeof(SyncOwnershipUnavailableError)] =
+			new SyncOwnershipUnavailableError(),
+		[typeof(OwnedByUnknownInstanceError)] =
+			new OwnedByUnknownInstanceError(),
 		[typeof(GridStyleConfigMissingError)] =
 			new GridStyleConfigMissingError(),
 		[typeof(GridStyleSectionMissingError)] =

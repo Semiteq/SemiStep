@@ -18,7 +18,7 @@ namespace SemiStep.Tests.S7;
 [Trait("Component", "S7")]
 [Trait("Area", "SyncCoordinator")]
 [Trait("Category", "Unit")]
-public sealed class PlcSyncCoordinatorRunEndTests : IDisposable
+public sealed class PlcSyncCoordinatorRunEndTests : IAsyncDisposable
 {
 	private const int PrecheckRead = 1;
 	private const int LastReadOfTransaction = 2;
@@ -40,9 +40,9 @@ public sealed class PlcSyncCoordinatorRunEndTests : IDisposable
 
 	private static CancellationToken TestToken => TestContext.Current.CancellationToken;
 
-	public void Dispose()
+	public ValueTask DisposeAsync()
 	{
-		_coordinator.Dispose();
+		return _coordinator.DisposeAsync();
 	}
 
 	[Fact]

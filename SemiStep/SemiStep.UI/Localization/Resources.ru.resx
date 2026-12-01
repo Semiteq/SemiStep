@@ -238,6 +238,27 @@
   <data name="ErrorProtocolVersionMismatch" xml:space="preserve">
     <value>Версия протокола ПЛК {0} не соответствует ожидаемой {1}</value>
   </data>
+  <data name="ErrorProtocolVersionReadIncomplete" xml:space="preserve">
+    <value>Чтение версии протокола вернуло байт: {0}, ожидалось {1}</value>
+  </data>
+  <data name="ErrorReconnectTakeUnsubscribed" xml:space="preserve">
+    <value>Рецепт из ПЛК, предложенный при переподключении, некому принять</value>
+  </data>
+  <data name="ErrorSyncEnableCancelled" xml:space="preserve">
+    <value>Включение синхронизации с ПЛК отменено</value>
+  </data>
+  <data name="ErrorSyncEnableFailed" xml:space="preserve">
+    <value>Не удалось включить синхронизацию с ПЛК: {0}</value>
+  </data>
+  <data name="ErrorPlcDataTooShort" xml:space="preserve">
+    <value>Длина данных ПЛК {0} меньше ожидаемой {1}</value>
+  </data>
+  <data name="ErrorSyncOwnershipUnavailable" xml:space="preserve">
+    <value>Синхронизацией с ПЛК владеет другой экземпляр, или файл блокировки недоступен.</value>
+  </data>
+  <data name="ErrorOwnedByUnknownInstance" xml:space="preserve">
+    <value>Синхронизацией с ПЛК владеет другой экземпляр.</value>
+  </data>
   <data name="ErrorRecipeActive" xml:space="preserve">
     <value>Рецепт выполняется на ПЛК</value>
   </data>

@@ -7,7 +7,6 @@ internal enum PlcReconciliationOutcome
 {
 	ProtocolVersionMismatch,
 	ProtocolVersionCheckFailed,
-	ManagingAreaReadFailed,
 	NotCommitted,
 	RecipeReadFailed,
 	AppliedFromPlc,

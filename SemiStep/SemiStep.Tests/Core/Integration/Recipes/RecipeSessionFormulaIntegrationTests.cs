@@ -36,8 +36,7 @@ public sealed class RecipeSessionFormulaIntegrationTests
 	{
 		var harness = BuildHarness();
 		harness.SeedConsistentRampStep();
-
-		var undoBefore = harness.Session.UndoCount;
+		var stepBefore = harness.Session.Current.Steps[0];
 
 		var result = harness.Session.UpdateStepProperty(0, Task, "900");
 
@@ -46,8 +45,10 @@ public sealed class RecipeSessionFormulaIntegrationTests
 		// (900 - 500) / 10 * 60 = 2400
 		step.Properties[new PropertyId(StepDuration)].AsFloat().Should().BeApproximately(2400f, 0.001f);
 
-		harness.Session.UndoCount.Should().Be(undoBefore + 1,
+		harness.Session.Undo().IsSuccess.Should().BeTrue();
+		harness.Session.Current.Steps[0].Should().Be(stepBefore,
 			"one user edit + recalc collapses into one undo unit");
+		ShouldHoldOnlyTheSeedUndoEntry(harness);
 	}
 
 	[Fact]
@@ -57,7 +58,6 @@ public sealed class RecipeSessionFormulaIntegrationTests
 		harness.SeedRampStep(task: 700f, initialValue: 500f, speed: 0f, stepDuration: 600f);
 
 		var stepBefore = harness.Session.Current.Steps[0];
-		var undoBefore = harness.Session.UndoCount;
 
 		var result = harness.Session.UpdateStepProperty(0, Task, "800");
 
@@ -67,7 +67,7 @@ public sealed class RecipeSessionFormulaIntegrationTests
 		formulaError!.Target.Should().Be(StepDuration);
 
 		harness.Session.Current.Steps[0].Should().Be(stepBefore, "rejected edit must not mutate the recipe");
-		harness.Session.UndoCount.Should().Be(undoBefore, "rejected edit must not push history");
+		ShouldHoldOnlyTheSeedUndoEntry(harness);
 	}
 
 	[Fact]
@@ -91,14 +91,13 @@ public sealed class RecipeSessionFormulaIntegrationTests
 		harness.SeedRampStep(task: 100f, initialValue: 0f, speed: 10f, stepDuration: 60f);
 
 		var stepBefore = harness.Session.Current.Steps[0];
-		var undoBefore = harness.Session.UndoCount;
 
 		var result = harness.Session.UpdateStepProperty(0, Task, "10000");
 
 		result.IsFailed.Should().BeTrue();
 		result.Errors.Should().ContainItemsAssignableTo<FormulaComputationFailedError>();
 		harness.Session.Current.Steps[0].Should().Be(stepBefore);
-		harness.Session.UndoCount.Should().Be(undoBefore);
+		ShouldHoldOnlyTheSeedUndoEntry(harness);
 	}
 
 	[Fact]
@@ -130,6 +129,14 @@ public sealed class RecipeSessionFormulaIntegrationTests
 		result.IsSuccess.Should().BeTrue();
 		harness.Session.Current.Steps[0].Properties[new PropertyId(StepDuration)].AsFloat()
 			.Should().BeApproximately(2400f, 0.001f);
+	}
+
+	/// <summary>The seed is one Apply on the empty recipe, so one undo returns to it and the history ends.</summary>
+	private static void ShouldHoldOnlyTheSeedUndoEntry(Harness harness)
+	{
+		harness.Session.Undo().IsSuccess.Should().BeTrue();
+		harness.Session.Current.StepCount.Should().Be(0);
+		harness.Session.CanUndo.Should().BeFalse("no other edit pushed history");
 	}
 
 	private static Harness BuildHarness(double stepDurationMax = 1_000_000d)

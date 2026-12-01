@@ -132,53 +132,43 @@ internal sealed class PlcReconnectComparison(
 			}
 		}
 
-		var managingAreaResult = await _reader.ReadManagingAreaAsync(_lifetime);
-		if (managingAreaResult.IsFailed)
-		{
-			LogReadFailure("managing area", managingAreaResult);
-			return Fail(comparisonId, PlcReconciliationOutcome.ManagingAreaReadFailed);
-		}
-
-		var committed = managingAreaResult.Value.Committed;
-		if (!committed)
-		{
-			return EndPauseWithWrite(comparisonId, PlcReconciliationOutcome.NotCommitted, null, committed);
-		}
-
 		var plcRecipeResult = await _reader.ReadRecipeFromPlcAsync(_lifetime);
+		if (plcRecipeResult.HasError<RecipeNotCommittedError>())
+		{
+			return EndPauseWithWrite(comparisonId, PlcReconciliationOutcome.NotCommitted, null, committed: false);
+		}
+
 		if (plcRecipeResult.IsFailed)
 		{
 			LogReadFailure("PLC recipe", plcRecipeResult);
-			return Fail(comparisonId, PlcReconciliationOutcome.RecipeReadFailed, committed);
+			return Fail(comparisonId, PlcReconciliationOutcome.RecipeReadFailed);
 		}
 
-		return ResolveDifference(comparisonId, plcRecipeResult.Value, committed);
+		return ResolveDifference(comparisonId, plcRecipeResult.Value);
 	}
 
-	private PlcReconciliationResult? ResolveDifference(
-		long comparisonId,
-		Recipe plcRecipe,
-		bool committed)
+	/// <summary>Only a committed PLC recipe is read, so every result here names the recipe as committed.</summary>
+	private PlcReconciliationResult? ResolveDifference(long comparisonId, Recipe plcRecipe)
 	{
 		var local = _session.Revision;
 		var plcStepCount = plcRecipe.Steps.Count;
 
 		if (local.Recipe.Steps.Count == 0 && plcStepCount > 0)
 		{
-			return OfferTakeOnReconnect(comparisonId, local, plcRecipe, committed);
+			return OfferTakeOnReconnect(comparisonId, local, plcRecipe);
 		}
 
 		if (plcStepCount > 0
 			&& !PlcRecipeDataComparer.EncodesToSamePlcData(_recipeConverter, local.Recipe, plcRecipe, _logger))
 		{
-			return RaiseConflictOnce(comparisonId, local, plcRecipe, committed);
+			return RaiseConflictOnce(comparisonId, local, plcRecipe);
 		}
 
 		return EndPauseWithWrite(
 			comparisonId,
 			plcStepCount == 0 ? PlcReconciliationOutcome.PlcEmpty : PlcReconciliationOutcome.Identical,
 			plcStepCount,
-			committed);
+			committed: true);
 	}
 
 	/// <summary>
@@ -205,18 +195,14 @@ internal sealed class PlcReconnectComparison(
 		}
 	}
 
-	private PlcReconciliationResult RaiseConflictOnce(
-		long comparisonId,
-		RecipeRevision local,
-		Recipe plcRecipe,
-		bool committed)
+	private PlcReconciliationResult RaiseConflictOnce(long comparisonId, RecipeRevision local, Recipe plcRecipe)
 	{
 		var plcStepCount = plcRecipe.Steps.Count;
 		lock (_state.Gate)
 		{
 			if (!_state.TryDecideLocked(comparisonId))
 			{
-				return BuildResult(PlcReconciliationOutcome.Stale, plcStepCount, committed);
+				return BuildResult(PlcReconciliationOutcome.Stale, plcStepCount, committed: true);
 			}
 
 			_state.OfferLocked(new PlcRecipeOffer(comparisonId, plcRecipe, IsConflict: true));
@@ -224,21 +210,17 @@ internal sealed class PlcReconnectComparison(
 
 		_conflictNotifier.Raise(new PlcRecipeConflict(comparisonId, local.Recipe, plcRecipe));
 
-		return BuildResult(PlcReconciliationOutcome.ConflictRaised, local, plcStepCount, committed);
+		return BuildResult(PlcReconciliationOutcome.ConflictRaised, local, plcStepCount, committed: true);
 	}
 
-	private PlcReconciliationResult? OfferTakeOnReconnect(
-		long comparisonId,
-		RecipeRevision local,
-		Recipe plcRecipe,
-		bool committed)
+	private PlcReconciliationResult? OfferTakeOnReconnect(long comparisonId, RecipeRevision local, Recipe plcRecipe)
 	{
 		var plcStepCount = plcRecipe.Steps.Count;
 		lock (_state.Gate)
 		{
 			if (!_state.TryDecideLocked(comparisonId))
 			{
-				return BuildResult(PlcReconciliationOutcome.Stale, plcStepCount, committed);
+				return BuildResult(PlcReconciliationOutcome.Stale, plcStepCount, committed: true);
 			}
 
 			_state.OfferLocked(new PlcRecipeOffer(comparisonId, plcRecipe, IsConflict: false));
@@ -246,7 +228,7 @@ internal sealed class PlcReconnectComparison(
 
 		return _reconnectTake.Offer(comparisonId, plcRecipe).IsSuccess
 			? null
-			: BuildResult(PlcReconciliationOutcome.ApplyFromPlcFailed, local, plcStepCount, committed);
+			: BuildResult(PlcReconciliationOutcome.ApplyFromPlcFailed, local, plcStepCount, committed: true);
 	}
 
 	/// <summary>The reconnect loop must not wait on the disconnect, so the turn-off is posted.</summary>
@@ -277,11 +259,11 @@ internal sealed class PlcReconnectComparison(
 	/// The pause holds. A current failure declares link loss, so the reconnect loop compares again; the last one
 	/// allowed turns sync off instead.
 	/// </summary>
-	private PlcReconciliationResult Fail(long comparisonId, PlcReconciliationOutcome outcome, bool? committed = null)
+	private PlcReconciliationResult Fail(long comparisonId, PlcReconciliationOutcome outcome)
 	{
 		if (!_state.TryFail(comparisonId, out var failureCapTurnOff))
 		{
-			return BuildResult(PlcReconciliationOutcome.Stale, null, committed);
+			return BuildResult(PlcReconciliationOutcome.Stale);
 		}
 
 		if (failureCapTurnOff is { } turnOff)
@@ -293,7 +275,7 @@ internal sealed class PlcReconnectComparison(
 			_connection.DeclareLinkLost();
 		}
 
-		return BuildResult(outcome, null, committed);
+		return BuildResult(outcome);
 	}
 
 	private void LogReadFailure(string subject, IResultBase result)

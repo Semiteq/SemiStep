@@ -11,8 +11,6 @@ namespace SemiStep.Core.Plc.Sync.Ownership;
 
 public sealed class FileSyncOwnership(string lockRoot, ILogger<FileSyncOwnership>? logger = null) : IPlcSyncOwnership
 {
-	private const string UnavailableMessage = "PLC sync is owned by another instance or the lock is unavailable.";
-	private const string OwnedByUnknownMessage = "PLC sync is owned by another instance.";
 
 	private readonly string _lockRoot = lockRoot;
 	private readonly ILogger<FileSyncOwnership> _logger = logger ?? NullLogger<FileSyncOwnership>.Instance;
@@ -80,7 +78,7 @@ public sealed class FileSyncOwnership(string lockRoot, ILogger<FileSyncOwnership
 		var holder = TryReadOwner(lockFilePath);
 
 		return holder is null
-			? Result.Fail<ISyncOwnershipLease>(OwnedByUnknownMessage)
+			? Result.Fail<ISyncOwnershipLease>(new OwnedByUnknownInstanceError())
 			: Result.Fail<ISyncOwnershipLease>(new OwnedByAnotherInstanceError(holder));
 	}
 
@@ -107,7 +105,7 @@ public sealed class FileSyncOwnership(string lockRoot, ILogger<FileSyncOwnership
 	private Result<ISyncOwnershipLease> RefuseUnavailable(Exception detail)
 	{
 		_logger.LogWarning(detail, "PLC sync lock is unavailable; refusing ownership.");
-		return Result.Fail<ISyncOwnershipLease>(UnavailableMessage);
+		return Result.Fail<ISyncOwnershipLease>(new SyncOwnershipUnavailableError());
 	}
 
 	private string BuildLockFilePath(PlcConnectionSettings endpoint)

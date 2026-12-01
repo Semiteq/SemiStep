@@ -1,5 +1,4 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 using SemiStep.Core.Configuration;
 using SemiStep.Core.Plc.Configuration;
@@ -17,6 +16,7 @@ public static class S7Di
 		services.AddSingleton<IPlcSyncOwnership, FileSyncOwnership>();
 		services.AddSingleton(_ => new S7Driver(S7Driver.TransportDeadline));
 		services.AddSingleton<IS7Transport>(sp => sp.GetRequiredService<S7Driver>());
+		services.AddSingleton<IS7Driver>(sp => sp.GetRequiredService<S7Driver>());
 		services.AddSingleton<RecipeConverter>();
 		services.AddSingleton(sp =>
 		{
@@ -27,29 +27,8 @@ public static class S7Di
 		services.AddSingleton<PlcTransactionExecutor>();
 		services.AddSingleton<PlcSyncCoordinator>();
 		services.AddSingleton<IPlcSyncService>(sp => sp.GetRequiredService<PlcSyncCoordinator>());
-		services.AddSingleton(sp =>
-		{
-			var transactionExecutor = sp.GetRequiredService<PlcTransactionExecutor>();
-			var protocolSettings = sp.GetRequiredService<PlcProtocolSettings>();
-			var plcConfiguration = sp.GetRequiredService<PlcConfiguration>();
-			var driver = sp.GetRequiredService<S7Driver>();
-			var monitorLogger = sp.GetRequiredService<ILogger<PlcExecutionMonitor>>();
-			var serviceLogger = sp.GetRequiredService<ILogger<S7Service>>();
-
-			S7Service? service = null;
-			var monitor = new PlcExecutionMonitor(
-				transactionExecutor,
-				protocolSettings,
-				// service is always assigned (line below) before this lambda can fire:
-				// PlcExecutionMonitor only invokes onConnectionLost from its poll loop,
-				// which starts only when S7Service.ConnectAsync is called — well after
-				// the factory returns and service has been assigned.
-				onConnectionLost: () => service!.OnConnectionLost(),
-				monitorLogger);
-
-			service = new S7Service(driver, monitor, transactionExecutor, plcConfiguration, serviceLogger);
-			return service;
-		});
+		services.AddSingleton<PlcExecutionMonitor>();
+		services.AddSingleton<S7Service>();
 		services.AddSingleton<IS7Connection>(sp => sp.GetRequiredService<S7Service>());
 		services.AddSingleton<IS7Reader>(sp => sp.GetRequiredService<S7Service>());
 		services.AddSingleton<IS7ExecutionStream>(sp => sp.GetRequiredService<S7Service>());
@@ -68,7 +47,11 @@ public static class S7Di
 	{
 		try
 		{
-			provider.GetService<PlcSyncCoordinator>()?.Dispose();
+			if (provider.GetService<PlcSyncCoordinator>() is { } syncCoordinator)
+			{
+				await syncCoordinator.DisposeAsync();
+			}
+
 			if (provider.GetService<IS7Connection>() is { } connection)
 			{
 				await connection.DisposeAsync();

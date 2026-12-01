@@ -230,7 +230,7 @@ public sealed class PlcSyncCoordinatorInterleavingTests
 		await hold.Reached.WaitAsync(_waitTimeout, TestToken);
 		coordinator.NotifyRecipeChanged(Recipe.Empty, isValid: true);
 
-		var disposeTask = Task.Run(coordinator.Dispose, TestToken);
+		var disposeTask = Task.Run(() => coordinator.DisposeAsync().AsTask(), TestToken);
 		await Task.Delay(_disposeBlockProbe, TestToken);
 		disposeTask.IsCompleted.Should().BeFalse("Dispose must wait for the write in flight");
 		var writesAtDispose = transport.WriteLog.Count;
@@ -325,7 +325,7 @@ public sealed class PlcSyncCoordinatorInterleavingTests
 		try
 		{
 			await arrived.Task.WaitAsync(_waitTimeout, TestToken);
-			disposeTask = Task.Run(coordinator.Dispose, TestToken);
+			disposeTask = Task.Run(() => coordinator.DisposeAsync().AsTask(), TestToken);
 			await Task.Delay(_disposeBlockProbe, TestToken);
 
 			disposeTask.IsCompleted.Should().BeFalse("Dispose must wait for the emission in progress");

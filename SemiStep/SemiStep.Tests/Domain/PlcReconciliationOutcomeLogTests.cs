@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using SemiStep.Core.Configuration.Facade;
 using SemiStep.Core.Plc;
 using SemiStep.Core.Plc.Configuration;
+using SemiStep.Core.Plc.S7.Protocol;
 using SemiStep.Core.Plc.State;
 using SemiStep.Core.Plc.Sync.Ownership;
 using SemiStep.Core.Recipes;
@@ -113,7 +114,7 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 	private static IReadOnlyList<RecordingLogger<PlcLifecycleManager>.LogEntry> OutcomeLines(
 		RecordingLogger<PlcLifecycleManager> logger)
 	{
-		var prefix = PlcLifecycleManager.ReconciliationOutcomePrefix;
+		var prefix = PlcReconciliationLog.OutcomePrefix;
 
 		return [.. logger.Snapshot().Where(e => e.Message.StartsWith(prefix, StringComparison.Ordinal))];
 	}
@@ -200,6 +201,21 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 	}
 
 	[Fact]
+	public async Task EnableSync_WhenVersionReadFailsWithoutThrowing_LogsTheFailureOnceAtWarning()
+	{
+		var (plc, _, s7Service, _, logger) = await BuildAsync();
+		s7Service.ProtocolVersionToReturn = Result.Fail<int>(new ProtocolVersionReadIncompleteError(2, 4));
+
+		var enableResult = await plc.EnableSync(PlcConfiguration.Default);
+
+		enableResult.HasError<ProtocolVersionReadIncompleteError>().Should().BeTrue();
+		logger.Snapshot()
+			.Where(entry => entry.Message.StartsWith("Enabling PLC sync failed", StringComparison.Ordinal))
+			.Should().ContainSingle()
+			.Which.Level.Should().Be(LogLevel.Warning);
+	}
+
+	[Fact]
 	public async Task Reconciliation_WhenProtocolVersionReadFails_LogsProtocolVersionCheckFailedAtWarning()
 	{
 		var (plc, _, s7Service, _, logger) = await BuildAsync();
@@ -218,7 +234,7 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 	}
 
 	[Fact]
-	public async Task Reconciliation_WhenManagingAreaReadFails_LogsManagingAreaReadFailedAndWritesNothing()
+	public async Task Reconciliation_WhenManagingAreaReadFails_LogsRecipeReadFailedAndWritesNothing()
 	{
 		var (plc, _, s7Service, syncService, logger) = await BuildAsync();
 
@@ -228,7 +244,7 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 		// ManagingAreaToReturn left null: the stub answers the read with a failure.
 		s7Service.RaiseStateChanged(PlcConnectionState.Connected);
 
-		var entry = await WaitForOutcomeAsync(logger, PlcReconciliationOutcome.ManagingAreaReadFailed);
+		var entry = await WaitForOutcomeAsync(logger, PlcReconciliationOutcome.RecipeReadFailed);
 
 		entry.Level.Should().Be(LogLevel.Warning);
 		ShouldUseShortTemplate(entry);
@@ -272,8 +288,7 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 		var entry = await WaitForOutcomeAsync(logger, PlcReconciliationOutcome.RecipeReadFailed);
 
 		entry.Level.Should().Be(LogLevel.Warning);
-		entry.Properties.Should().Contain(CommittedField, true,
-			"the managing area was read on this exit even though the recipe was not");
+		ShouldUseShortTemplate(entry);
 		syncService.WritePauseEnds.Should().BeEmpty("a failed read keeps the write pause");
 		s7Service.DeclareLinkLostCallCount.Should().Be(1, "a failed comparison read declares link loss");
 	}
@@ -506,7 +521,7 @@ public sealed class PlcReconciliationOutcomeLogTests : IDisposable
 		await WaitForOutcomeAsync(logger, PlcReconciliationOutcome.NotCommitted);
 
 		IReadOnlyList<RecordingLogger<PlcLifecycleManager>.LogEntry> beginEntries =
-			[.. logger.Snapshot().Where(e => e.Message == PlcLifecycleManager.ReconciliationStartedMessage)];
+			[.. logger.Snapshot().Where(e => e.Message == PlcReconnectComparison.StartedMessage)];
 
 		beginEntries.Should().ContainSingle(
 			"a started-but-never-finished run must be visible as a begin line with no outcome line");

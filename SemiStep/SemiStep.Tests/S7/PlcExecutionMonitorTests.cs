@@ -77,20 +77,19 @@ public sealed class PlcExecutionMonitorTests
 		var monitor = new PlcExecutionMonitor(
 			executor,
 			configuration.ProtocolSettings,
-			onConnectionLost: () => { },
 			NullLogger<PlcExecutionMonitor>.Instance);
 
 		return (monitor, transport);
 	}
 
 	[Fact]
-	public void Stop_WithoutStart_PublishesEmpty()
+	public async Task Stop_WithoutStart_PublishesEmpty()
 	{
 		var (monitor, _) = BuildMonitor();
 		var items = new List<PlcExecutionInfo>();
 		monitor.State.Subscribe(items.Add);
 
-		monitor.Stop();
+		await monitor.StopAsync();
 
 		items.Should().ContainSingle()
 			.Which.Should().Be(PlcExecutionInfo.Empty);
@@ -111,13 +110,13 @@ public sealed class PlcExecutionMonitorTests
 		var received = new List<PlcExecutionInfo>();
 		monitor.State.Subscribe(received.Add);
 
-		monitor.Start(TestContext.Current.CancellationToken);
+		await monitor.StartAsync();
 
 		// (a) Observable state: wait until at least one poll has delivered the expected RecipeActive=true snapshot.
 		await TestHelpers.WaitUntilAsync(
 			() => received.Any(info => info.RecipeActive),
 			cancellationToken: TestContext.Current.CancellationToken);
-		monitor.Stop();
+		await monitor.StopAsync();
 
 		received.Should().Contain(info => info.RecipeActive,
 			"at least one poll should have delivered RecipeActive=true");
@@ -143,14 +142,14 @@ public sealed class PlcExecutionMonitorTests
 		PlcExecutionInfo? lastReceived = null;
 		monitor.State.Subscribe(info => lastReceived = info);
 
-		monitor.Start(TestContext.Current.CancellationToken);
+		await monitor.StartAsync();
 
 		// (a) Observable state: wait until at least one poll has delivered RecipeActive=true,
 		// so that the subsequent Stop() reliably overwrites it with Empty (RecipeActive=false).
 		await TestHelpers.WaitUntilAsync(
 			() => lastReceived is { RecipeActive: true },
 			cancellationToken: TestContext.Current.CancellationToken);
-		monitor.Stop();
+		await monitor.StopAsync();
 
 		lastReceived.Should().NotBeNull();
 		lastReceived!.RecipeActive.Should().BeFalse(
@@ -163,13 +162,13 @@ public sealed class PlcExecutionMonitorTests
 		var (monitor, transport) = BuildMonitor();
 		monitor.State.Subscribe(_ => { });
 
-		monitor.Start(TestContext.Current.CancellationToken);
-		monitor.Start(TestContext.Current.CancellationToken);
+		await monitor.StartAsync();
+		await monitor.StartAsync();
 		// (b) SUT-internal timer: this test measures the poll rate over a fixed wall-clock window.
 		// Replacing with a predicate-based wait would defeat the purpose of bounding poll count.
 		// Configured polling interval is 50 ms; 200 ms window allows ~4 expected polls.
 		await Task.Delay(200, TestContext.Current.CancellationToken);
-		monitor.Stop();
+		await monitor.StopAsync();
 
 		var readCount = transport.ExecutionReadCount;
 		readCount.Should().BeGreaterThan(0, "at least one poll should have occurred");
@@ -198,7 +197,7 @@ public sealed class PlcExecutionMonitorTests
 
 		var (monitor, _) = BuildMonitor(executionState);
 
-		monitor.Start(TestContext.Current.CancellationToken);
+		await monitor.StartAsync();
 
 		// (a) Observable state: poll LastKnown until at least one poll has updated it.
 		await TestHelpers.WaitUntilAsync(
@@ -208,7 +207,7 @@ public sealed class PlcExecutionMonitorTests
 		monitor.LastKnown.RecipeActive.Should().BeTrue();
 		monitor.LastKnown.ActualLine.Should().Be(5);
 
-		monitor.Stop();
+		await monitor.StopAsync();
 	}
 
 	[Fact]
@@ -232,13 +231,12 @@ public sealed class PlcExecutionMonitorTests
 		var monitor = new PlcExecutionMonitor(
 			executor,
 			configuration.ProtocolSettings,
-			onConnectionLost: () => { },
 			NullLogger<PlcExecutionMonitor>.Instance);
 
 		var received = new List<PlcExecutionInfo>();
 		monitor.State.Subscribe(received.Add);
 
-		monitor.Start(TestContext.Current.CancellationToken);
+		await monitor.StartAsync();
 
 		// (a) Observable state: wait until the poll loop recovers from the first-failure and delivers a valid result.
 		await TestHelpers.WaitUntilAsync(
@@ -246,7 +244,7 @@ public sealed class PlcExecutionMonitorTests
 			timeout: TimeSpan.FromMilliseconds(3000),
 			pollInterval: TimeSpan.FromMilliseconds(20),
 			cancellationToken: TestContext.Current.CancellationToken);
-		monitor.Stop();
+		await monitor.StopAsync();
 
 		received.Should().Contain(info => info.RecipeActive,
 			"the poll loop must continue after a transient (non-NotConnectedError) failure "
@@ -254,26 +252,27 @@ public sealed class PlcExecutionMonitorTests
 	}
 
 	[Fact]
-	public void Dispose_CompletesObservable()
+	public async Task Dispose_CompletesObservable()
 	{
 		var (monitor, _) = BuildMonitor();
 		var completed = false;
 		monitor.State.Subscribe(_ => { }, () => completed = true);
 
-		monitor.Dispose();
+		await monitor.DisposeAsync();
 
-		completed.Should().BeTrue("Dispose() must call OnCompleted on the observable subject");
+		completed.Should().BeTrue("DisposeAsync() must call OnCompleted on the observable subject");
 	}
 
 	[Fact]
-	public void Stop_AfterDispose_DoesNotThrow()
+	public async Task Stop_AfterDispose_DoesNotThrow()
 	{
 		var (monitor, _) = BuildMonitor();
-		monitor.Dispose();
+		await monitor.DisposeAsync();
 
-		var stop = monitor.Stop;
+		var stop = monitor.StopAsync;
 
-		stop.Should().NotThrow("a connection-lost callback can still call Stop() after the owner disposed the monitor");
+		await stop.Should().NotThrowAsync(
+			"a connection-lost handler can still stop the monitor after the owner disposed it");
 	}
 
 	[Fact]
@@ -287,26 +286,25 @@ public sealed class PlcExecutionMonitorTests
 			NullLogger<PlcTransactionExecutor>.Instance);
 		var stopDuration = new TaskCompletionSource<TimeSpan>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-		PlcExecutionMonitor? monitor = null;
-		monitor = new PlcExecutionMonitor(
+		var monitor = new PlcExecutionMonitor(
 			executor,
 			configuration.ProtocolSettings,
-			onConnectionLost: () =>
-			{
-				var stopwatch = Stopwatch.StartNew();
-				monitor!.Stop();
-				stopDuration.TrySetResult(stopwatch.Elapsed);
-			},
 			NullLogger<PlcExecutionMonitor>.Instance);
+		monitor.ConnectionLost += () =>
+		{
+			var stopwatch = Stopwatch.StartNew();
+			var stop = monitor.StopAsync();
+			stopDuration.TrySetResult(stop.IsCompleted ? stopwatch.Elapsed : TimeSpan.MaxValue);
+		};
 
-		monitor.Start(TestContext.Current.CancellationToken);
+		await monitor.StartAsync();
 		transport.SetConnected(false);
 
 		var elapsed = await stopDuration.Task.WaitAsync(
 			TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
 		elapsed.Should().BeLessThan(TimeSpan.FromSeconds(1),
-			"Stop() called from inside the poll loop's own callback must not wait for that loop");
+			"a stop called from inside the poll loop's own event must not wait for that loop");
 	}
 
 	// Contract pin: passes on master too and guards the concurrent Start/Stop contract.
@@ -317,18 +315,18 @@ public sealed class PlcExecutionMonitorTests
 		monitor.State.Subscribe(_ => { });
 
 		var workers = Enumerable.Range(0, 8)
-			.Select(_ => Task.Run(() =>
+			.Select(_ => Task.Run(async () =>
 			{
 				for (var iteration = 0; iteration < 50; iteration++)
 				{
-					monitor.Start(TestContext.Current.CancellationToken);
-					monitor.Stop();
+					await monitor.StartAsync();
+					await monitor.StopAsync();
 				}
 			}, TestContext.Current.CancellationToken))
 			.ToArray();
 
 		await Task.WhenAll(workers);
-		monitor.Stop();
+		await monitor.StopAsync();
 		var readCountAfterStop = transport.ExecutionReadCount;
 
 		// (c) Defensive settle: negative assertion - allow several 50 ms poll intervals for any

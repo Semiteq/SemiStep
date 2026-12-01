@@ -17,11 +17,6 @@ namespace SemiStep.Core.Plc;
 /// </summary>
 public sealed class PlcLifecycleManager : IDisposable
 {
-	internal const string SyncEnableCancelledMessage = PlcSyncSwitch.SyncEnableCancelledMessage;
-	internal const string ReconciliationStartedMessage = PlcReconnectComparison.StartedMessage;
-	internal const string ReconciliationOutcomePrefix = PlcReconciliationLog.OutcomePrefix;
-	internal const int FailedComparisonLimit = PlcComparisonState.FailedComparisonLimit;
-
 	private readonly RecipeSession _session;
 	private readonly IS7Connection _connection;
 	private readonly IS7ExecutionStream _executionStream;

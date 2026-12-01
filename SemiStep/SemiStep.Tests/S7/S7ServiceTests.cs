@@ -76,14 +76,12 @@ public sealed class S7ServiceTests
 		var executor = new PlcTransactionExecutor(
 			driver, converter, arrayCodec, configuration, NullLogger<PlcTransactionExecutor>.Instance);
 
-		S7Service? service = null;
 		var monitor = new PlcExecutionMonitor(
 			executor,
 			configuration.ProtocolSettings,
-			onConnectionLost: () => service!.OnConnectionLost(),
 			NullLogger<PlcExecutionMonitor>.Instance);
 
-		service = new S7Service(
+		var service = new S7Service(
 			driver, monitor, executor, configuration, logger ?? NullLogger<S7Service>.Instance);
 
 		return (service, executor);
@@ -224,7 +222,7 @@ public sealed class S7ServiceTests
 				&& driver.Calls.Any(call => call.DbNumber == layout.ExecutionDb.DbNumber),
 			cancellationToken: TestContext.Current.CancellationToken);
 
-		service.OnConnectionLost();
+		await LoseLinkAsync(service, driver);
 		await TestHelpers.WaitUntilAsync(
 			() => driver.ConnectCount >= 2,
 			timeout: TimeSpan.FromSeconds(3),
@@ -268,7 +266,7 @@ public sealed class S7ServiceTests
 		var statesAfterLoss = new ConcurrentQueue<PlcConnectionState>();
 		service.StateChanged += statesAfterLoss.Enqueue;
 
-		service.OnConnectionLost();
+		await LoseLinkAsync(service, driver);
 		await disconnect.Task.Unwrap();
 
 		// (c) Defensive settle: negative assertion - the reconnect loop waits 1 s before its first attempt,
@@ -289,11 +287,11 @@ public sealed class S7ServiceTests
 		var (service, driver) = BuildService(BuildConfiguration(keepAliveIntervalMs: 100000));
 		await service.ConnectAsync(PlcConnectionSettings.Default);
 		var disconnect = DisconnectOnFirstLoss(service);
-		service.OnConnectionLost();
+		await LoseLinkAsync(service, driver);
 		await disconnect.Task.Unwrap();
 
 		await service.ConnectAsync(PlcConnectionSettings.Default);
-		service.OnConnectionLost();
+		await LoseLinkAsync(service, driver);
 
 		await TestHelpers.WaitUntilAsync(
 			() => driver.ConnectCount >= 3 && service.IsConnected,
@@ -313,7 +311,7 @@ public sealed class S7ServiceTests
 		var executionDbNumber = configuration.Layout.ExecutionDb.DbNumber;
 		await service.ConnectAsync(PlcConnectionSettings.Default);
 
-		service.OnConnectionLost();
+		await LoseLinkAsync(service, driver);
 		await TestHelpers.WaitUntilAsync(
 			() => driver.ConnectCount >= 2
 				&& service.IsConnected
@@ -322,7 +320,7 @@ public sealed class S7ServiceTests
 			pollInterval: TestHelpers.DefaultPollInterval,
 			cancellationToken: TestContext.Current.CancellationToken);
 
-		service.OnConnectionLost();
+		await LoseLinkAsync(service, driver);
 		await TestHelpers.WaitUntilAsync(
 			() => driver.ConnectCount >= 3 && service.IsConnected,
 			timeout: TimeSpan.FromSeconds(3),
@@ -338,7 +336,7 @@ public sealed class S7ServiceTests
 	{
 		var (service, driver) = BuildService(BuildConfiguration(keepAliveIntervalMs: 100000));
 		await service.ConnectAsync(PlcConnectionSettings.Default);
-		service.OnConnectionLost();
+		await LoseLinkAsync(service, driver);
 		await service.DisconnectAsync();
 		var statesAfterDisconnect = new ConcurrentQueue<PlcConnectionState>();
 		service.StateChanged += statesAfterDisconnect.Enqueue;
@@ -352,7 +350,7 @@ public sealed class S7ServiceTests
 		driver.ConnectCount.Should().Be(1);
 
 		await service.ConnectAsync(PlcConnectionSettings.Default);
-		service.OnConnectionLost();
+		await LoseLinkAsync(service, driver);
 		await TestHelpers.WaitUntilAsync(
 			() => driver.ConnectCount >= 3 && service.IsConnected,
 			timeout: TimeSpan.FromSeconds(3),
@@ -376,11 +374,11 @@ public sealed class S7ServiceTests
 			{
 				driver.SetReadExceptionForDb(
 					configuration.Layout.ManagingDb.DbNumber, new IOException("simulated connection loss"));
-				service.OnConnectionLost();
+				driver.PassRequestDeadline();
 			}
 		};
 
-		service.OnConnectionLost();
+		await LoseLinkAsync(service, driver);
 
 		// Connect 3 reconnects after the injected loss; connect 4 follows the loss its keep-alive detects.
 		await TestHelpers.WaitUntilAsync(
@@ -407,14 +405,13 @@ public sealed class S7ServiceTests
 			}
 		};
 
-		var laggingLoss = Task.Run(service.OnConnectionLost, TestContext.Current.CancellationToken);
+		driver.PassRequestDeadline();
 		await lossBlocked.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 		await service.DisconnectAsync();
 		await service.ConnectAsync(PlcConnectionSettings.Default);
 		var statesAfterLossResumes = new ConcurrentQueue<PlcConnectionState>();
 		service.StateChanged += statesAfterLossResumes.Enqueue;
 		releaseLoss.Set();
-		await laggingLoss;
 
 		// (c) Defensive settle: negative assertion - the reconnect loop waits 1 s before its first attempt,
 		// so 1.5 s covers it. No observable predicate exists for "no reconnect started".
@@ -425,6 +422,15 @@ public sealed class S7ServiceTests
 		driver.ConnectCount.Should().Be(2);
 
 		await service.DisposeAsync();
+	}
+
+	/// <summary>Passes a request deadline, the way the driver reports a lost link, and waits for the loss.</summary>
+	private static async Task LoseLinkAsync(S7Service service, FakeS7Driver driver)
+	{
+		driver.PassRequestDeadline();
+		await TestHelpers.WaitUntilAsync(
+			() => service.State == PlcConnectionState.Disconnected,
+			cancellationToken: TestContext.Current.CancellationToken);
 	}
 
 	private static TaskCompletionSource<Task> DisconnectOnFirstLoss(S7Service service)

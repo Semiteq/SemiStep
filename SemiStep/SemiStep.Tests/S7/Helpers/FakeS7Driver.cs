@@ -26,11 +26,13 @@ internal sealed class FakeS7Driver : IS7Driver
 
 	public int DisposeCount { get; private set; }
 
-	/// <summary>The fake answers every request at once, so no request passes the transport deadline.</summary>
-	public event Action? RequestDeadlinePassed
+	/// <summary>The fake answers every request at once; only <see cref="PassRequestDeadline"/> raises it.</summary>
+	public event Action? RequestDeadlinePassed;
+
+	/// <summary>Raises <see cref="RequestDeadlinePassed"/>, as the real driver does when a request passes its deadline.</summary>
+	public void PassRequestDeadline()
 	{
-		add { }
-		remove { }
+		RequestDeadlinePassed?.Invoke();
 	}
 
 	/// <summary>

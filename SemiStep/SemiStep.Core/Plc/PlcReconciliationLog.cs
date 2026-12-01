@@ -78,7 +78,6 @@ internal sealed class PlcReconciliationLog(ILogger logger)
 			PlcReconciliationOutcome.Cancelled => LogLevel.Information,
 			PlcReconciliationOutcome.ProtocolVersionMismatch => LogLevel.Warning,
 			PlcReconciliationOutcome.ProtocolVersionCheckFailed => LogLevel.Warning,
-			PlcReconciliationOutcome.ManagingAreaReadFailed => LogLevel.Warning,
 			PlcReconciliationOutcome.NotCommitted => LogLevel.Warning,
 			PlcReconciliationOutcome.RecipeReadFailed => LogLevel.Warning,
 			PlcReconciliationOutcome.ApplyFromPlcFailed => LogLevel.Warning,

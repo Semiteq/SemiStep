@@ -11,15 +11,14 @@ namespace SemiStep.Core.Plc.Sync;
 internal sealed class PlcExecutionMonitor(
 	PlcTransactionExecutor transactionExecutor,
 	PlcProtocolSettings protocolSettings,
-	Action onConnectionLost,
 	ILogger<PlcExecutionMonitor> logger)
-	: IDisposable
+	: IAsyncDisposable
 {
 	private static readonly TimeSpan _stopTimeout = TimeSpan.FromSeconds(5);
 
 	private readonly ILogger<PlcExecutionMonitor> _logger = logger;
 
-	// Written by the poll loop (thread pool) and by Stop/StopAsync callers (keep-alive and reconnect
+	// Written by the poll loop (thread pool) and by StopAsync callers (keep-alive and reconnect
 	// threads, UI disconnect).
 	private readonly ISubject<PlcExecutionInfo> _subject = Subject.Synchronize(new Subject<PlcExecutionInfo>());
 
@@ -29,44 +28,31 @@ internal sealed class PlcExecutionMonitor(
 	private CancellationTokenSource? _pollCts;
 	private Task? _pollTask;
 
-	// Written by the poll loop and Stop/StopAsync callers, read by S7Service.IsRecipeActive (UI thread).
+	// Written by the poll loop and StopAsync callers, read by S7Service.IsRecipeActive (UI thread).
 	private volatile PlcExecutionInfo _lastKnown = PlcExecutionInfo.Empty;
 
 	public IObservable<PlcExecutionInfo> State => _subject;
 
 	public PlcExecutionInfo LastKnown => _lastKnown;
 
-	public void Start(CancellationToken externalCancellationToken = default)
+	/// <summary>Raised on the poll thread when a poll finds the PLC not connected; the loop has ended by then.</summary>
+	public event Action? ConnectionLost;
+
+	public async Task StartAsync()
 	{
-		Stop();
+		await StopAsync();
 
 		lock (_pollLock)
 		{
-			// A concurrent Start can create a loop between Stop() above and this section.
+			// A concurrent start can create a loop between StopAsync above and this section.
 			_ = CancelAndDetachPollTask();
 
-			var pollCts = CancellationTokenSource.CreateLinkedTokenSource(externalCancellationToken);
+			var pollCts = new CancellationTokenSource();
 			// Taken now: a stop can dispose the source before the loop starts, and .Token would then throw.
 			var token = pollCts.Token;
 			_pollCts = pollCts;
 			_pollTask = Task.Run(() => PollLoopAsync(token), CancellationToken.None);
 		}
-	}
-
-	public void Stop()
-	{
-		Task? taskToWait;
-		lock (_pollLock)
-		{
-			taskToWait = CancelAndDetachPollTask();
-		}
-
-		if (taskToWait is not null && !taskToWait.Wait(_stopTimeout))
-		{
-			LogStopTimeout();
-		}
-
-		PublishAndTrack(PlcExecutionInfo.Empty);
 	}
 
 	public async Task StopAsync()
@@ -85,16 +71,16 @@ internal sealed class PlcExecutionMonitor(
 			}
 			catch (TimeoutException)
 			{
-				LogStopTimeout();
+				_logger.LogWarning("Execution monitor poll loop did not stop within 5 seconds");
 			}
 		}
 
 		PublishAndTrack(PlcExecutionInfo.Empty);
 	}
 
-	public void Dispose()
+	public async ValueTask DisposeAsync()
 	{
-		Stop();
+		await StopAsync();
 		_subject.OnCompleted();
 	}
 
@@ -108,11 +94,6 @@ internal sealed class PlcExecutionMonitor(
 		_pollTask = null;
 
 		return taskToWait;
-	}
-
-	private void LogStopTimeout()
-	{
-		_logger.LogWarning("Execution monitor poll loop did not stop within 5 seconds");
 	}
 
 	private void PublishAndTrack(PlcExecutionInfo info)
@@ -160,7 +141,7 @@ internal sealed class PlcExecutionMonitor(
 
 						if (TryDetachCurrentLoop(ct))
 						{
-							onConnectionLost();
+							ConnectionLost?.Invoke();
 						}
 
 						return;

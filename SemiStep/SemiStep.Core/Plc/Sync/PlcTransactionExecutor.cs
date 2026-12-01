@@ -123,23 +123,9 @@ internal sealed class PlcTransactionExecutor
 			new WriteVerificationFailedError(_protocolSettings.MaxRetryAttempts));
 	}
 
-	public Task<Result<PlcManagingAreaState>> ReadManagingAreaAsync(CancellationToken ct = default)
+	public Task<Result<int>> ReadProtocolVersionAsync(CancellationToken ct = default)
 	{
-		return ReadAndDecodeAsync(
-			_layout.ManagingDb.DbNumber,
-			_layout.ManagingDb.TotalSize,
-			_managingCodec.Decode,
-			ct);
-	}
-
-	public async Task<Result<int>> ReadProtocolVersionAsync(CancellationToken ct = default)
-	{
-		if (!_transport.IsConnected)
-		{
-			return Result.Fail(new NotConnectedError());
-		}
-
-		try
+		return GuardAsync("protocol version read", LogLevel.Warning, async () =>
 		{
 			var bytes = await ReadBytesAsync(
 				_layout.ManagingDb.DbNumber,
@@ -147,19 +133,9 @@ internal sealed class PlcTransactionExecutor
 				sizeof(int),
 				ct);
 			return bytes.Length < sizeof(int)
-				? (Result<int>)Result.Fail(
-					$"Protocol version read returned {bytes.Length} bytes, expected {sizeof(int)}")
+				? Result.Fail<int>(new ProtocolVersionReadIncompleteError(bytes.Length, sizeof(int)))
 				: Result.Ok(BinaryPrimitives.ReadInt32BigEndian(bytes));
-		}
-		catch (DriverNotConnectedException)
-		{
-			return DriverNotConnected();
-		}
-		catch (Exception ex) when (ex is not OperationCanceledException)
-		{
-			_logger.LogWarning(ex, "PLC protocol version read failed");
-			return Result.Fail(new PlcCommandFailedError().CausedBy(ex));
-		}
+		});
 	}
 
 	public async Task<Result<Recipe>> ReadRecipeFromPlcAsync(CancellationToken ct = default)
@@ -179,38 +155,28 @@ internal sealed class PlcTransactionExecutor
 		return recipeDataResult.IsFailed ? recipeDataResult.ToResult<Recipe>() : _converter.ToRecipe(recipeDataResult.Value);
 	}
 
-	private async Task<Result<T>> ReadAndDecodeAsync<T>(
+	private Task<Result<PlcManagingAreaState>> ReadManagingAreaAsync(CancellationToken ct)
+	{
+		return ReadAndDecodeAsync(
+			_layout.ManagingDb.DbNumber,
+			_layout.ManagingDb.TotalSize,
+			_managingCodec.Decode,
+			ct);
+	}
+
+	private Task<Result<T>> ReadAndDecodeAsync<T>(
 		int dbNumber, int size, Func<byte[], Result<T>> decode, CancellationToken ct)
 	{
-		if (!_transport.IsConnected)
-		{
-			return Result.Fail(new NotConnectedError());
-		}
-
-		try
+		return GuardAsync($"read/decode of DB {dbNumber}", LogLevel.Warning, async () =>
 		{
 			var bytes = await ReadBytesAsync(dbNumber, 0, size, ct);
 			return decode(bytes);
-		}
-		catch (DriverNotConnectedException)
-		{
-			return DriverNotConnected();
-		}
-		catch (Exception ex) when (ex is not OperationCanceledException)
-		{
-			_logger.LogWarning(ex, "PLC read/decode failed for DB {DbNumber}", dbNumber);
-			return Result.Fail(new PlcCommandFailedError().CausedBy(ex));
-		}
+		});
 	}
 
-	private async Task<Result<PlcRecipeData>> ReadRecipeDataAsync(int stepCount, CancellationToken ct)
+	private Task<Result<PlcRecipeData>> ReadRecipeDataAsync(int stepCount, CancellationToken ct)
 	{
-		if (!_transport.IsConnected)
-		{
-			return Result.Fail(new NotConnectedError());
-		}
-
-		try
+		return GuardAsync("recipe data read", LogLevel.Warning, async () =>
 		{
 			var intHeaderBytes = await ReadBytesAsync(
 				_layout.IntDb.DbNumber,
@@ -246,16 +212,7 @@ internal sealed class PlcTransactionExecutor
 			var stringValues = _arrayCodec.DecodeStringArray(stringData, stringCount);
 
 			return Result.Ok(new PlcRecipeData(intValues, floatValues, stringValues, StepCount: stepCount));
-		}
-		catch (DriverNotConnectedException)
-		{
-			return DriverNotConnected();
-		}
-		catch (Exception ex) when (ex is not OperationCanceledException)
-		{
-			_logger.LogWarning(ex, "PLC recipe data read failed");
-			return Result.Fail(new PlcCommandFailedError().CausedBy(ex));
-		}
+		});
 	}
 
 	private async Task<byte[]> ReadBytesAsync(int dbNumber, int startByte, int count, CancellationToken ct)
@@ -266,9 +223,9 @@ internal sealed class PlcTransactionExecutor
 		return bytes;
 	}
 
-	private async Task<Result> WriteRecipeDataAsync(PlcRecipeData data, CancellationToken ct)
+	private Task<Result> WriteRecipeDataAsync(PlcRecipeData data, CancellationToken ct)
 	{
-		try
+		return GuardAsync("recipe data write", LogLevel.Error, async () =>
 		{
 			var writeManagingResult = await WriteManagingAreaAsync(
 				new ManagingAreaPcData(Committed: false, RecipeLines: 0), ct);
@@ -291,16 +248,7 @@ internal sealed class PlcTransactionExecutor
 				? writeLinesResult
 				: await WriteManagingAreaAsync(
 				new ManagingAreaPcData(Committed: true, RecipeLines: data.StepCount), ct);
-		}
-		catch (DriverNotConnectedException)
-		{
-			return DriverNotConnected();
-		}
-		catch (Exception ex) when (ex is not OperationCanceledException)
-		{
-			_logger.LogError(ex, "PLC recipe data write failed");
-			return Result.Fail(new PlcCommandFailedError().CausedBy(ex));
-		}
+		});
 	}
 
 	private async Task<Result<bool>> VerifyWriteAsync(PlcRecipeData expected, CancellationToken ct)
@@ -326,9 +274,9 @@ internal sealed class PlcTransactionExecutor
 			: Result.Ok(PlcRecipeDataComparer.DataMatchesExpected(actualResult.Value, expected));
 	}
 
-	private async Task<Result> WriteManagingAreaAsync(ManagingAreaPcData data, CancellationToken ct)
+	private Task<Result> WriteManagingAreaAsync(ManagingAreaPcData data, CancellationToken ct)
 	{
-		try
+		return GuardAsync("managing-area write", LogLevel.Error, async () =>
 		{
 			var bytes = _managingCodec.EncodePcData(data);
 			var managingDb = _layout.ManagingDb;
@@ -342,21 +290,36 @@ internal sealed class PlcTransactionExecutor
 			await _transport.WriteBytesAsync(managingDb.DbNumber, managingDb.RecipeLinesOffset, recipeLinesSlice, ct);
 
 			return Result.Ok();
+		});
+	}
+
+	/// <summary>A lost driver fails as <see cref="NotConnectedError"/>, any other throw as <see cref="PlcCommandFailedError"/>.</summary>
+	private async Task<Result<T>> GuardAsync<T>(string operation, LogLevel failureLevel, Func<Task<Result<T>>> run)
+	{
+		if (!_transport.IsConnected)
+		{
+			return Result.Fail(new NotConnectedError());
+		}
+
+		try
+		{
+			return await run();
 		}
 		catch (DriverNotConnectedException)
 		{
-			return DriverNotConnected();
+			_logger.LogDebug("PLC {Operation} failed: the driver holds no PLC instance", operation);
+			return Result.Fail(new NotConnectedError());
 		}
 		catch (Exception ex) when (ex is not OperationCanceledException)
 		{
-			_logger.LogError(ex, "PLC managing-area write failed");
+			_logger.Log(failureLevel, ex, "PLC {Operation} failed", operation);
 			return Result.Fail(new PlcCommandFailedError().CausedBy(ex));
 		}
 	}
 
-	private Result DriverNotConnected()
+	private async Task<Result> GuardAsync(string operation, LogLevel failureLevel, Func<Task<Result>> run)
 	{
-		_logger.LogDebug("PLC operation failed: the driver holds no PLC instance");
-		return Result.Fail(new NotConnectedError());
+		var result = await GuardAsync(operation, failureLevel, async () => (await run()).ToResult<bool>());
+		return result.ToResult();
 	}
 }

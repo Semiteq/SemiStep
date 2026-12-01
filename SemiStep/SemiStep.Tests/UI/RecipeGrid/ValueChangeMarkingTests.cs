@@ -166,7 +166,7 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 					.Add(new PropertyId(SelectorColumn), PropertyValue.FromInt(0))
 					.Add(new PropertyId(RecipeTestDriver.CommentColumn), PropertyValue.FromString(string.Empty))
 					.Add(new PropertyId(SubValueColumn), PropertyValue.FromFloat(99f)));
-			nested.Session.LoadAsCurrent(Recipe.Empty.AppendStep(loaded)).IsSuccess.Should().BeTrue();
+			nested.Session.LoadAsCurrentValidated(Recipe.Empty.AppendStep(loaded)).IsSuccess.Should().BeTrue();
 			var (canonical, transposed) = CreateSurfaces(nested);
 
 			canonical.RecipeRows[0].SetPropertyValue(SelectorColumn, ManualValue);
@@ -195,7 +195,7 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 				BranchingActionId,
 				ImmutableDictionary<PropertyId, PropertyValue>.Empty
 					.Add(new PropertyId(RecipeTestDriver.CommentColumn), PropertyValue.FromString("note")));
-			nested.Session.LoadAsCurrent(Recipe.Empty.AppendStep(csvStep)).IsSuccess.Should().BeTrue();
+			nested.Session.LoadAsCurrentValidated(Recipe.Empty.AppendStep(csvStep)).IsSuccess.Should().BeTrue();
 			var (canonical, transposed) = CreateSurfaces(nested);
 
 			canonical.RecipeRows[0].SetPropertyValue(SelectorColumn, ManualValue);

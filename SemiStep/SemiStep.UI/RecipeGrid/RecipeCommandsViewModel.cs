@@ -26,6 +26,7 @@ public class RecipeCommandsViewModel : ReactiveObject, IDisposable
 
 	public RecipeCommandsViewModel(
 		RecipeCoordinator coordinator,
+		RecipeEditGate editGate,
 		IRecipeGridSurface recipeGrid,
 		MessagePanelViewModel messagePanel,
 		ILogger<RecipeCommandsViewModel> logger)
@@ -42,7 +43,7 @@ public class RecipeCommandsViewModel : ReactiveObject, IDisposable
 
 		var canDelete = _recipeGrid.CanDeleteStep;
 
-		var canEdit = _coordinator.CanEditRecipe;
+		var canEdit = editGate.CanEditRecipe;
 
 		AddStepCommand = ReactiveCommand.Create(AddStep, canEdit);
 		DeleteStepCommand = ReactiveCommand.Create(DeleteStep, canEdit.CombineLatest(canDelete, (left, right) => left && right));

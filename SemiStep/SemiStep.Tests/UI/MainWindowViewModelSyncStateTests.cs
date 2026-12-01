@@ -1,9 +1,11 @@
-﻿using Avalonia.Headless.XUnit;
+﻿using System.Reactive.Linq;
+using System.Reactive.Threading.Tasks;
+
+using Avalonia.Headless.XUnit;
 
 using AwesomeAssertions;
 
 using SemiStep.Core.Plc.State;
-using SemiStep.Tests.Helpers;
 using SemiStep.Tests.UI.Helpers;
 using SemiStep.UI.MainWindow;
 
@@ -49,12 +51,11 @@ public sealed class MainWindowViewModelSyncStateTests : IAsyncLifetime
 	{
 		_fixture.PlcSyncService.SetSyncEnabled(true);
 		_fixture.S7Service.IsConnected = false;
+		var connecting = WaitForConnectingSnapshotAsync();
 		_fixture.PlcSyncService.PushPlcState(
 			new PlcSessionSnapshot(PlcConnectionState.Connecting, PlcSyncStatus.Idle, IsSyncEnabled: true));
 
-		await TestHelpers.WaitUntilAsync(
-			() => _fixture.Coordinator.IsConnecting,
-			cancellationToken: TestContext.Current.CancellationToken);
+		await connecting;
 
 		_viewModel.IsSyncEnabled.Should().BeTrue("connecting is still sync on");
 	}
@@ -66,13 +67,21 @@ public sealed class MainWindowViewModelSyncStateTests : IAsyncLifetime
 		_viewModel.PropertyChanged += (_, args) => raised.Add(args.PropertyName ?? string.Empty);
 
 		_fixture.PlcSyncService.SetSyncEnabled(true);
+		var connecting = WaitForConnectingSnapshotAsync();
 		_fixture.PlcSyncService.PushPlcState(
 			new PlcSessionSnapshot(PlcConnectionState.Connecting, PlcSyncStatus.Idle, IsSyncEnabled: true));
 
-		await TestHelpers.WaitUntilAsync(
-			() => _fixture.Coordinator.IsConnecting,
-			cancellationToken: TestContext.Current.CancellationToken);
+		await connecting;
 
 		raised.Should().Contain(nameof(MainWindowViewModel.IsSyncEnabled));
+	}
+
+	/// <summary>Completes after the view model, subscribed earlier, has handled the Connecting snapshot.</summary>
+	private Task WaitForConnectingSnapshotAsync()
+	{
+		return _fixture.Coordinator.PlcStateChanged
+			.FirstAsync(snapshot => snapshot.ConnectionState == PlcConnectionState.Connecting)
+			.Timeout(TimeSpan.FromSeconds(10))
+			.ToTask(TestContext.Current.CancellationToken);
 	}
 }

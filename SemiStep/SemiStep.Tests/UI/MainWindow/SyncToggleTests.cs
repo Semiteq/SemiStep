@@ -17,6 +17,7 @@ using SemiStep.Tests.Helpers;
 using SemiStep.Tests.UI.Helpers;
 using SemiStep.UI.MainWindow;
 using SemiStep.UI.MessageService;
+using SemiStep.UI.Plc;
 
 using Xunit;
 
@@ -138,7 +139,7 @@ public sealed class SyncToggleTests : IAsyncLifetime
 		_fixture.PlcSyncService.PushPlcState(new PlcSessionSnapshot(PlcConnectionState.Connecting, PlcSyncStatus.Idle, true));
 		Dispatcher.UIThread.RunJobs();
 
-		_fixture.Coordinator.IsConnecting.Should().BeTrue("precondition: the link is reconnecting");
+		_viewModel.PlcLink.View.Kind.Should().Be(PlcLinkKind.NoLink, "precondition: the link is reconnecting");
 		ToggleOf(window).IsEffectivelyEnabled.Should().BeTrue();
 		MenuItemOf(window).Command!.CanExecute(null).Should().BeTrue();
 	}

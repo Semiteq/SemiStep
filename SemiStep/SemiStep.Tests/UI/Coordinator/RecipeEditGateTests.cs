@@ -11,7 +11,7 @@ namespace SemiStep.Tests.UI.Coordinator;
 [Trait("Component", "UI")]
 [Trait("Area", "Coordinator")]
 [Trait("Category", "Integration")]
-public sealed class RecipeCoordinatorCanEditRecipeTests : IAsyncLifetime
+public sealed class RecipeEditGateTests : IAsyncLifetime
 {
 	private readonly UIFixture _fixture = new();
 
@@ -28,7 +28,7 @@ public sealed class RecipeCoordinatorCanEditRecipeTests : IAsyncLifetime
 	[AvaloniaFact]
 	public void CanEditRecipe_EmitsTrueOnSubscribe_WhenNoExecution()
 	{
-		var values = CollectValues(_fixture.Coordinator.CanEditRecipe, out var subscription);
+		var values = CollectValues(_fixture.EditGate.CanEditRecipe, out var subscription);
 		try
 		{
 			values.Should().ContainSingle().Which.Should().BeTrue();
@@ -42,7 +42,7 @@ public sealed class RecipeCoordinatorCanEditRecipeTests : IAsyncLifetime
 	[AvaloniaFact]
 	public void CanEditRecipe_FlipsToFalse_WhenRecipeBecomesActive()
 	{
-		var values = CollectValues(_fixture.Coordinator.CanEditRecipe, out var subscription);
+		var values = CollectValues(_fixture.EditGate.CanEditRecipe, out var subscription);
 		try
 		{
 			_fixture.SetRecipeActive(true);
@@ -58,7 +58,7 @@ public sealed class RecipeCoordinatorCanEditRecipeTests : IAsyncLifetime
 	[AvaloniaFact]
 	public void CanEditRecipe_FlipsBackToTrue_WhenRecipeStops()
 	{
-		var values = CollectValues(_fixture.Coordinator.CanEditRecipe, out var subscription);
+		var values = CollectValues(_fixture.EditGate.CanEditRecipe, out var subscription);
 		try
 		{
 			_fixture.SetRecipeActive(true);
@@ -77,7 +77,7 @@ public sealed class RecipeCoordinatorCanEditRecipeTests : IAsyncLifetime
 	{
 		_fixture.SetRecipeActive(true);
 
-		var values = CollectValues(_fixture.Coordinator.CanEditRecipe, out var subscription);
+		var values = CollectValues(_fixture.EditGate.CanEditRecipe, out var subscription);
 		try
 		{
 			values.Should().ContainSingle().Which.Should().BeFalse();
@@ -91,7 +91,7 @@ public sealed class RecipeCoordinatorCanEditRecipeTests : IAsyncLifetime
 	[AvaloniaFact]
 	public void CanEditRecipe_DistinctUntilChanged_SuppressesDuplicateActiveEmissions()
 	{
-		var values = CollectValues(_fixture.Coordinator.CanEditRecipe, out var subscription);
+		var values = CollectValues(_fixture.EditGate.CanEditRecipe, out var subscription);
 		try
 		{
 			_fixture.SetRecipeActive(true);

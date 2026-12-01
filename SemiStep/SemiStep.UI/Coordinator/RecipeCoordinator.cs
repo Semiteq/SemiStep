@@ -25,7 +25,6 @@ public sealed class RecipeCoordinator : IDisposable
 {
 	private readonly AppConfiguration _appConfiguration;
 	private readonly AppFlows _appFlows;
-	private readonly IDisposable _canEditRecipeConnection;
 	private readonly CsvService _csvService;
 	private readonly Lock _disposeLock = new();
 	private readonly ILogger<RecipeCoordinator> _logger;
@@ -78,14 +77,6 @@ public sealed class RecipeCoordinator : IDisposable
 			.ObserveOn(RxSchedulers.MainThreadScheduler)
 			.Publish()
 			.RefCount();
-
-		var canEditConnectable = ExecutionState
-			.Select(info => !info.RecipeActive)
-			.StartWith(!IsRecipeActive)
-			.DistinctUntilChanged()
-			.Replay(1);
-		_canEditRecipeConnection = canEditConnectable.Connect();
-		CanEditRecipe = canEditConnectable;
 	}
 
 	// PlcRecipeConflictDetected, PlcStateChanged, PlcConflictOpenChanges and ExecutionState hop to
@@ -94,8 +85,6 @@ public sealed class RecipeCoordinator : IDisposable
 	public IObservable<PlcSessionSnapshot> PlcStateChanged { get; }
 	public IObservable<bool> PlcConflictOpenChanges { get; }
 	public IObservable<PlcExecutionInfo> ExecutionState { get; }
-
-	public IObservable<bool> CanEditRecipe { get; }
 
 	public event Action<MutationSignal>? Mutated;
 
@@ -113,7 +102,6 @@ public sealed class RecipeCoordinator : IDisposable
 	public bool CanRedo => _session.CanRedo;
 
 	public bool IsConnected => _plc.IsConnected;
-	public bool IsConnecting => _connectionState == PlcConnectionState.Connecting;
 	public bool IsRecipeActive => _plc.IsRecipeActive;
 	public bool IsSyncEnabled => _plc.IsSyncEnabled;
 	public PlcSessionSnapshot PlcSnapshot => _plc.PlcSnapshot;
@@ -174,7 +162,6 @@ public sealed class RecipeCoordinator : IDisposable
 			_plcStateSubscription?.Dispose();
 			_plcFaultsSubscription?.Dispose();
 			_syncTurnOffsSubscription?.Dispose();
-			_canEditRecipeConnection.Dispose();
 
 			_plcRecipeConflictDetected.Dispose();
 			_plcStateChanged.Dispose();
@@ -226,20 +213,10 @@ public sealed class RecipeCoordinator : IDisposable
 		_plc.ResolveConflict(comparisonId, answer);
 	}
 
-	public Task<Result<Recipe>> ReadRecipeForTakeAsync(CancellationToken ct)
-	{
-		return _plc.ReadRecipeForTakeAsync(ct);
-	}
-
 	public Task<Result> SendRecipeToPlcNowAsync(CancellationToken ct)
 	{
 		_logger.LogInformation("PLC recipe send requested at exit");
 		return _plc.SendRecipeNowAsync(ct);
-	}
-
-	public bool IsConflictCurrent(long comparisonId)
-	{
-		return _plc.IsConflictCurrent(comparisonId);
 	}
 
 	/// <summary>
@@ -570,8 +547,6 @@ public sealed class RecipeCoordinator : IDisposable
 				_isLinkLossExplainedByTake = false;
 			}
 
-			// Cache before the emit: the VM subscriber re-reads IsConnecting synchronously on this
-			// snapshot, so assigning after OnNext would surface a value stale by one snapshot.
 			_connectionState = snapshot.ConnectionState;
 
 			if (snapshot.IsSyncEnabled)

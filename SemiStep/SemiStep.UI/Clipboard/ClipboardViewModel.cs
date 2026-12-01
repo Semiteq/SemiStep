@@ -36,6 +36,7 @@ public class ClipboardViewModel : ReactiveObject, IDisposable
 
 	public ClipboardViewModel(
 		RecipeCoordinator coordinator,
+		RecipeEditGate editGate,
 		IRecipeGridSurface recipeGrid,
 		ClipboardSerializer clipboardSerializer,
 		ImportedRecipeValidator importedRecipeValidator,
@@ -50,7 +51,7 @@ public class ClipboardViewModel : ReactiveObject, IDisposable
 		_logger = logger;
 
 		var canCopyOrCut = _recipeGrid.CanDeleteStep;
-		var canEdit = _coordinator.CanEditRecipe;
+		var canEdit = editGate.CanEditRecipe;
 
 		CopyStepCommand = ReactiveCommand.CreateFromTask(CopyStepsAsync, canCopyOrCut);
 		CutStepCommand = ReactiveCommand.CreateFromTask(

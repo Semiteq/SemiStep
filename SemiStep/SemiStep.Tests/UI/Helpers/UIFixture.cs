@@ -46,6 +46,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 	public AppConfiguration AppConfiguration { get; private set; } = null!;
 	public MessagePanelViewModel MessagePanel { get; private set; } = null!;
 	public CsvService CsvService { get; private set; } = null!;
+	public RecipeEditGate EditGate { get; private set; } = null!;
 	public RecipeCoordinator Coordinator { get; private set; } = null!;
 	public StubS7Service StubS7 { get; private set; } = null!;
 	public StubPlcSyncOwnership SyncOwnership { get; private set; } = null!;
@@ -79,6 +80,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 		SyncOwnership = (StubPlcSyncOwnership)services.GetRequiredService<IPlcSyncOwnership>();
 		CsvService = createCsvService?.Invoke(services.GetRequiredService<CsvFileSerializer>())
 			?? services.GetRequiredService<CsvService>();
+		EditGate = new RecipeEditGate(Plc);
 		Coordinator = new RecipeCoordinator(
 			Session,
 			Plc,
@@ -102,6 +104,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 		}
 
 		Coordinator.Dispose();
+		EditGate.Dispose();
 		MessagePanel.Dispose();
 		return ValueTask.CompletedTask;
 	}
@@ -111,6 +114,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 	{
 		var surface = new CanonicalRecipeGridSurface(
 			Coordinator,
+			EditGate,
 			RecipeMetadataRegistry,
 			ComboBoxItemsProvider,
 			ColumnBuilder,
@@ -128,6 +132,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 	{
 		var surface = new TransposedRecipeGridSurface(
 			Coordinator,
+			EditGate,
 			RecipeMetadataRegistry,
 			ComboBoxItemsProvider,
 			AppConfiguration.GridStyle,
@@ -165,6 +170,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 
 		var commands = new RecipeCommandsViewModel(
 			Coordinator,
+			EditGate,
 			grid,
 			MessagePanel,
 			NullLogger<RecipeCommandsViewModel>.Instance);
@@ -175,6 +181,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 		var importedRecipeValidator = new ImportedRecipeValidator(RecipeMetadataRegistry);
 		var clipboard = new ClipboardViewModel(
 			Coordinator,
+			EditGate,
 			grid,
 			clipboardSerializer,
 			importedRecipeValidator,
@@ -183,6 +190,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 
 		var recipeFile = new RecipeFileViewModel(
 			Coordinator,
+			EditGate,
 			AppFlows,
 			MessagePanel,
 			NullLogger<RecipeFileViewModel>.Instance);
@@ -204,6 +212,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 
 		return new MainWindowViewModel(
 			Coordinator,
+			Plc,
 			grid,
 			commands,
 			clipboard,

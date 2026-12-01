@@ -40,6 +40,7 @@ public sealed class ClipboardViewModelCanExecuteTests : IAsyncLifetime
 
 		_clipboard = new ClipboardViewModel(
 			_fixture.Coordinator,
+			_fixture.EditGate,
 			_surface,
 			clipboardSerializer,
 			importedRecipeValidator,
@@ -115,6 +116,7 @@ public sealed class ClipboardViewModelCanExecuteTests : IAsyncLifetime
 
 		using var clipboard = new ClipboardViewModel(
 			_fixture.Coordinator,
+			_fixture.EditGate,
 			_surface,
 			new ClipboardSerializer(_fixture.RecipeMetadataRegistry, NullLogger<ClipboardSerializer>.Instance),
 			new ImportedRecipeValidator(_fixture.RecipeMetadataRegistry),

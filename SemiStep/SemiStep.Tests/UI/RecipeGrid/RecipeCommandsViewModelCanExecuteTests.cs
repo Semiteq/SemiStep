@@ -31,6 +31,7 @@ public sealed class RecipeCommandsViewModelCanExecuteTests : IAsyncLifetime
 		_surface.Initialize();
 		_commands = new RecipeCommandsViewModel(
 			_fixture.Coordinator,
+			_fixture.EditGate,
 			_surface,
 			_fixture.MessagePanel,
 			NullLogger<RecipeCommandsViewModel>.Instance);
@@ -114,6 +115,7 @@ public sealed class RecipeCommandsViewModelCanExecuteTests : IAsyncLifetime
 
 		using var commands = new RecipeCommandsViewModel(
 			_fixture.Coordinator,
+			_fixture.EditGate,
 			_surface,
 			_fixture.MessagePanel,
 			NullLogger<RecipeCommandsViewModel>.Instance);

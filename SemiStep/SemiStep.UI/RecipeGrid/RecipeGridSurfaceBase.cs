@@ -44,6 +44,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 
 	protected RecipeGridSurfaceBase(
 		RecipeCoordinator coordinator,
+		RecipeEditGate editGate,
 		RecipeMetadataRegistry recipeMetadataRegistry,
 		MessagePanelViewModel messagePanel,
 		ChangeMarkClearBroadcaster changeMarkClearBroadcaster,
@@ -75,7 +76,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 			.ToProperty(this, x => x.SelectedStepIndex)
 			.DisposeWith(_disposables);
 
-		_isReadOnly = coordinator.CanEditRecipe
+		_isReadOnly = editGate.CanEditRecipe
 			.Select(canEdit => !canEdit)
 			.ToProperty(this, x => x.IsReadOnly)
 			.DisposeWith(_disposables);

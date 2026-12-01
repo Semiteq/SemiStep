@@ -28,6 +28,7 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 
 	public RecipeFileViewModel(
 		RecipeCoordinator coordinator,
+		RecipeEditGate editGate,
 		AppFlows appFlows,
 		MessagePanelViewModel messagePanel,
 		ILogger<RecipeFileViewModel> logger)
@@ -41,7 +42,7 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 		SaveFileInteraction = new Interaction<string?, string?>();
 		UnsavedChangesInteraction = new Interaction<Unit, UnsavedChangesChoice>();
 
-		var canEdit = _coordinator.CanEditRecipe;
+		var canEdit = editGate.CanEditRecipe;
 
 		SaveRecipeCommand = ReactiveCommand.CreateFromTask(SaveRecipeAsync);
 		SaveAsRecipeCommand = ReactiveCommand.CreateFromTask(SaveAsRecipeAsync);

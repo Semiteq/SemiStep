@@ -25,6 +25,7 @@ public static class UiDi
 		services.AddSingleton(_ => RxSchedulers.MainThreadScheduler);
 		services.AddSingleton<MessagePanelViewModel>();
 		services.AddSingleton<AppFlows>();
+		services.AddSingleton<RecipeEditGate>();
 		services.AddSingleton<RecipeCoordinator>();
 		services.AddSingleton<ChangeMarkClearBroadcaster>();
 		services.AddSingleton<ComboBoxItemsProvider>();

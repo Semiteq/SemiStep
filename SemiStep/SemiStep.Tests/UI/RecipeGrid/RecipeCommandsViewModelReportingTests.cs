@@ -33,6 +33,7 @@ public sealed class RecipeCommandsViewModelReportingTests : IAsyncLifetime
 		await _fixture.InitializeAsync();
 		_commands = new RecipeCommandsViewModel(
 			_fixture.Coordinator,
+			_fixture.EditGate,
 			_surface,
 			_fixture.MessagePanel,
 			_logger);

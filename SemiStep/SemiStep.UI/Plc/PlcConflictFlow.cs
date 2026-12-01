@@ -21,6 +21,7 @@ namespace SemiStep.UI.Plc;
 public sealed class PlcConflictFlow : IDisposable
 {
 	private readonly RecipeCoordinator _coordinator;
+	private readonly PlcLifecycleManager _plc;
 	private readonly AppFlows _appFlows;
 	private readonly PlcRecipeTake _take;
 	private readonly MessagePanelViewModel _messagePanel;
@@ -31,12 +32,14 @@ public sealed class PlcConflictFlow : IDisposable
 
 	public PlcConflictFlow(
 		RecipeCoordinator coordinator,
+		PlcLifecycleManager plc,
 		AppFlows appFlows,
 		PlcRecipeTake take,
 		MessagePanelViewModel messagePanel,
 		ILogger logger)
 	{
 		_coordinator = coordinator;
+		_plc = plc;
 		_appFlows = appFlows;
 		_take = take;
 		_messagePanel = messagePanel;
@@ -116,7 +119,7 @@ public sealed class PlcConflictFlow : IDisposable
 	/// <summary>The dialog shows the step counts of the comparison that found the conflict.</summary>
 	private async Task<PlcConflictChoice> ShowConflictDialogAsync(PlcRecipeConflict conflict)
 	{
-		if (!_coordinator.IsConflictCurrent(conflict.ComparisonId))
+		if (!_plc.IsConflictCurrent(conflict.ComparisonId))
 		{
 			_logger.LogInformation("PLC conflict {ComparisonId} went stale before its dialog", conflict.ComparisonId);
 			return PlcConflictChoice.LinkLost;
@@ -139,7 +142,7 @@ public sealed class PlcConflictFlow : IDisposable
 
 	private void WithdrawStaleConflictDialog()
 	{
-		if (_openConflictDialog is { } open && !_coordinator.IsConflictCurrent(open.ComparisonId))
+		if (_openConflictDialog is { } open && !_plc.IsConflictCurrent(open.ComparisonId))
 		{
 			_logger.LogInformation("PLC conflict {ComparisonId} went stale; its dialog closes", open.ComparisonId);
 			open.Dialog.Withdraw();

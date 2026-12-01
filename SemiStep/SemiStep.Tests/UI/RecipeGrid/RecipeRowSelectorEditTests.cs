@@ -46,6 +46,7 @@ public sealed class RecipeRowSelectorEditTests : IAsyncLifetime
 	private RecipeSession _session = null!;
 	private RecipeMetadataRegistry _registry = null!;
 	private MessagePanelViewModel _messagePanel = null!;
+	private RecipeEditGate _editGate = null!;
 	private RecipeCoordinator _coordinator = null!;
 	private CanonicalRecipeGridSurface _surface = null!;
 
@@ -57,6 +58,7 @@ public sealed class RecipeRowSelectorEditTests : IAsyncLifetime
 		_registry = services.GetRequiredService<RecipeMetadataRegistry>();
 		_messagePanel = new MessagePanelViewModel();
 
+		_editGate = new RecipeEditGate(services.GetRequiredService<PlcLifecycleManager>());
 		_coordinator = new RecipeCoordinator(
 			_session,
 			services.GetRequiredService<PlcLifecycleManager>(),
@@ -71,6 +73,7 @@ public sealed class RecipeRowSelectorEditTests : IAsyncLifetime
 		var comboBoxItemsProvider = new ComboBoxItemsProvider(_registry);
 		_surface = new CanonicalRecipeGridSurface(
 			_coordinator,
+			_editGate,
 			_registry,
 			comboBoxItemsProvider,
 			new ColumnBuilder(GridStyleOptions.Default, _registry, comboBoxItemsProvider),
@@ -85,6 +88,7 @@ public sealed class RecipeRowSelectorEditTests : IAsyncLifetime
 	{
 		_surface.Dispose();
 		_coordinator.Dispose();
+		_editGate.Dispose();
 		_messagePanel.Dispose();
 		return ValueTask.CompletedTask;
 	}

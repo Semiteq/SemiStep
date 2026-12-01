@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using ReactiveUI;
 
 using SemiStep.Core.Configuration;
+using SemiStep.Core.Plc;
 
 using SemiStep.UI.Clipboard;
 using SemiStep.UI.Coordinator;
@@ -37,6 +38,7 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 
 	public MainWindowViewModel(
 		RecipeCoordinator coordinator,
+		PlcLifecycleManager plc,
 		ActiveRecipeGridSurface recipeGrid,
 		RecipeCommandsViewModel recipeCommands,
 		ClipboardViewModel clipboard,
@@ -69,8 +71,8 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		ToggleToolBarCommand = ReactiveCommand.Create(ExecuteToggleToolBar);
 		ToggleOrientationCommand = ReactiveCommand.Create(recipeGrid.ToggleOrientation);
 
-		PlcTake = new PlcRecipeTake(coordinator, recipeFile, scheduler, logger);
-		ConflictFlow = new PlcConflictFlow(coordinator, appFlows, PlcTake, messagePanel, logger)
+		PlcTake = new PlcRecipeTake(coordinator, plc, recipeFile, scheduler, logger);
+		ConflictFlow = new PlcConflictFlow(coordinator, plc, appFlows, PlcTake, messagePanel, logger)
 			.DisposeWith(_disposables);
 		PlcExit = new PlcExitCheck(coordinator, appFlows, scheduler, logger);
 		Exit = new ExitFlow(appFlows, recipeFile, PlcExit);

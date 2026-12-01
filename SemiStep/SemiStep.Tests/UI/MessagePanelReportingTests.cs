@@ -49,6 +49,7 @@ public sealed class MessagePanelReportingTests : IAsyncLifetime
 	{
 		var recipeFile = new RecipeFileViewModel(
 			_fixture.Coordinator,
+			_fixture.EditGate,
 			_fixture.AppFlows,
 			_fixture.MessagePanel,
 			NullLogger<RecipeFileViewModel>.Instance);
@@ -74,6 +75,7 @@ public sealed class MessagePanelReportingTests : IAsyncLifetime
 	{
 		var recipeFile = new RecipeFileViewModel(
 			_fixture.Coordinator,
+			_fixture.EditGate,
 			_fixture.AppFlows,
 			_fixture.MessagePanel,
 			NullLogger<RecipeFileViewModel>.Instance);
@@ -160,6 +162,7 @@ public sealed class MessagePanelReportingTests : IAsyncLifetime
 		var importedRecipeValidator = new ImportedRecipeValidator(_fixture.RecipeMetadataRegistry);
 		var clipboardViewModel = new ClipboardViewModel(
 			_fixture.Coordinator,
+			_fixture.EditGate,
 			_surface,
 			clipboardSerializer,
 			importedRecipeValidator,
@@ -200,6 +203,7 @@ public sealed class MessagePanelReportingTests : IAsyncLifetime
 		var importedRecipeValidator = new ImportedRecipeValidator(_fixture.RecipeMetadataRegistry);
 		var clipboardViewModel = new ClipboardViewModel(
 			_fixture.Coordinator,
+			_fixture.EditGate,
 			_surface,
 			clipboardSerializer,
 			importedRecipeValidator,

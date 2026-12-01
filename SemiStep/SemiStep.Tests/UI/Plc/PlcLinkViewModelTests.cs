@@ -389,7 +389,7 @@ public sealed class PlcLinkViewModelTests : IAsyncLifetime
 	private PlcLinkViewModel Create(PlcLinkAddress address)
 	{
 		return new PlcLinkViewModel(
-			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			address,
 			_toggle.AsObservable(),
 			_takeReading.AsObservable(),

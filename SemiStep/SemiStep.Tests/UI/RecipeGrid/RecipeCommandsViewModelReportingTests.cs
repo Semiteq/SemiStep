@@ -94,7 +94,7 @@ public sealed class RecipeCommandsViewModelReportingTests : IAsyncLifetime
 	public async Task Undo_WhenHistoryExists_ReportsNoError()
 	{
 		_fixture.SeedRecipe(2);
-		_fixture.Coordinator.CanUndo.Should().BeTrue();
+		_fixture.Session.CanUndo.Should().BeTrue();
 
 		await _commands.UndoCommand.Execute();
 

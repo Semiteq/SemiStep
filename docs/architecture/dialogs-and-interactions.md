@@ -31,7 +31,7 @@ VM-driven dialog follows an established pattern rather than inventing one.
   handler that throws or is missing, and a throw during the take, is `DialogShowFailed`. `Dismissed` and
   `DialogShowFailed` turn sync off. An answer whose comparison a link drop, a newer comparison or sync off
   made stale changes nothing.
-- `LinkLost`: when `RecipeCoordinator.PlcConflictOpenChanges` reports the conflict closed while its dialog
+- `LinkLost`: when `PlcUiAdapter.PlcConflictOpenChanges` reports the conflict closed while its dialog
   is open, the view model calls `PlcConflictDialogViewModel.Withdraw`, and the dialog closes itself with
   `LinkLost`. The view model sends no answer, so sync stays on, the write pause holds, and the next
   connect compares again. A conflict that went stale before its dialog opened shows no dialog.
@@ -47,7 +47,8 @@ VM-driven dialog follows an established pattern rather than inventing one.
   identical one ends it in sync; a screen recipe that changed since the answer returns
   `ScreenChanged`, and the take asks again; otherwise the PLC recipe is loaded. Both takes, this one and
   the reconnect take, load through `PlcComparisonAnswers.TakeLocked`, which ends the write pause without a
-  write and sets the sync status to `Synced`. `RecipeCoordinator` then raises `PlcRecipeTaken`, and
+  write and sets the sync status to `Synced`. `PlcUiAdapter` then calls `RecipeCoordinator.CompletePlcTake`,
+  which raises `RecipeReplaced` on `Mutated` and `PlcRecipeTaken`, and
   `RecipeFileViewModel` drops the file name and sets `IsTakenFromPlc`, so the title shows the
   `WindowTitlePlcRecipe` name (Recipe from PLC) and Save opens save-as until a save-as, New or Open succeeds.
   A conflict or a reconnect take that arrives during a save waits for the save to end (see "App flows"), so
@@ -96,14 +97,14 @@ Who reads it:
 
 - A conflict that arrives while a flow runs waits: `PlcConflictFlow` keeps it and shows no dialog. The
   unanswered offer keeps `IsConflictOpen` true, so the link slot shows the conflict and the write pause
-  holds. On `Idle`, `RecipeCoordinator.CompareAgain` asks Core for a new comparison against the current
+  holds. On `Idle`, `PlcUiAdapter.CompareAgain` asks Core for a new comparison against the current
   screen recipe. It may end the conflict, take the PLC recipe, or raise a conflict that shows the dialog
   with current step counts. Core starts nothing when a link drop or sync off made the waiting conflict
   stale, skips the version read, because the link has not dropped since, and runs the comparison on the
   thread pool.
 - The conflict dialog itself runs inside a flow, so a second conflict waits too. At most one conflict
   dialog exists.
-- A reconnect take while a flow runs becomes a waiting conflict: `RecipeCoordinator` passes
+- A reconnect take while a flow runs becomes a waiting conflict: `PlcUiAdapter` passes
   `isAppFlowRunning` to `PlcLifecycleManager.ApplyRecipeFromPlc`.
 - `MainWindow.OnWindowClosing`, after the `_forceClose` and shutdown checks: while `IsDialogShown` or
   `IsBusy`, the close request is ignored and the topmost owned window is activated, which also brings a

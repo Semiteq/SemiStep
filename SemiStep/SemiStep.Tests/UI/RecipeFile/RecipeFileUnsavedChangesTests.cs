@@ -47,6 +47,7 @@ public sealed class RecipeFileUnsavedChangesTests : IAsyncLifetime
 
 		_recipeFile = new RecipeFileViewModel(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.EditGate,
 			_fixture.AppFlows,
 			_fixture.MessagePanel,

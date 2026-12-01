@@ -268,24 +268,41 @@ public sealed class RecipeCoordinatorTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
-	public void CanUndo_True_AfterMutation()
+	public void IsDirtyChanges_EmitsTheCurrentValueThenTrue_AfterMutation()
 	{
 		_fixture.Session.Reset();
+		var values = new List<bool>();
+		using var subscription = _fixture.Coordinator.IsDirtyChanges.Subscribe(values.Add);
 
 		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
+		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
 
-		_fixture.Coordinator.CanUndo.Should().BeTrue();
+		values.Should().Equal(false, true);
 	}
 
 	[AvaloniaFact]
-	public void CanRedo_True_AfterUndoingMutation()
+	public void CanUndoChanges_EmitsTheCurrentValueThenTrue_AfterMutation()
+	{
+		_fixture.Session.Reset();
+		var values = new List<bool>();
+		using var subscription = _fixture.Coordinator.CanUndoChanges.Subscribe(values.Add);
+
+		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
+
+		values.Should().Equal(false, true);
+	}
+
+	[AvaloniaFact]
+	public void CanRedoChanges_EmitsTheCurrentValueThenTrue_AfterUndoingMutation()
 	{
 		_fixture.Session.Reset();
 		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
+		var values = new List<bool>();
+		using var subscription = _fixture.Coordinator.CanRedoChanges.Subscribe(values.Add);
 
 		_fixture.Coordinator.Undo();
 
-		_fixture.Coordinator.CanRedo.Should().BeTrue();
+		values.Should().Equal(false, true);
 	}
 
 	[AvaloniaFact]
@@ -442,11 +459,11 @@ public sealed class RecipeCoordinatorTests : IAsyncLifetime
 		_fixture.Coordinator.PlcRecipeTaken += () => takeRaised = true;
 		using var posted = new ManualResetEventSlim();
 		_fixture.Plc.ReconnectRecipeAvailable += _ => posted.Set();
-		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+		(await _fixture.PlcUiAdapter.EnableSync()).IsSuccess.Should().BeTrue();
 
 		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Connected);
 		posted.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken).Should().BeTrue();
-		_fixture.Coordinator.Dispose();
+		_fixture.PlcUiAdapter.Dispose();
 		Dispatcher.UIThread.RunJobs();
 
 		_fixture.Session.Current.StepCount.Should().Be(0, "the take was posted before the dispose and runs after it");
@@ -466,7 +483,7 @@ public sealed class RecipeCoordinatorTests : IAsyncLifetime
 		_fixture.S7Service.ManagingAreaToReturn = new PlcManagingAreaState(Committed: true, RecipeLines: 1);
 		_fixture.S7Service.RecipeToReturn = invalidPlcRecipe;
 
-		var enableResult = await _fixture.Coordinator.EnableSync();
+		var enableResult = await _fixture.PlcUiAdapter.EnableSync();
 		enableResult.IsSuccess.Should().BeTrue();
 
 		// Simulate an auto-reconnect: with an empty local recipe and a committed non-empty PLC
@@ -527,7 +544,7 @@ public sealed class RecipeCoordinatorTests : IAsyncLifetime
 		_fixture.S7Service.ManagingAreaToReturn =
 			new PlcManagingAreaState(Committed: true, RecipeLines: plcRecipe.StepCount);
 		_fixture.S7Service.RecipeToReturn = plcRecipe;
-		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+		(await _fixture.PlcUiAdapter.EnableSync()).IsSuccess.Should().BeTrue();
 		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Connected);
 		await TestHelpers.WaitUntilAsync(
 			() => conflict is not null,
@@ -535,7 +552,7 @@ public sealed class RecipeCoordinatorTests : IAsyncLifetime
 		var sink = new RecordingRecipeSink();
 		_fixture.Coordinator.Mutated += sink.OnMutation;
 
-		var result = _fixture.Coordinator.TakeConflictRecipe(
+		var result = _fixture.PlcUiAdapter.TakeConflictRecipe(
 			conflict!.ComparisonId,
 			_fixture.Coordinator.CurrentRecipe,
 			Result.Ok(conflict.Plc));
@@ -543,6 +560,6 @@ public sealed class RecipeCoordinatorTests : IAsyncLifetime
 		result.HasError<MaxLoopNestingDepthExceededError>().Should().BeTrue();
 		sink.Signals.Should().BeEmpty();
 		_fixture.Coordinator.CurrentRecipe.Should().BeSameAs(recipeBefore);
-		_fixture.Coordinator.CanUndo.Should().BeTrue();
+		_fixture.Session.CanUndo.Should().BeTrue();
 	}
 }

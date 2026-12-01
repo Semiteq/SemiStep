@@ -2,7 +2,6 @@
 using System.Reactive.Disposables;
 using System.Reactive.Disposables.Fluent;
 using System.Reactive.Linq;
-using System.Reactive.Subjects;
 
 using Microsoft.Extensions.Logging;
 
@@ -18,8 +17,6 @@ public class RecipeCommandsViewModel : ReactiveObject, IDisposable
 {
 	private readonly RecipeCoordinator _coordinator;
 	private readonly CompositeDisposable _disposables = [];
-	private readonly BehaviorSubject<bool> _canUndo = new(false);
-	private readonly BehaviorSubject<bool> _canRedo = new(false);
 	private readonly IRecipeGridSurface _recipeGrid;
 	private readonly MessagePanelViewModel _messagePanel;
 	private readonly ILogger<RecipeCommandsViewModel> _logger;
@@ -36,19 +33,18 @@ public class RecipeCommandsViewModel : ReactiveObject, IDisposable
 		_messagePanel = messagePanel;
 		_logger = logger;
 
-		_coordinator.Mutated += OnCoordinatorMutated;
-		_disposables.Add(Disposable.Create(() => _coordinator.Mutated -= OnCoordinatorMutated));
-		_disposables.Add(_canUndo);
-		_disposables.Add(_canRedo);
-
 		var canDelete = _recipeGrid.CanDeleteStep;
 
 		var canEdit = editGate.CanEditRecipe;
 
 		AddStepCommand = ReactiveCommand.Create(AddStep, canEdit);
 		DeleteStepCommand = ReactiveCommand.Create(DeleteStep, canEdit.CombineLatest(canDelete, (left, right) => left && right));
-		UndoCommand = ReactiveCommand.Create(Undo, canEdit.CombineLatest(_canUndo, (left, right) => left && right));
-		RedoCommand = ReactiveCommand.Create(Redo, canEdit.CombineLatest(_canRedo, (left, right) => left && right));
+		UndoCommand = ReactiveCommand.Create(
+			Undo,
+			canEdit.CombineLatest(_coordinator.CanUndoChanges, (left, right) => left && right));
+		RedoCommand = ReactiveCommand.Create(
+			Redo,
+			canEdit.CombineLatest(_coordinator.CanRedoChanges, (left, right) => left && right));
 		ClearChangeMarksCommand = ReactiveCommand.Create(_recipeGrid.ClearAllChangedMarks, _recipeGrid.HasChangedMarks);
 
 		AddStepCommand.DisposeWith(_disposables);
@@ -74,13 +70,6 @@ public class RecipeCommandsViewModel : ReactiveObject, IDisposable
 				_logger,
 				new LocalizedText(nameof(Resources.ClearChangeMarksFailed)))
 			.DisposeWith(_disposables);
-	}
-
-	private void OnCoordinatorMutated(MutationSignal signal)
-	{
-		_ = signal;
-		_canUndo.OnNext(_coordinator.CanUndo);
-		_canRedo.OnNext(_coordinator.CanRedo);
 	}
 
 	public ReactiveCommand<Unit, Unit> AddStepCommand { get; }

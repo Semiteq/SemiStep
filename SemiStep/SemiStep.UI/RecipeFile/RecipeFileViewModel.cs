@@ -19,6 +19,7 @@ namespace SemiStep.UI.RecipeFile;
 public class RecipeFileViewModel : ReactiveObject, IDisposable
 {
 	private readonly RecipeCoordinator _coordinator;
+	private readonly PlcUiAdapter _plcUiAdapter;
 	private readonly AppFlows _appFlows;
 
 	private readonly CompositeDisposable _disposables = [];
@@ -28,12 +29,14 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 
 	public RecipeFileViewModel(
 		RecipeCoordinator coordinator,
+		PlcUiAdapter plcUiAdapter,
 		RecipeEditGate editGate,
 		AppFlows appFlows,
 		MessagePanelViewModel messagePanel,
 		ILogger<RecipeFileViewModel> logger)
 	{
 		_coordinator = coordinator;
+		_plcUiAdapter = plcUiAdapter;
 		_appFlows = appFlows;
 		_messagePanel = messagePanel;
 		_logger = logger;
@@ -271,7 +274,7 @@ public class RecipeFileViewModel : ReactiveObject, IDisposable
 	/// <summary>Reports a run that started while a New or Open dialog was open; true stops the action.</summary>
 	private bool IsBlockedByRunningRecipe()
 	{
-		if (!_coordinator.IsRecipeActive)
+		if (!_plcUiAdapter.IsRecipeActive)
 		{
 			return false;
 		}

@@ -102,6 +102,19 @@ public sealed class PlcSyncCoordinatorTests
 	}
 
 	[Fact]
+	public void SetSyncEnabled_EachSwitch_EmitsASnapshotWithTheNewFlag()
+	{
+		var (coordinator, _, _) = Build();
+		var flags = new List<bool>();
+		using var sub = coordinator.PlcState.Skip(1).Select(s => s.IsSyncEnabled).Subscribe(flags.Add);
+
+		coordinator.SetSyncEnabled(true);
+		coordinator.SetSyncEnabled(false);
+
+		flags.Should().Equal(true, false);
+	}
+
+	[Fact]
 	public void NotifyRecipeChanged_IsValidFalse_EmitsOutOfSyncSnapshot()
 	{
 		var (coordinator, _, _) = Build();

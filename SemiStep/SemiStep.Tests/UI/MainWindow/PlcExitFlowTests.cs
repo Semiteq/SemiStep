@@ -263,7 +263,7 @@ public sealed class PlcExitFlowTests : IAsyncLifetime
 		await CloseAsync();
 
 		_window.IsVisible.Should().BeTrue();
-		_fixture.Coordinator.IsSyncEnabled.Should().BeTrue();
+		_fixture.PlcUiAdapter.IsSyncEnabled.Should().BeTrue();
 		_viewModel.AppFlows.IsIdle.Should().BeTrue();
 
 		await CloseAsync();

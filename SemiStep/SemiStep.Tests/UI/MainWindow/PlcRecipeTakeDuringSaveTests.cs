@@ -70,9 +70,9 @@ public sealed class PlcRecipeTakeDuringSaveTests : IAsyncLifetime
 		_fixture.S7Service.ManagingAreaToReturn =
 			new PlcManagingAreaState(Committed: true, RecipeLines: plcRecipe.StepCount);
 		_fixture.S7Service.RecipeToReturn = plcRecipe;
-		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+		(await _fixture.PlcUiAdapter.EnableSync()).IsSuccess.Should().BeTrue();
 		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Connected);
-		await WaitUntilAsync(() => _fixture.Coordinator.IsPlcConflictOpen);
+		await WaitUntilAsync(() => _fixture.PlcUiAdapter.IsPlcConflictOpen);
 		Dispatcher.UIThread.RunJobs();
 		conflictDialogCount.Should().Be(0, "the conflict waits for the save");
 

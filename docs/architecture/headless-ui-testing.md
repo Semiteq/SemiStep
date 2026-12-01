@@ -17,7 +17,7 @@ stand-in. See `SemiStep.Tests/UI/MainWindow/MainWindowExitFlowTests.cs` for a wo
 `RunJobs` remains necessary only to pump work the test never awaits:
 
 - fire-and-forget `async void` continuations (e.g. a `Closing` event handler that awaits a dialog);
-- `ObserveOn(RxApp.MainThreadScheduler)` deliveries, such as the `RecipeCoordinator.PlcStateChanged`
+- `ObserveOn(RxApp.MainThreadScheduler)` deliveries, such as the `PlcUiAdapter.PlcStateChanged`
   snapshots that the status-bar link slot (`PlcLinkViewModel`) reads;
 - the deferred list open in `LazyComboCellPresenter`: an edit entry posts the job that sets
   `IsDropDownOpen` at `Background` priority, and nothing awaits it.

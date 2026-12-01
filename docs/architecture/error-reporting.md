@@ -50,7 +50,7 @@ the sync turn-off slot, the operation slot, then the validation entries. The syn
   (`ReasonLocalizer.Localize(error)`) into the operation slot at `Error` severity, delegating to the raw
   `ReportError(string)` sink. `IError` is not `IResultBase`, so this is an unambiguous overload, not a new
   name. It is the localizing path for a fault that arrives as a bare error rather than inside a `Result`:
-  `RecipeCoordinator.OnPlcFault` routes each `IPlcSyncService.Faults` error through it, and
+  `PlcUiAdapter.OnPlcFault` routes each `IPlcSyncService.Faults` error through it, and
   `ConnectionLostError` is the first typed PLC fault to flow through it. An untyped inner still falls
   through to `.Message`, so a free-text `IError` stays English.
 
@@ -335,7 +335,7 @@ always English; only the panel seams localize.
 - **Persistent structural state** (the current recipe's validity) goes to the validation channel via
   `RefreshReasons`, and from there to the status-bar counts.
 - **PLC connection-loss / sync failures** arrive as a typed `IError` on `IPlcSyncService.Faults`, a
-  discrete one-shot channel. `RecipeCoordinator.OnPlcFault` bridges each fault to the operation channel
+  discrete one-shot channel. `PlcUiAdapter.OnPlcFault` bridges each fault to the operation channel
   via `ReportFailure(error)` (the single-`IError` seam), so a typed fault localizes while the log keeps
   the English `.Message`. The whole PLC operator-facing fault surface is now typed (connection, version,
   recipe-active, write-verification, not-committed, command — see "PLC faults localize by type"); an
@@ -348,12 +348,12 @@ always English; only the panel seams localize.
   `PlcRecipeNotLoadedError` (the taken PLC recipe failed the check or the take threw, its `Causes`
   localize one by one) and `ProtocolVersionMismatchError` (a mismatch on reconnect). Core emits the
   reason after the turn-off ends, so no view model reports the failed take or the closed dialog itself.
-  `RecipeCoordinator.OnSyncTurnedOff` puts the localized reason into a third panel slot,
+  `PlcUiAdapter.OnSyncTurnedOff` puts the localized reason into a third panel slot,
   `MessagePanelViewModel.ReportSyncTurnedOff`. Edits and `ClearOperation` leave that slot alone; the
   first snapshot with sync on clears it (`ClearSyncTurnedOff`). Like the operation slot, it is not
   counted in the status-bar totals.
 - **The conflict take** reports its own outcome on the operation channel.
-  `RecipeCoordinator.TakeConflictRecipe` routes a failed or timed-out read (`PlcTakeReadFailedError`)
+  `PlcUiAdapter.TakeConflictRecipe` routes a failed or timed-out read (`PlcTakeReadFailedError`)
   through `ReportFailure` and a PLC recipe that was gone by the take (`PlcRecipeAbsentWarning`) through
   `ReportWarnings`. When the conflict was still current, the failed read declares link loss
   (`PlcTakeReadFailedError.IsLinkLossDeclared`), so a `ConnectionLostError` follows on `Faults`. `OnPlcFault`
@@ -411,7 +411,7 @@ surface while it is open.
 
 ## Subscription and catch-site pipe (report + log)
 
-A view model that subscribes to a `RecipeCoordinator` stream (`ExecutionState`, `PlcStateChanged`, a timer)
+A view model that subscribes to a `PlcUiAdapter` stream (`ExecutionState`, `PlcStateChanged`, a timer)
 passes two handlers, as `MainWindowViewModel`, `PlcConflictFlow`, `PlcMonitorViewModel` and
 `RecipeGridSurfaceBase` do:
 
@@ -430,7 +430,7 @@ panel without a context.
 
 `MessagePanelViewModel` posts every write to the UI thread itself (`PostOnUiThread`), so a caller on any thread
 writes to the panel without marshalling. Marshalling in a caller exists only for the caller's own UI-thread state, for
-example the session that `RecipeCoordinator.ApplyReconnectPlcRecipe` changes after Core's reconnect loop offers a
+example the session that `PlcUiAdapter.ApplyReconnectPlcRecipe` changes after Core's reconnect loop offers a
 recipe.
 
 ## Invoking a command imperatively

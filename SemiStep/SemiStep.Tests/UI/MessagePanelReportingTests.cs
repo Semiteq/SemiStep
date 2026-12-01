@@ -49,6 +49,7 @@ public sealed class MessagePanelReportingTests : IAsyncLifetime
 	{
 		var recipeFile = new RecipeFileViewModel(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.EditGate,
 			_fixture.AppFlows,
 			_fixture.MessagePanel,
@@ -75,6 +76,7 @@ public sealed class MessagePanelReportingTests : IAsyncLifetime
 	{
 		var recipeFile = new RecipeFileViewModel(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.EditGate,
 			_fixture.AppFlows,
 			_fixture.MessagePanel,

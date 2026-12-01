@@ -83,7 +83,7 @@ public sealed class AppFlowConflictTests : IAsyncLifetime
 		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Disconnected);
 		await WaitUntilAsync(() => ConflictDialogs().Count == 0 && _fixture.AppFlows.IsIdle);
 
-		_fixture.Coordinator.IsSyncEnabled.Should().BeTrue("a link drop is not the operator closing the dialog");
+		_fixture.PlcUiAdapter.IsSyncEnabled.Should().BeTrue("a link drop is not the operator closing the dialog");
 		_turnOffReasons.Should().BeEmpty();
 		_fixture.PlcSyncService.IsWritePaused.Should().BeTrue();
 		_fixture.PlcSyncService.WritePauseEnds.Should().BeEmpty();
@@ -170,7 +170,7 @@ public sealed class AppFlowConflictTests : IAsyncLifetime
 		_conflictDialogCount.Should().Be(1);
 		_fixture.Coordinator.CurrentRecipe.Should().BeSameAs(screenRecipe);
 		_fixture.PlcSyncService.WritePauseEnds.Should().BeEmpty();
-		_fixture.Coordinator.IsSyncEnabled.Should().BeTrue();
+		_fixture.PlcUiAdapter.IsSyncEnabled.Should().BeTrue();
 		_viewModel.IsBusy.Should().BeFalse();
 	}
 
@@ -190,7 +190,7 @@ public sealed class AppFlowConflictTests : IAsyncLifetime
 		PushLink(isWritePaused: true);
 
 		_conflictDialogCount.Should().Be(0, "the conflict waits for the Open flow");
-		_fixture.Coordinator.IsPlcConflictOpen.Should().BeTrue();
+		_fixture.PlcUiAdapter.IsPlcConflictOpen.Should().BeTrue();
 		_viewModel.PlcLink.View.Kind.Should().Be(PlcLinkKind.Conflict);
 
 		picker.SetResult(_filePath);
@@ -249,7 +249,7 @@ public sealed class AppFlowConflictTests : IAsyncLifetime
 		ArrangePlcRecipe(RecipeStubs.WithSteps(RecipeTestDriver.WaitActionId, PlcStepCount));
 
 		await ReconnectAsync();
-		await WaitUntilAsync(() => _fixture.Coordinator.IsPlcConflictOpen);
+		await WaitUntilAsync(() => _fixture.PlcUiAdapter.IsPlcConflictOpen);
 		await SettleAsync();
 
 		_fixture.Coordinator.CurrentRecipe.StepCount.Should().Be(0, "a take behind an open picker would hide");
@@ -277,7 +277,7 @@ public sealed class AppFlowConflictTests : IAsyncLifetime
 		await RaiseConflictAsync();
 		await WaitUntilAsync(() => _fixture.PlcSyncService.WritePauseEnds.Count > 0 && !_viewModel.IsBusy);
 
-		_fixture.Coordinator.IsRecipeActive.Should().BeTrue();
+		_fixture.PlcUiAdapter.IsRecipeActive.Should().BeTrue();
 		_fixture.Coordinator.CurrentRecipe.StepCount.Should().Be(PlcStepCount);
 		_viewModel.RecipeFile.IsTakenFromPlc.Should().BeTrue();
 	}
@@ -297,7 +297,7 @@ public sealed class AppFlowConflictTests : IAsyncLifetime
 		_window.IsVisible.Should().BeTrue();
 		dialog.IsVisible.Should().BeTrue("a close request does not answer the conflict");
 		ConflictDialogs().Should().ContainSingle().Which.Should().BeSameAs(dialog);
-		_fixture.Coordinator.IsSyncEnabled.Should().BeTrue();
+		_fixture.PlcUiAdapter.IsSyncEnabled.Should().BeTrue();
 		_turnOffReasons.Should().BeEmpty();
 	}
 
@@ -379,7 +379,7 @@ public sealed class AppFlowConflictTests : IAsyncLifetime
 
 	private async Task ReconnectAsync()
 	{
-		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+		(await _fixture.PlcUiAdapter.EnableSync()).IsSuccess.Should().BeTrue();
 		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Connected);
 	}
 

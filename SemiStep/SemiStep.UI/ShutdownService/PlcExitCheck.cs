@@ -19,14 +19,14 @@ namespace SemiStep.UI.ShutdownService;
 /// link slot's sending state. UI thread only.
 /// </summary>
 public sealed class PlcExitCheck(
-	RecipeCoordinator coordinator,
+	PlcUiAdapter plcUiAdapter,
 	AppFlows appFlows,
 	IScheduler scheduler,
 	ILogger logger) : ReactiveObject
 {
 	internal static readonly TimeSpan SendBound = TimeSpan.FromSeconds(5);
 
-	private readonly RecipeCoordinator _coordinator = coordinator;
+	private readonly PlcUiAdapter _plcUiAdapter = plcUiAdapter;
 	private readonly AppFlows _appFlows = appFlows;
 	private readonly IScheduler _scheduler = scheduler;
 	private readonly ILogger _logger = logger;
@@ -38,7 +38,7 @@ public sealed class PlcExitCheck(
 	}
 
 	/// <summary>Sync is on and the PLC has not confirmed the screen recipe.</summary>
-	public bool IsDue => _coordinator.IsSyncEnabled && !_coordinator.IsPlcInSync;
+	public bool IsDue => _plcUiAdapter.IsSyncEnabled && !_plcUiAdapter.IsPlcInSync;
 
 	internal Interaction<PlcExitDialogViewModel, PlcExitChoice> ConfirmCloseInteraction { get; } = new();
 
@@ -77,14 +77,14 @@ public sealed class PlcExitCheck(
 	/// <summary>The first reason in <see cref="PlcExitReason"/> order that keeps a write from the PLC now.</summary>
 	private PlcExitReason? BlockingReason()
 	{
-		return _coordinator.PlcSnapshot switch
+		return _plcUiAdapter.PlcSnapshot switch
 		{
 			{ ConnectionState: not PlcConnectionState.Connected } => PlcExitReason.NoLink,
-			_ when _coordinator.IsPlcConflictOpen => PlcExitReason.Conflict,
+			_ when _plcUiAdapter.IsPlcConflictOpen => PlcExitReason.Conflict,
 			{ IsWritePaused: true } => PlcExitReason.Comparing,
 			{ NotWrittenCause: PlcNotWrittenCause.Warnings } => PlcExitReason.Warnings,
 			{ NotWrittenCause: PlcNotWrittenCause.RunActive } => PlcExitReason.RunActive,
-			_ when _coordinator.IsRecipeActive => PlcExitReason.RunActive,
+			_ when _plcUiAdapter.IsRecipeActive => PlcExitReason.RunActive,
 			_ => null
 		};
 	}
@@ -98,7 +98,7 @@ public sealed class PlcExitCheck(
 		IsSending = true;
 		try
 		{
-			var result = await Observable.FromAsync(_coordinator.SendRecipeToPlcNowAsync)
+			var result = await Observable.FromAsync(_plcUiAdapter.SendRecipeToPlcNowAsync)
 				.Timeout(SendBound, _scheduler);
 			if (result.IsSuccess)
 			{

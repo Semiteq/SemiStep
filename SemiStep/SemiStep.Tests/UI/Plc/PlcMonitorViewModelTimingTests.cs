@@ -39,6 +39,7 @@ public sealed class PlcMonitorViewModelTimingTests : IAsyncLifetime
 	{
 		return new PlcMonitorViewModel(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.RecipeMetadataRegistry,
 			_fixture.MessagePanel,
 			new HistoricalScheduler(),
@@ -177,6 +178,7 @@ public sealed class PlcMonitorViewModelTimingTests : IAsyncLifetime
 		var scheduler = new HistoricalScheduler();
 		using var monitor = new PlcMonitorViewModel(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.RecipeMetadataRegistry,
 			_fixture.MessagePanel,
 			scheduler,
@@ -197,6 +199,7 @@ public sealed class PlcMonitorViewModelTimingTests : IAsyncLifetime
 		var scheduler = new HistoricalScheduler();
 		using var monitor = new PlcMonitorViewModel(
 			_fixture.Coordinator,
+			_fixture.PlcUiAdapter,
 			_fixture.RecipeMetadataRegistry,
 			_fixture.MessagePanel,
 			scheduler,

@@ -90,14 +90,14 @@ that fails the check turns sync off with `PlcRecipeNotLoadedError`.
   with the 10 s bound, then `PlcLifecycleManager.TakeConflictRecipe`. See the `LoadFromPlc` item in
   `dialogs-and-interactions.md`.
 - The reconnect take: `PlcReconnectTake` raises `PlcLifecycleManager.ReconnectRecipeAvailable` on the comparison
-  thread, and `RecipeCoordinator` posts the take to the UI thread. There
+  thread, and `PlcUiAdapter` posts the take to the UI thread. There
   `PlcComparisonAnswers.ApplyRecipeFromPlc` checks again that the screen recipe is empty, clean and outside an app
   flow; otherwise the same comparison raises a conflict. The answer writes the reconciliation outcome line. With no
   subscriber, or one that throws, sync turns off with `PlcRecipeNotLoadedError`. The pause holds until the answer,
   as for a conflict. A UI take that throws before it reaches the offer calls `AbandonReconnectRecipe`, which ends the
-  offer and turns sync off the same way. A take posted before `RecipeCoordinator.Dispose` does nothing when it runs.
+  offer and turns sync off the same way. A take posted before `PlcUiAdapter.Dispose` does nothing when it runs.
 
-`RecipeCoordinator` raises `PlcRecipeTaken`, and `RecipeFileViewModel` makes the recipe untitled ("Рецепт из ПЛК").
+`RecipeCoordinator.CompletePlcTake` raises `PlcRecipeTaken`, and `RecipeFileViewModel` makes the recipe untitled ("Рецепт из ПЛК").
 
 ### The app flow rule
 
@@ -125,7 +125,7 @@ this: an older write still ends `Synced`, and `Synced` survives a link drop.
 1. If a write is not allowed, it asks at once. The reason is the first that holds, in `PlcExitReason` order: no
    link, conflict open or waiting, comparison (write pause), warnings, run active.
 2. Otherwise it sends. `IsSending` drives the busy look and the `ExitSending` link slot kind.
-   `RecipeCoordinator.SendRecipeToPlcNowAsync` calls `PlcSyncCoordinator.SendNowAsync` with the screen recipe. The
+   `PlcUiAdapter.SendRecipeToPlcNowAsync` calls `PlcSyncCoordinator.SendNowAsync` with the screen recipe. The
    send runs through the one write path. An attempt still in its 1 s debounce restarts with no delay. A write in
    flight of the current attempt ends first; if an edit came after it took its recipe, the newer recipe follows
    with no delay. A write a pause made stale is not waited for, because its outcome never counts. If nothing is
@@ -188,7 +188,7 @@ The teardown follows the order of `PlcLifecycleManager.DisableSync`:
 3. The container disposes the rest. `PlcLifecycleManager.Dispose` releases the lease.
 
 The order is explicit because the container disposes singletons in reverse capture order, and
-`PlcLifecycleManager` is captured after the coordinator and the S7 forwards it depends on. Left to the
+`PlcLifecycleManager` is captured after `PlcSyncCoordinator` and the S7 forwards it depends on. Left to the
 container, the lease release and the disconnect would both run before the write wait (probed on
 Microsoft.Extensions.DependencyInjection 11.0.0). The container calls `DisposeAsync` once per
 registration that resolved an instance, so `S7Service` and `PlcSyncCoordinator` guard their teardown, and

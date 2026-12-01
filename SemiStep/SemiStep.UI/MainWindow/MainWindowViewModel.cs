@@ -10,7 +10,6 @@ using Microsoft.Extensions.Logging;
 using ReactiveUI;
 
 using SemiStep.Core.Configuration;
-using SemiStep.Core.Plc;
 
 using SemiStep.UI.Clipboard;
 using SemiStep.UI.Coordinator;
@@ -27,6 +26,7 @@ namespace SemiStep.UI.MainWindow;
 public class MainWindowViewModel : ReactiveObject, IDisposable
 {
 	private readonly RecipeCoordinator _coordinator;
+	private readonly PlcUiAdapter _plcUiAdapter;
 	private readonly CompositeDisposable _disposables = [];
 	private readonly Subject<SyncToggleDirection> _syncToggle = new();
 	private readonly ILogger<MainWindowViewModel> _logger;
@@ -38,7 +38,7 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 
 	public MainWindowViewModel(
 		RecipeCoordinator coordinator,
-		PlcLifecycleManager plc,
+		PlcUiAdapter plcUiAdapter,
 		ActiveRecipeGridSurface recipeGrid,
 		RecipeCommandsViewModel recipeCommands,
 		ClipboardViewModel clipboard,
@@ -52,6 +52,7 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		ILogger<MainWindowViewModel> logger)
 	{
 		_coordinator = coordinator;
+		_plcUiAdapter = plcUiAdapter;
 		_logger = logger;
 		_gridStyleEditorViewModelFactory = gridStyleEditorViewModelFactory;
 		RecipeGrid = recipeGrid;
@@ -71,16 +72,16 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		ToggleToolBarCommand = ReactiveCommand.Create(ExecuteToggleToolBar);
 		ToggleOrientationCommand = ReactiveCommand.Create(recipeGrid.ToggleOrientation);
 
-		PlcTake = new PlcRecipeTake(coordinator, plc, recipeFile, scheduler, logger);
-		ConflictFlow = new PlcConflictFlow(coordinator, plc, appFlows, PlcTake, messagePanel, logger)
+		PlcTake = new PlcRecipeTake(coordinator, plcUiAdapter, recipeFile, scheduler, logger);
+		ConflictFlow = new PlcConflictFlow(plcUiAdapter, appFlows, PlcTake, messagePanel, logger)
 			.DisposeWith(_disposables);
-		PlcExit = new PlcExitCheck(coordinator, appFlows, scheduler, logger);
+		PlcExit = new PlcExitCheck(plcUiAdapter, appFlows, scheduler, logger);
 		Exit = new ExitFlow(appFlows, recipeFile, PlcExit);
 		var isTakeReading = PlcTake.WhenAnyValue(x => x.IsReading);
 		var isExitSending = PlcExit.WhenAnyValue(x => x.IsSending);
 
 		PlcLink = new PlcLinkViewModel(
-				coordinator,
+				plcUiAdapter,
 				linkAddress,
 				_syncToggle.AsObservable(),
 				isTakeReading,
@@ -115,25 +116,16 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 			.ReportThrownExceptions(MessagePanel, _logger, new LocalizedText(nameof(Resources.OrientationToggleFailed)))
 			.DisposeWith(_disposables);
 
-		var isDirty = Observable.FromEvent<MutationSignal>(
-				handler => coordinator.Mutated += handler,
-				handler => coordinator.Mutated -= handler)
-			.Select(_ => coordinator.IsDirty)
-			.StartWith(coordinator.IsDirty);
-
 		_windowTitle = Observable.CombineLatest(
 				recipeFile.WhenAnyValue(x => x.CurrentFilePath),
 				recipeFile.WhenAnyValue(x => x.IsTakenFromPlc),
-				isDirty,
+				coordinator.IsDirtyChanges,
 				plcMonitor.WhenAnyValue(x => x.IsRecipeActive),
 				BuildWindowTitle)
 			.ToProperty(this, x => x.WindowTitle)
 			.DisposeWith(_disposables);
 
-		_coordinator.Mutated += OnCoordinatorMutated;
-		_disposables.Add(Disposable.Create(() => _coordinator.Mutated -= OnCoordinatorMutated));
-
-		_coordinator.PlcStateChanged
+		_plcUiAdapter.PlcStateChanged
 			.Subscribe(
 				_ => Guarded(new LocalizedText(nameof(Resources.PlcStateUpdateFailed)), RaiseConnectionStateProperties),
 				OnSubscriptionError(new LocalizedText(nameof(Resources.PlcStateUpdateFailed))))
@@ -192,10 +184,8 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 	public bool IsBusy => _isBusy.Value;
 
 	public bool IsDirty => _coordinator.IsDirty;
-	public bool CanUndo => _coordinator.CanUndo;
-	public bool CanRedo => _coordinator.CanRedo;
 
-	public bool IsSyncEnabled => _coordinator.IsSyncEnabled;
+	public bool IsSyncEnabled => _plcUiAdapter.IsSyncEnabled;
 
 	public void Dispose()
 	{
@@ -207,7 +197,7 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 	public void Initialize()
 	{
 		RecipeGrid.Initialize();
-		RaiseAllStateProperties();
+		RaiseConnectionStateProperties();
 	}
 
 	private void ExecuteToggleToolBar()
@@ -245,11 +235,11 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		{
 			if (isDisabling)
 			{
-				await _coordinator.DisableSync();
+				await _plcUiAdapter.DisableSync();
 			}
 			else
 			{
-				var result = await _coordinator.EnableSync();
+				var result = await _plcUiAdapter.EnableSync();
 
 				if (result.IsFailed)
 				{
@@ -263,12 +253,6 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		}
 
 		RaiseConnectionStateProperties();
-	}
-
-	private void OnCoordinatorMutated(MutationSignal signal)
-	{
-		_ = signal;
-		RaiseAllStateProperties();
 	}
 
 	internal Action<Exception> OnSubscriptionError(LocalizedText context)
@@ -286,17 +270,9 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		ExceptionReporter.Guard(MessagePanel, _logger, context, body);
 	}
 
-	private void RaiseAllStateProperties()
-	{
-		this.RaisePropertyChanged(nameof(IsDirty));
-		this.RaisePropertyChanged(nameof(CanUndo));
-		this.RaisePropertyChanged(nameof(CanRedo));
-		RaiseConnectionStateProperties();
-	}
-
 	private void RaiseConnectionStateProperties()
 	{
-		_isSyncShownEnabled = _coordinator.IsSyncEnabled;
+		_isSyncShownEnabled = _plcUiAdapter.IsSyncEnabled;
 		this.RaisePropertyChanged(nameof(IsSyncEnabled));
 	}
 

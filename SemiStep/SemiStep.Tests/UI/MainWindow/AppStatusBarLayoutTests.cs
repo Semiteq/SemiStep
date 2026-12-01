@@ -193,14 +193,14 @@ public sealed class AppStatusBarLayoutTests : IAsyncLifetime
 		_fixture.S7Service.ManagingAreaToReturn =
 			new PlcManagingAreaState(Committed: true, RecipeLines: plcRecipe.StepCount);
 		_fixture.S7Service.RecipeToReturn = plcRecipe;
-		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+		(await _fixture.PlcUiAdapter.EnableSync()).IsSuccess.Should().BeTrue();
 
 		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Connected);
 		await TestHelpers.WaitUntilAsync(
 			() =>
 			{
 				Dispatcher.UIThread.RunJobs();
-				return _fixture.Coordinator.IsPlcConflictOpen;
+				return _fixture.PlcUiAdapter.IsPlcConflictOpen;
 			},
 			TestContext.Current.CancellationToken);
 	}

@@ -106,8 +106,7 @@ public class App : Application
 				resetResult.FormatErrors());
 		}
 
-		var coordinator = provider.GetRequiredService<RecipeCoordinator>();
-		coordinator.Initialize();
+		provider.GetRequiredService<PlcUiAdapter>().Initialize();
 	}
 
 	public static void RunErrorWindow(IReadOnlyList<string> errors)

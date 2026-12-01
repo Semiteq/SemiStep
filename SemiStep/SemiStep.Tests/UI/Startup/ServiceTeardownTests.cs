@@ -129,7 +129,7 @@ public sealed class ServiceTeardownTests
 	private static void ResolveAsTheAppDoes(ServiceProvider provider)
 	{
 		provider.GetRequiredService<RecipeSession>().Reset();
-		provider.GetRequiredService<RecipeCoordinator>().Initialize();
+		provider.GetRequiredService<PlcUiAdapter>().Initialize();
 		provider.GetRequiredService<GridStyleOptions>();
 		provider.GetRequiredService<MainWindowViewModel>().Initialize();
 		provider.GetRequiredService<PlcLifecycleManager>();

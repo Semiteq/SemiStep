@@ -78,7 +78,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 
 		_fixture.Coordinator.CurrentRecipe.StepCount.Should().Be(newerPlcRecipe.StepCount);
 		_fixture.Coordinator.IsDirty.Should().BeTrue();
-		_fixture.Coordinator.CanUndo.Should().BeFalse();
+		_fixture.Session.CanUndo.Should().BeFalse();
 		_fixture.PlcSyncService.WritePauseEnds.Should().ContainSingle().Which.Recipe.Should().BeNull();
 		_viewModel.RecipeFile.CurrentFilePath.Should().BeNull();
 		_viewModel.RecipeFile.IsTakenFromPlc.Should().BeTrue();
@@ -91,7 +91,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 	public async Task Dirty_AsksFirst_AndDontSaveTakes_ClearingUndoAndRedo()
 	{
 		_fixture.Coordinator.Undo().IsSuccess.Should().BeTrue();
-		_fixture.Coordinator.CanRedo.Should().BeTrue();
+		_fixture.Session.CanRedo.Should().BeTrue();
 		AnswerPrompt(UnsavedChangesChoice.DontSave);
 		AnswerConflict(null, PlcConflictChoice.LoadFromPlc);
 
@@ -100,8 +100,8 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 
 		_promptCount.Should().Be(1);
 		_fixture.Coordinator.CurrentRecipe.StepCount.Should().Be(PlcStepCount);
-		_fixture.Coordinator.CanUndo.Should().BeFalse();
-		_fixture.Coordinator.CanRedo.Should().BeFalse();
+		_fixture.Session.CanUndo.Should().BeFalse();
+		_fixture.Session.CanRedo.Should().BeFalse();
 		_viewModel.WindowTitle.Should().Be(PlcRecipeTitle);
 	}
 
@@ -188,7 +188,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 		_fixture.Coordinator.CurrentRecipe.Should().BeSameAs(screenRecipe);
 		_viewModel.WindowTitle.Should().Be(titleBefore);
 		_fixture.PlcSyncService.WritePauseEnds.Should().BeEmpty();
-		_fixture.Coordinator.IsSyncEnabled.Should().BeTrue();
+		_fixture.PlcUiAdapter.IsSyncEnabled.Should().BeTrue();
 		_viewModel.IsBusy.Should().BeFalse();
 		ShouldReportTheTakeReadFailure();
 
@@ -391,7 +391,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 
 		_fixture.Coordinator.CurrentRecipe.StepCount.Should().Be(PlcStepCount);
 		_fixture.Coordinator.IsDirty.Should().BeTrue();
-		_fixture.Coordinator.CanUndo.Should().BeFalse();
+		_fixture.Session.CanUndo.Should().BeFalse();
 		_fixture.PlcSyncService.WritePauseEnds.Should().ContainSingle().Which.Recipe.Should().BeNull();
 		_fixture.S7Service.ReadRecipeFromPlcCallCount.Should().Be(1);
 		_viewModel.RecipeFile.IsTakenFromPlc.Should().BeTrue();
@@ -637,7 +637,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 
 	private async Task ReconnectAsync()
 	{
-		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+		(await _fixture.PlcUiAdapter.EnableSync()).IsSuccess.Should().BeTrue();
 		_fixture.S7Service.RaiseStateChanged(PlcConnectionState.Connected);
 	}
 
@@ -648,7 +648,7 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 
 	private Task WaitForSyncOffAsync()
 	{
-		return WaitUntilAsync(() => !_fixture.Coordinator.IsSyncEnabled && !_turnOffReasons.IsEmpty);
+		return WaitUntilAsync(() => !_fixture.PlcUiAdapter.IsSyncEnabled && !_turnOffReasons.IsEmpty);
 	}
 
 	private static async Task WaitUntilAsync(Func<bool> predicate)

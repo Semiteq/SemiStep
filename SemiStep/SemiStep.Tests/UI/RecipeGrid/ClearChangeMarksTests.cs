@@ -66,7 +66,7 @@ public sealed class ClearChangeMarksTests : IAsyncLifetime
 	{
 		_fixture.Coordinator.ChangeStepAction(0, RecipeTestDriver.ForLoopActionId);
 		_fixture.Coordinator.ChangeStepAction(1, RecipeTestDriver.ForLoopActionId);
-		var canUndoBefore = _fixture.Coordinator.CanUndo;
+		var canUndoBefore = _fixture.Session.CanUndo;
 		var dirtyBefore = _fixture.Coordinator.IsDirty;
 		TransposedRows().Should().OnlyContain(row => row.ChangedColumns.Count > 0, "precondition: the mirror rows carry marks");
 
@@ -75,7 +75,7 @@ public sealed class ClearChangeMarksTests : IAsyncLifetime
 		AllRows().Should().OnlyContain(row => row.ChangedColumns.Count == 0);
 		Command.CanExecute(null).Should().BeFalse();
 		_fixture.Coordinator.IsDirty.Should().Be(dirtyBefore);
-		_fixture.Coordinator.CanUndo.Should().Be(canUndoBefore);
+		_fixture.Session.CanUndo.Should().Be(canUndoBefore);
 		_fixture.Coordinator.Undo();
 		_fixture.Coordinator.CurrentRecipe.Steps[1].ActionKey.Should().Be(
 			RecipeTestDriver.WaitActionId, "the next undo reverts the action change, not the clear");

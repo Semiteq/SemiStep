@@ -49,7 +49,7 @@ public sealed class PlcExitConflictTests : IAsyncLifetime
 			_conflictDialogCount++;
 			context.SetOutput(PlcConflictChoice.KeepLocal);
 		});
-		(await _fixture.Coordinator.EnableSync()).IsSuccess.Should().BeTrue();
+		(await _fixture.PlcUiAdapter.EnableSync()).IsSuccess.Should().BeTrue();
 		_fixture.PlcSyncService.IsInSync = false;
 	}
 
@@ -78,7 +78,7 @@ public sealed class PlcExitConflictTests : IAsyncLifetime
 		AnswerExitDialog(PlcExitChoice.Cancel);
 		var outerFlow = _viewModel.AppFlows.Begin();
 		await RaiseConflictAsync();
-		_fixture.Coordinator.IsPlcConflictOpen.Should().BeTrue();
+		_fixture.PlcUiAdapter.IsPlcConflictOpen.Should().BeTrue();
 		_fixture.PlcSyncService.PushPlcState(Paused(shownLink));
 
 		var mayClose = await _viewModel.PlcExit.MayCloseAsync();

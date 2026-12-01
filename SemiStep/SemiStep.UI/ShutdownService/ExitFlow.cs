@@ -13,10 +13,31 @@ public sealed class ExitFlow(AppFlows appFlows, RecipeFileViewModel recipeFile, 
 	private readonly RecipeFileViewModel _recipeFile = recipeFile;
 	private readonly PlcExitCheck _plcExit = plcExit;
 
-	/// <summary>The window must ask before it closes: the recipe has unsaved changes, or the PLC check is due.</summary>
-	public bool IsDue(bool isDirty)
+	/// <summary>
+	/// While a dialog, a picker or the busy look is in front, the request is ignored. In a flow phase with nothing in
+	/// front, the request is kept and runs the exit checks when the flow ends. Otherwise the window asks before it
+	/// closes when the recipe has unsaved changes or the PLC check is due.
+	/// </summary>
+	public CloseRequestAction HandleCloseRequest(bool isDirty, bool isBusy)
 	{
-		return isDirty || _plcExit.IsDue;
+		if (_appFlows.IsDialogShown || isBusy)
+		{
+			return CloseRequestAction.BringFrontWindowForward;
+		}
+
+		if (!_appFlows.IsIdle)
+		{
+			_appFlows.KeepCloseRequest();
+
+			return CloseRequestAction.Kept;
+		}
+
+		if (isDirty)
+		{
+			return CloseRequestAction.AskUnsavedChanges;
+		}
+
+		return _plcExit.IsDue ? CloseRequestAction.CheckPlc : CloseRequestAction.Close;
 	}
 
 	/// <summary>

@@ -108,11 +108,13 @@ until the flow ends otherwise. See "App flows" in `dialogs-and-interactions.md`.
 ## PLC check at exit
 
 The window closes silently only when sync is off or the PLC is in sync. `PlcExitCheck.IsDue` is true while sync
-is on and `PlcSyncCoordinator.IsInSync` is false. `OnWindowClosing` reads `ExitFlow.IsDue` before its first
-`await` and sets `e.Cancel`, because a clean recipe used to close at once. `ExitFlow` (`SemiStep.UI/ShutdownService`)
+is on and `PlcSyncCoordinator.IsInSync` is false. `OnWindowClosing` calls `ExitFlow.HandleCloseRequest` before
+its first `await` and sets `e.Cancel` unless the answer is `CloseRequestAction.Close`, because a clean recipe used
+to close at once. `ExitFlow` (`SemiStep.UI/ShutdownService`)
 holds the exit sequence in one `AppFlows` scope: the unsaved-changes prompt on a dirty recipe, its answer, then the
 PLC check. It closes the window through a callback inside that scope, so a conflict that waited for the exit ends
-with the window. The window keeps the closing guard, the app flow hold and the dialog handlers.
+with the window. `ExitFlow.HandleCloseRequest` also owns the app flow hold. The window keeps `e.Cancel`, `Close()`,
+the window activation and the dialog handlers.
 
 "In sync" has one owner, `PlcSyncCoordinator`. It is true when the PLC confirmed the current screen recipe, or when
 the screen recipe was just taken from the PLC (`EndWritePauseInSync`). Every `NotifyRecipeChanged` and every write pause

@@ -47,6 +47,10 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		PlcMonitorViewModel plcMonitor,
 		PlcLinkAddress linkAddress,
 		AppFlows appFlows,
+		PlcRecipeTake plcTake,
+		PlcConflictFlow conflictFlow,
+		PlcExitCheck plcExit,
+		ExitFlow exit,
 		Func<GridStyleEditorViewModel> gridStyleEditorViewModelFactory,
 		IScheduler scheduler,
 		ILogger<MainWindowViewModel> logger)
@@ -62,6 +66,10 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		MessagePanel = messagePanel;
 		PlcMonitor = plcMonitor;
 		AppFlows = appFlows;
+		PlcTake = plcTake;
+		ConflictFlow = conflictFlow;
+		PlcExit = plcExit;
+		Exit = exit;
 
 		ShowStyleEditorInteraction = new Interaction<GridStyleEditorViewModel, Unit>();
 		RequestCloseInteraction = new Interaction<Unit, Unit>();
@@ -72,11 +80,6 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		ToggleToolBarCommand = ReactiveCommand.Create(ExecuteToggleToolBar);
 		ToggleOrientationCommand = ReactiveCommand.Create(recipeGrid.ToggleOrientation);
 
-		PlcTake = new PlcRecipeTake(coordinator, plcUiAdapter, recipeFile, scheduler, logger);
-		ConflictFlow = new PlcConflictFlow(plcUiAdapter, appFlows, PlcTake, messagePanel, logger)
-			.DisposeWith(_disposables);
-		PlcExit = new PlcExitCheck(plcUiAdapter, appFlows, scheduler, logger);
-		Exit = new ExitFlow(appFlows, recipeFile, PlcExit);
 		var isTakeReading = PlcTake.WhenAnyValue(x => x.IsReading);
 		var isExitSending = PlcExit.WhenAnyValue(x => x.IsSending);
 

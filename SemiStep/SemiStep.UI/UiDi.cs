@@ -12,6 +12,7 @@ using SemiStep.UI.Plc;
 using SemiStep.UI.RecipeFile;
 using SemiStep.UI.RecipeGrid;
 using SemiStep.UI.RecipeGrid.Transposed;
+using SemiStep.UI.ShutdownService;
 using SemiStep.UI.StyleEditor;
 
 namespace SemiStep.UI;
@@ -40,6 +41,10 @@ public static class UiDi
 		services.AddSingleton<RecipeFileViewModel>();
 		services.AddSingleton<ColumnBuilder>();
 		services.AddSingleton<PlcMonitorViewModel>();
+		services.AddSingleton<PlcRecipeTake>();
+		services.AddSingleton<PlcConflictFlow>();
+		services.AddSingleton<PlcExitCheck>();
+		services.AddSingleton<ExitFlow>();
 		services.AddSingleton<MainWindowViewModel>();
 		services.AddTransient<GridStyleEditorViewModel>();
 		services.AddSingleton<Func<GridStyleEditorViewModel>>(

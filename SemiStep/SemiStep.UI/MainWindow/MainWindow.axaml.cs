@@ -138,45 +138,31 @@ internal partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 			return;
 		}
 
-		if (ViewModel is not { } viewModel || HoldCloseForAppFlow(viewModel, e))
+		if (ViewModel is not { } viewModel)
 		{
 			return;
 		}
 
-		var isDirty = viewModel.IsDirty;
-		if (!viewModel.Exit.IsDue(isDirty))
+		var action = viewModel.Exit.HandleCloseRequest(viewModel.IsDirty, viewModel.IsBusy);
+		if (action == CloseRequestAction.Close)
 		{
 			return;
 		}
 
 		e.Cancel = true;
 
-		await RunExitAsync(isDirty ? ShowUnsavedChangesDialogAsync : null);
-	}
-
-	/// <summary>
-	/// While a dialog, a picker or the busy look is in front, a close request is ignored and that window comes forward.
-	/// In a flow phase with nothing in front, the request is kept and runs the exit checks when the flow ends.
-	/// </summary>
-	private bool HoldCloseForAppFlow(MainWindowViewModel viewModel, WindowClosingEventArgs e)
-	{
-		if (viewModel.AppFlows.IsDialogShown || viewModel.IsBusy)
+		switch (action)
 		{
-			e.Cancel = true;
-			ActivateTopmostWindow();
-
-			return true;
+			case CloseRequestAction.BringFrontWindowForward:
+				ActivateTopmostWindow();
+				break;
+			case CloseRequestAction.AskUnsavedChanges:
+				await RunExitAsync(ShowUnsavedChangesDialogAsync);
+				break;
+			case CloseRequestAction.CheckPlc:
+				await RunExitAsync(null);
+				break;
 		}
-
-		if (!viewModel.AppFlows.IsIdle)
-		{
-			e.Cancel = true;
-			viewModel.AppFlows.KeepCloseRequest();
-
-			return true;
-		}
-
-		return false;
 	}
 
 	/// <summary>A native picker is not an app window; activating its owner brings it forward.</summary>

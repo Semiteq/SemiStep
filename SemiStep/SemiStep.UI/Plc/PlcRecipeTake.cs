@@ -24,7 +24,7 @@ public sealed class PlcRecipeTake(
 	PlcUiAdapter plcUiAdapter,
 	RecipeFileViewModel recipeFile,
 	IScheduler scheduler,
-	ILogger logger) : ReactiveObject
+	ILogger<PlcRecipeTake> logger) : ReactiveObject
 {
 	internal static readonly TimeSpan ReadBound = TimeSpan.FromSeconds(10);
 

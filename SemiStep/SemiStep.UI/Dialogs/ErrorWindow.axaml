@@ -23,7 +23,7 @@
         <ScrollViewer Grid.Row="1">
             <ItemsControl x:Name="ErrorList">
                 <ItemsControl.ItemTemplate>
-                    <DataTemplate>
+                    <DataTemplate x:DataType="x:String">
                         <TextBlock Text="{Binding}"
                                    TextWrapping="Wrap"
                                    Margin="0,2" />

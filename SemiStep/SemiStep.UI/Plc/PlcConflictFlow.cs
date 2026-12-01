@@ -34,7 +34,7 @@ public sealed class PlcConflictFlow : IDisposable
 		AppFlows appFlows,
 		PlcRecipeTake take,
 		MessagePanelViewModel messagePanel,
-		ILogger logger)
+		ILogger<PlcConflictFlow> logger)
 	{
 		_plcUiAdapter = plcUiAdapter;
 		_appFlows = appFlows;

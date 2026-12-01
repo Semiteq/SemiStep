@@ -20,6 +20,7 @@ internal sealed class S7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 	private readonly PlcConfiguration _plcConfiguration;
 	private readonly ILogger<S7Service> _logger;
 	private readonly Lock _stateLock = new();
+	private readonly ConnectionStateChangeQueue _stateChanges;
 
 	// The container calls DisposeAsync once per registration that resolved this instance.
 	private int _disposeStarted;
@@ -46,9 +47,11 @@ internal sealed class S7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 		_plcTransactionExecutor = plcTransactionExecutor;
 		_plcConfiguration = plcConfiguration;
 		_logger = logger;
+		_stateChanges = new ConnectionStateChangeQueue(logger);
 		_s7Driver.RequestDeadlinePassed += OnRequestDeadlinePassed;
 	}
 
+	/// <summary>A set can return before subscribers see the new state, while another thread delivers an earlier one.</summary>
 	public PlcConnectionState State
 	{
 		get
@@ -67,8 +70,9 @@ internal sealed class S7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 					return;
 				}
 				_state = value;
+				_stateChanges.Enqueue(value, StateChanged);
 			}
-			StateChanged?.Invoke(value);
+			_stateChanges.Deliver();
 		}
 	}
 
@@ -197,13 +201,14 @@ internal sealed class S7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 			}
 
 			_state = PlcConnectionState.Disconnected;
+			_stateChanges.Enqueue(PlcConnectionState.Disconnected, StateChanged);
 			return true;
 		}
 	}
 
 	private void CompleteLinkLoss()
 	{
-		StateChanged?.Invoke(PlcConnectionState.Disconnected);
+		_stateChanges.Deliver();
 
 		_ = StopKeepAlive();
 		_plcExecutionMonitor.Stop();

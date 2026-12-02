@@ -14,7 +14,7 @@ using ReactiveUI.Avalonia;
 
 namespace SemiStep.UI.RecipeGrid;
 
-public partial class CanonicalRecipeGridView : ReactiveUserControl<CanonicalRecipeGridSurface>
+public partial class CanonicalRecipeGridView : ReactiveUserControl<CanonicalRecipeGridSurface>, IRecipeGridView
 {
 	private const string CurrentCellPseudoClass = ":current";
 
@@ -188,7 +188,7 @@ public partial class CanonicalRecipeGridView : ReactiveUserControl<CanonicalReci
 		_pendingChangedCell = newPending;
 	}
 
-	internal void FocusGrid()
+	void IRecipeGridView.FocusGrid()
 	{
 		RecipeGrid.Focus();
 	}
@@ -196,7 +196,7 @@ public partial class CanonicalRecipeGridView : ReactiveUserControl<CanonicalReci
 	// Re-applies the surface's selection to the DataGrid. The host calls this when the view
 	// becomes active after an orientation flip: the surface received the carried-over selection
 	// while the view was flipped away, so the visual selection is stale by then.
-	internal void SyncSelectionFromSurface()
+	void IRecipeGridView.SyncSelectionFromSurface()
 	{
 		if (ViewModel is null)
 		{

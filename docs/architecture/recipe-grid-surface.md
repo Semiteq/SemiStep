@@ -54,8 +54,10 @@ The pieces:
 - `ActiveRecipeGridSurface` — the delegating router and the single owner of orientation; see
   "Orientation switching" below.
 - `RecipeGridHost` — the swap point hosted by `MainWindow.axaml`. Constructs both child views
-  eagerly, keeps them alive across flips, and swaps its `Content` on orientation changes. Its
-  template lays the empty-recipe hint over the content presenter (see "Empty-recipe hint").
+  eagerly, keeps them alive across flips, and swaps its `Content` on orientation changes. It
+  reaches both views through `IRecipeGridView` (data context, `IsEditing`, `FocusGrid`,
+  `SyncSelectionFromSurface`); `RecipeGridViewContractTests` runs both views through the shared
+  view behaviors. Its template lays the empty-recipe hint over the content presenter (see "Empty-recipe hint").
   Its `Surface` property (`DataContext as IRecipeGridSurface`) has no production consumer —
   `MainWindow` reads only `IsEditing`; `Surface` is pinned by tests.
 

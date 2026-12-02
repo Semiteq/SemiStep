@@ -186,21 +186,6 @@ public sealed class TransposedEditingTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
-	public void ChangedCell_ClearsOnClickAway()
-	{
-		var (_, stepListBox) = ShowView();
-		var row = _surface.StepColumns[0].Row;
-		row.MarkChanged([RecipeTestDriver.StepDurationColumn]);
-		Dispatcher.UIThread.RunJobs();
-
-		ClickCell(stepListBox, 0, RecipeTestDriver.StepDurationColumn);
-		row.IsChanged(RecipeTestDriver.StepDurationColumn).Should().BeTrue("first press only arms the pending cell");
-
-		ClickCell(stepListBox, 0, RecipeTestDriver.CommentColumn);
-		row.IsChanged(RecipeTestDriver.StepDurationColumn).Should().BeFalse("pressing any other cell clears the armed one");
-	}
-
-	[AvaloniaFact]
 	public void ClickAway_ClearsChangedFlag_OnCanonicalSibling()
 	{
 		var canonicalSurface = _fixture.CreateCanonicalSurface();
@@ -218,23 +203,6 @@ public sealed class TransposedEditingTests : IAsyncLifetime
 		_surface.StepColumns[0].Row.IsChanged(RecipeTestDriver.TaskColumn).Should().BeFalse();
 		canonicalSurface.RecipeRows[0].IsChanged(RecipeTestDriver.TaskColumn).Should().BeFalse(
 			"a click-away acknowledgement in the transposed view must clear the canonical sibling too");
-	}
-
-	[AvaloniaFact]
-	public void ChangedCell_ClickAwayRunsWithoutReadOnlyGuard()
-	{
-		var (_, stepListBox) = ShowView();
-		var row = _surface.StepColumns[0].Row;
-
-		_fixture.SetRecipeActive(true);
-		Dispatcher.UIThread.RunJobs();
-		row.MarkChanged([RecipeTestDriver.StepDurationColumn]);
-		Dispatcher.UIThread.RunJobs();
-
-		ClickCell(stepListBox, 0, RecipeTestDriver.StepDurationColumn);
-		ClickCell(stepListBox, 0, RecipeTestDriver.CommentColumn);
-
-		row.IsChanged(RecipeTestDriver.StepDurationColumn).Should().BeFalse();
 	}
 
 	[AvaloniaFact]
@@ -585,24 +553,6 @@ public sealed class TransposedEditingTests : IAsyncLifetime
 		view.IsEditing.Should().BeFalse("an inapplicable cell must not enter edit");
 		presenter.GetVisualDescendants().OfType<TextBox>()
 			.Should().BeEmpty("no editor is built for a blocked cell");
-	}
-
-	// A read-only surface (PLC sync) blocks text edit entry: the presenter is disabled and F2 does nothing.
-	[AvaloniaFact]
-	public void SurfaceReadOnly_TextCell_DoesNotEnterEdit()
-	{
-		var (view, stepListBox) = ShowView();
-		_fixture.SetRecipeActive(true);
-		Dispatcher.UIThread.RunJobs();
-
-		var presenter = FindTextPresenter(stepListBox, 0, RecipeTestDriver.StepDurationColumn);
-		presenter.IsEnabled.Should().BeFalse("a read-only surface disables text cells");
-
-		presenter.Focus();
-		_window!.KeyPressQwerty(PhysicalKey.F2, RawInputModifiers.None);
-		Dispatcher.UIThread.RunJobs();
-
-		view.IsEditing.Should().BeFalse("a read-only surface must block text edit entry");
 	}
 
 	// Regression: a press inside an already-open text editor must reach the live TextBox so the caret can be

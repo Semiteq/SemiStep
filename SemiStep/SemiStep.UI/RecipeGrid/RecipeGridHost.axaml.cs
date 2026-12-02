@@ -12,8 +12,8 @@ namespace SemiStep.UI.RecipeGrid;
 
 public partial class RecipeGridHost : UserControl
 {
-	private readonly CanonicalRecipeGridView _canonicalView = new();
-	private readonly TransposedRecipeGridView _transposedView = new();
+	private readonly IRecipeGridView _canonicalView = new CanonicalRecipeGridView();
+	private readonly IRecipeGridView _transposedView = new TransposedRecipeGridView();
 
 	private IDisposable? _orientationSubscription;
 
@@ -24,30 +24,14 @@ public partial class RecipeGridHost : UserControl
 
 	public IRecipeGridSurface? Surface => DataContext as IRecipeGridSurface;
 
-	public bool IsEditing => Content switch
-	{
-		CanonicalRecipeGridView view => view.IsEditing,
-		TransposedRecipeGridView view => view.IsEditing,
-		_ => false
-	};
+	public bool IsEditing => ActiveView?.IsEditing ?? false;
+
+	private IRecipeGridView? ActiveView => Content as IRecipeGridView;
 
 	/// <summary>Moves keyboard focus into the shown grid once its layout has run, so arrows work without a click.</summary>
 	public void FocusActiveGrid()
 	{
-		Dispatcher.UIThread.Post(
-			() =>
-			{
-				switch (Content)
-				{
-					case CanonicalRecipeGridView view:
-						view.FocusGrid();
-						break;
-					case TransposedRecipeGridView view:
-						view.FocusGrid();
-						break;
-				}
-			},
-			DispatcherPriority.Background);
+		Dispatcher.UIThread.Post(() => ActiveView?.FocusGrid(), DispatcherPriority.Background);
 	}
 
 	protected override void OnDataContextChanged(EventArgs e)
@@ -105,16 +89,9 @@ public partial class RecipeGridHost : UserControl
 	// selection so the highlight matches what Delete/Ctrl+C will act on.
 	private void ApplyOrientation(GridOrientation orientation)
 	{
-		if (orientation == GridOrientation.ColumnsAsSteps)
-		{
-			Content = _transposedView;
-			_transposedView.SyncSelectionFromSurface();
-		}
-		else
-		{
-			Content = _canonicalView;
-			_canonicalView.SyncSelectionFromSurface();
-		}
+		var incomingView = orientation == GridOrientation.ColumnsAsSteps ? _transposedView : _canonicalView;
+		Content = incomingView;
+		incomingView.SyncSelectionFromSurface();
 
 		FocusActiveGrid();
 	}

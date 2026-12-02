@@ -90,7 +90,7 @@ public sealed class RecipeRowSelectorEditTests : IAsyncLifetime
 			comboBoxItemsProvider,
 			new ColumnBuilder(GridStyleOptions.Default, _registry, comboBoxItemsProvider),
 			_messagePanel,
-			new ChangeMarkClearBroadcaster(),
+			new ChangeMarkHistory(NullLogger<ChangeMarkHistory>.Instance),
 			ImmediateScheduler.Instance,
 			NullLogger<CanonicalRecipeGridSurface>.Instance);
 		_surface.Initialize();

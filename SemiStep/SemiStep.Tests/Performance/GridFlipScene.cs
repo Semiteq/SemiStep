@@ -21,19 +21,22 @@ internal sealed class GridFlipScene
 
 	private readonly Func<IReadOnlyList<RecipeRowViewModel>> _rows;
 	private readonly Func<int> _realizedContainerCount;
+	private readonly Action<int, string> _clearCellMark;
 
 	private GridFlipScene(
 		string name,
 		IRecipeGridSurface surface,
 		Control view,
 		Func<IReadOnlyList<RecipeRowViewModel>> rows,
-		Func<int> realizedContainerCount)
+		Func<int> realizedContainerCount,
+		Action<int, string> clearCellMark)
 	{
 		Name = name;
 		Surface = surface;
 		View = view;
 		_rows = rows;
 		_realizedContainerCount = realizedContainerCount;
+		_clearCellMark = clearCellMark;
 	}
 
 	public string Name { get; }
@@ -79,6 +82,12 @@ internal sealed class GridFlipScene
 		return _realizedContainerCount();
 	}
 
+	/// <summary>The clear the router forwards to this surface after the other surface cleared a cell's mark.</summary>
+	public void ClearCellMark(int stepIndex, string columnKey)
+	{
+		_clearCellMark(stepIndex, columnKey);
+	}
+
 	/// <summary>Marks every property cell of every n-th step, as an undo or a PLC take leaves them; returns the marked cell count.</summary>
 	public int MarkEveryNthStep(int n)
 	{
@@ -115,7 +124,8 @@ internal sealed class GridFlipScene
 			surface,
 			view,
 			() => surface.RecipeRows,
-			() => dataGrid.GetVisualDescendants().OfType<DataGridRow>().Count());
+			() => dataGrid.GetVisualDescendants().OfType<DataGridRow>().Count(),
+			surface.ClearCellMark);
 	}
 
 	private static GridFlipScene CreateTransposed(UIFixture fixture)
@@ -131,6 +141,7 @@ internal sealed class GridFlipScene
 			surface,
 			view,
 			() => [.. surface.StepColumns.Select(column => column.Row)],
-			() => stepListBox.GetRealizedContainers()?.Count() ?? 0);
+			() => stepListBox.GetRealizedContainers()?.Count() ?? 0,
+			surface.ClearCellMark);
 	}
 }

@@ -61,7 +61,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 			new ComboBoxItemsProvider(registry),
 			_fixture.ColumnBuilder,
 			_fixture.MessagePanel,
-			_fixture.ChangeMarkClearBroadcaster,
+			_fixture.ChangeMarkHistory,
 			ImmediateScheduler.Instance,
 			NullLogger<CanonicalRecipeGridSurface>.Instance);
 
@@ -83,7 +83,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 			new ComboBoxItemsProvider(registry),
 			_fixture.AppConfiguration.GridStyle,
 			_fixture.MessagePanel,
-			_fixture.ChangeMarkClearBroadcaster,
+			_fixture.ChangeMarkHistory,
 			ImmediateScheduler.Instance,
 			NullLogger<TransposedRecipeGridSurface>.Instance);
 
@@ -105,7 +105,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 			new ComboBoxItemsProvider(registry),
 			_fixture.ColumnBuilder,
 			_fixture.MessagePanel,
-			_fixture.ChangeMarkClearBroadcaster,
+			_fixture.ChangeMarkHistory,
 			ImmediateScheduler.Instance,
 			NullLogger<CanonicalRecipeGridSurface>.Instance);
 		var probeSignals = new List<MutationSignal>();
@@ -133,7 +133,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 			new ComboBoxItemsProvider(registry),
 			_fixture.AppConfiguration.GridStyle,
 			_fixture.MessagePanel,
-			_fixture.ChangeMarkClearBroadcaster,
+			_fixture.ChangeMarkHistory,
 			ImmediateScheduler.Instance,
 			NullLogger<TransposedRecipeGridSurface>.Instance);
 		var probeSignals = new List<MutationSignal>();
@@ -162,7 +162,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 			new ComboBoxItemsProvider(registry),
 			_fixture.ColumnBuilder,
 			_fixture.MessagePanel,
-			_fixture.ChangeMarkClearBroadcaster,
+			_fixture.ChangeMarkHistory,
 			ImmediateScheduler.Instance,
 			logger);
 
@@ -188,7 +188,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 			new ComboBoxItemsProvider(registry),
 			_fixture.ColumnBuilder,
 			_fixture.MessagePanel,
-			_fixture.ChangeMarkClearBroadcaster,
+			_fixture.ChangeMarkHistory,
 			ImmediateScheduler.Instance,
 			NullLogger<CanonicalRecipeGridSurface>.Instance);
 		surface.Initialize();
@@ -224,7 +224,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 			new ComboBoxItemsProvider(registry),
 			_fixture.ColumnBuilder,
 			_fixture.MessagePanel,
-			_fixture.ChangeMarkClearBroadcaster,
+			_fixture.ChangeMarkHistory,
 			ImmediateScheduler.Instance,
 			NullLogger<CanonicalRecipeGridSurface>.Instance);
 		surface.Initialize();

@@ -41,7 +41,7 @@ public sealed class TransposedSelectorEditTests : IAsyncLifetime
 	private const string ManualValue = "1";
 	private const float SubDefaultFloat = 50f;
 
-	private readonly ChangeMarkClearBroadcaster _changeMarkClearBroadcaster = new();
+	private readonly ChangeMarkHistory _changeMarkHistory = new(NullLogger<ChangeMarkHistory>.Instance);
 
 	private IServiceProvider _services = null!;
 	private MessagePanelViewModel _messagePanel = null!;
@@ -91,7 +91,7 @@ public sealed class TransposedSelectorEditTests : IAsyncLifetime
 			_comboBoxItemsProvider,
 			_services.GetRequiredService<SemiStep.Core.Configuration.AppConfiguration>().GridStyle,
 			_messagePanel,
-			_changeMarkClearBroadcaster,
+			_changeMarkHistory,
 			ImmediateScheduler.Instance,
 			NullLogger<TransposedRecipeGridSurface>.Instance);
 		_surface.Initialize();
@@ -170,7 +170,7 @@ public sealed class TransposedSelectorEditTests : IAsyncLifetime
 			_comboBoxItemsProvider,
 			new ColumnBuilder(gridStyle, _registry, _comboBoxItemsProvider),
 			_messagePanel,
-			_changeMarkClearBroadcaster,
+			_changeMarkHistory,
 			ImmediateScheduler.Instance,
 			NullLogger<CanonicalRecipeGridSurface>.Instance);
 		canonicalSurface.Initialize();

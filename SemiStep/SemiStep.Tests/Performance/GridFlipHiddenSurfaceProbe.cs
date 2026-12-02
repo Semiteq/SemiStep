@@ -20,7 +20,8 @@ namespace SemiStep.Tests.Performance;
 // Record-only: what the surface that is not shown costs today per edit and per PLC poll tick, at 1,000 steps.
 // "Hidden" is a surface whose view was shown once and then detached, as RecipeGridHost leaves it after a flip.
 // Marker handlers subscribed just before and just after the hidden surface bracket its own handlers on the
-// mutation, execution and mark-clear sources; a control fixture with nothing between the markers gives the floor.
+// mutation and execution sources, and markers around the forwarded mark clear bracket that call; a control fixture
+// with nothing between the markers gives the floor.
 // The run-state holder is built with the first surface, so its handlers fall between the markers too.
 [Trait("Category", "Performance")]
 [Trait("Component", "UI")]
@@ -77,13 +78,13 @@ public sealed class GridFlipHiddenSurfaceProbe(ITestOutputHelper output)
 		var bracket = new HandlerBracket();
 		using var subscriptions = new CompositeDisposable();
 		fixture.Coordinator.Mutated += _ => bracket.Start();
-		fixture.ChangeMarkClearBroadcaster.Cleared += (_, _) => bracket.Start();
 		fixture.PlcUiAdapter.ExecutionState.Subscribe(_ => bracket.Start()).DisposeWith(subscriptions);
 
 		var window = GridFlipScene.ShowEmptyWindow(fixture);
+		GridFlipScene? scene = null;
 		if (withHiddenSurface)
 		{
-			var scene = GridFlipScene.Create(fixture, orientation);
+			scene = GridFlipScene.Create(fixture, orientation);
 			scene.Surface.Initialize();
 			scene.MarkEveryNthStep(MarkEveryNthStep);
 			window.Content = scene.View;
@@ -94,11 +95,10 @@ public sealed class GridFlipHiddenSurfaceProbe(ITestOutputHelper output)
 		}
 
 		fixture.Coordinator.Mutated += _ => bracket.Stop();
-		fixture.ChangeMarkClearBroadcaster.Cleared += (_, _) => bracket.Stop();
 		fixture.PlcUiAdapter.ExecutionState.Subscribe(_ => bracket.Stop()).DisposeWith(subscriptions);
 
 		var editCount = 0;
-		var edit = Measure(bracket, () => Edit(fixture, editCount++));
+		var edit = Measure(bracket, () => Edit(fixture, scene, bracket, editCount++));
 
 		var stepTime = 0f;
 		Push(fixture, Running(RunningLine, stepTime));
@@ -141,14 +141,17 @@ public sealed class GridFlipHiddenSurfaceProbe(ITestOutputHelper output)
 		return new OperationCost(GridFlipScene.Median(microseconds), GridFlipScene.Median(bytes));
 	}
 
-	// Mirrors the shown surface's cell edit: the coordinator update, then the clear of the edited cell's mark.
-	private static void Edit(UIFixture fixture, int editCount)
+	// Mirrors the shown surface's cell edit: the coordinator update, then the clear of the edited cell's mark that the
+	// router forwards to the hidden surface.
+	private static void Edit(UIFixture fixture, GridFlipScene? hiddenScene, HandlerBracket bracket, int editCount)
 	{
 		var value = (10 + (editCount % 50)).ToString(CultureInfo.InvariantCulture);
 		fixture.Coordinator
 			.UpdateStepProperty(EditedStepIndex, RecipeTestDriver.StepDurationColumn, value)
 			.IsSuccess.Should().BeTrue("a failed edit would measure the rejection path");
-		fixture.ChangeMarkClearBroadcaster.Publish(EditedStepIndex, RecipeTestDriver.StepDurationColumn);
+		bracket.Start();
+		hiddenScene?.ClearCellMark(EditedStepIndex, RecipeTestDriver.StepDurationColumn);
+		bracket.Stop();
 		Dispatcher.UIThread.RunJobs();
 	}
 

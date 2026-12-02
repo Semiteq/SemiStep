@@ -491,6 +491,7 @@ public sealed class TransposedRecipeGridSurfaceTests : IAsyncLifetime
 	{
 		var canonicalSurface = _fixture.CreateCanonicalSurface();
 		canonicalSurface.Initialize();
+		_fixture.ConnectSurfaces(canonicalSurface, _surface);
 
 		_fixture.Coordinator.NewRecipe();
 		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
@@ -511,6 +512,7 @@ public sealed class TransposedRecipeGridSurfaceTests : IAsyncLifetime
 	{
 		var canonicalSurface = _fixture.CreateCanonicalSurface();
 		canonicalSurface.Initialize();
+		_fixture.ConnectSurfaces(canonicalSurface, _surface);
 
 		_fixture.Coordinator.NewRecipe();
 		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
@@ -532,6 +534,7 @@ public sealed class TransposedRecipeGridSurfaceTests : IAsyncLifetime
 	{
 		var canonicalSurface = _fixture.CreateCanonicalSurface();
 		canonicalSurface.Initialize();
+		_fixture.ConnectSurfaces(canonicalSurface, _surface);
 
 		_fixture.Coordinator.NewRecipe();
 		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);

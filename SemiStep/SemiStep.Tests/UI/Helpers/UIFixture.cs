@@ -55,9 +55,8 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 	public StubPlcSyncOwnership SyncOwnership { get; private set; } = null!;
 	public ColumnBuilder ColumnBuilder { get; private set; } = null!;
 
-	// Shared across every surface the fixture creates, mirroring the DI singleton: the
-	// click-away clear must reach sibling surfaces built from the same fixture.
-	public ChangeMarkClearBroadcaster ChangeMarkClearBroadcaster { get; } = new();
+	// Shared across every surface the fixture creates, mirroring the DI singleton.
+	public ChangeMarkHistory ChangeMarkHistory { get; } = new(NullLogger<ChangeMarkHistory>.Instance);
 
 	public AppFlows AppFlows { get; } = new();
 
@@ -136,7 +135,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 			ComboBoxItemsProvider,
 			ColumnBuilder,
 			MessagePanel,
-			ChangeMarkClearBroadcaster,
+			ChangeMarkHistory,
 			Scheduler,
 			logger ?? NullLogger<CanonicalRecipeGridSurface>.Instance);
 		_ownedDisposables.Add(surface);
@@ -155,7 +154,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 			ComboBoxItemsProvider,
 			AppConfiguration.GridStyle,
 			MessagePanel,
-			ChangeMarkClearBroadcaster,
+			ChangeMarkHistory,
 			Scheduler,
 			logger ?? NullLogger<TransposedRecipeGridSurface>.Instance);
 		_ownedDisposables.Add(surface);
@@ -165,10 +164,22 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 
 	public ActiveRecipeGridSurface CreateActiveSurface(GridStyleOptions? gridStyle = null)
 	{
-		return new ActiveRecipeGridSurface(
-			CreateCanonicalSurface(),
-			CreateTransposedSurface(),
+		return ConnectSurfaces(CreateCanonicalSurface(), CreateTransposedSurface(), gridStyle);
+	}
+
+	/// <summary>Routes two surfaces as DI does: mark clears cross over, only the active one captures.</summary>
+	public ActiveRecipeGridSurface ConnectSurfaces(
+		CanonicalRecipeGridSurface canonicalSurface,
+		TransposedRecipeGridSurface transposedSurface,
+		GridStyleOptions? gridStyle = null)
+	{
+		var router = new ActiveRecipeGridSurface(
+			canonicalSurface,
+			transposedSurface,
 			gridStyle ?? AppConfiguration.GridStyle);
+		_ownedDisposables.Add(router);
+
+		return router;
 	}
 
 	public void SeedRecipe(int stepCount)

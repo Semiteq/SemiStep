@@ -190,6 +190,7 @@ public sealed class TransposedEditingTests : IAsyncLifetime
 	{
 		var canonicalSurface = _fixture.CreateCanonicalSurface();
 		canonicalSurface.Initialize();
+		_fixture.ConnectSurfaces(canonicalSurface, _surface);
 		var (_, stepListBox) = ShowView();
 
 		_fixture.Coordinator.ChangeStepAction(0, RecipeTestDriver.ForLoopActionId);

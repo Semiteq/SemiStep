@@ -7,9 +7,9 @@ using SemiStep.Core.Recipes;
 namespace SemiStep.UI.RecipeGrid;
 
 /// <summary>
-/// The change marks each recipe state had when the surface left it, keyed by the Recipe instance.
+/// The change marks each recipe state had when the grid left it, keyed by the Recipe instance; shared by both grids.
 /// </summary>
-internal sealed class ChangeMarkHistory(ILogger logger)
+public sealed class ChangeMarkHistory(ILogger<ChangeMarkHistory> logger)
 {
 	// Reference keys: two equal recipes are separate history points; a recipe that left history takes its marks along.
 	private readonly ConditionalWeakTable<Recipe, IReadOnlySet<string>[]> _marksByRecipe = [];

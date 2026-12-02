@@ -19,7 +19,7 @@ public class TransposedRecipeGridSurface(
 	ComboBoxItemsProvider comboBoxItemsProvider,
 	GridStyleOptions gridStyle,
 	MessagePanelViewModel messagePanel,
-	ChangeMarkClearBroadcaster changeMarkClearBroadcaster,
+	ChangeMarkHistory changeMarkHistory,
 	IScheduler scheduler,
 	ILogger<TransposedRecipeGridSurface> logger)
 	: RecipeGridSurfaceBase<StepColumnViewModel>(
@@ -28,7 +28,7 @@ public class TransposedRecipeGridSurface(
 		editGate,
 		recipeMetadataRegistry,
 		messagePanel,
-		changeMarkClearBroadcaster,
+		changeMarkHistory,
 		scheduler,
 		logger)
 {

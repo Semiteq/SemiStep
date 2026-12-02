@@ -60,14 +60,16 @@ orientation surfaces derive from (see `recipe-grid-surface.md`):
   unmarked. Key presence does not decide: a PLC-loaded step holds every action property and a
   CSV-loaded step every non-blank cell, so a selector change can overwrite a held hidden value
   with its default, and that cell is marked. The selector column itself is the operator's edit
-  and is not marked: after a successful change `OnSelectorValueChanged` publishes the selector
-  key through `ChangeMarkClearBroadcaster`, and both surfaces clear it.
+  and is not marked: after a successful change `OnSelectorValueChanged` clears the selector key on
+  its own row and raises `CellMarkCleared`, and `ActiveRecipeGridSurface` forwards the clear to the
+  other surface.
 
 ## The clear triggers
 
 - **Edit** — a new value entered into the cell. After a successful update `OnCellValueChanged`
-  publishes the step and column through `ChangeMarkClearBroadcaster`, so both orientation
-  surfaces clear the cell. Both surfaces would otherwise keep a mark: `RecipeRowUpdateSynchronizer`
+  clears the cell on its own row and raises `CellMarkCleared` with the step and column;
+  `ActiveRecipeGridSurface` forwards it to the other surface, which clears its row too. Both
+  surfaces would otherwise keep a mark: `RecipeRowUpdateSynchronizer`
   marks every key whose value changed, the edited one included. The cell the operator edited is
   never marked; only cells the edit changed as a consequence (a formula recalculation) keep a
   mark.
@@ -79,17 +81,17 @@ orientation surfaces derive from (see `recipe-grid-surface.md`):
   that cell `IsChanged`. There is no `IsReadOnly` guard, so click-away still clears while PLC
   sync is active. The view does not clear the row directly: it calls the surface's
   `ClearChangedByClickAway`, which maps the row to its step index (rows that left the projection
-  are skipped) and publishes through `ChangeMarkClearBroadcaster` so both orientation
-  surfaces clear their own row for that step.
+  are skipped), clears its own row and raises `CellMarkCleared`, the same path as the edit clear.
 - **Clear all** — Правка > "Снять отметки изменений" and the same grid context-menu item run
   `RecipeCommandsViewModel.ClearChangeMarksCommand`. It calls
   `IRecipeGridSurface.ClearAllChangedMarks`, which `ActiveRecipeGridSurface` fans out to both
   surfaces. It does not dirty the recipe and adds no undo entry. Its `canExecute` is
   `IRecipeGridSurface.HasChangedMarks`: each surface keeps the set of rows that carry a mark. A
   row's `ChangedColumns` notification and an `Items` add, remove or replace adjust the set for
-  those rows only; an `Items` reset rebuilds it. The active surface ORs the two surfaces. After a
-  clear, Ctrl+Z shows the earlier state with the marks it had: the clear changes only the state
-  it ran on. Click-away and the execution-start clear follow the same rule.
+  those rows only; an `Items` reset rebuilds it. The router ORs the two surfaces. A clear touches
+  rows only and never the history, so after a clear Ctrl+Z shows the earlier state with the marks
+  it had: the clear changes only the state it ran on. Click-away and the execution-start clear
+  follow the same rule.
 - **Execution start** — each surface clears every row's set (`ClearAllChanged`) on
   `RecipeRunStateHolder.RunStarts` (`SemiStep.UI/RecipeGrid/RecipeRunStateHolder.cs`), once per run
   on the inactive→active edge; an already-active line change, a rebuild during a run and a surface
@@ -101,18 +103,21 @@ Undo and redo show each recipe state with the marks it had when the operator lef
 sees most mark changes (click-away, the edit clear, clear all and execution start fire no
 mutation), so the marks stay in the UI:
 
-- Each surface owns a `ChangeMarkHistory` (`SemiStep.UI/RecipeGrid/ChangeMarkHistory.cs`) and is
-  its only writer. It maps a `Recipe` instance to one mark set per row in a
+- One `ChangeMarkHistory` (`SemiStep.UI/RecipeGrid/ChangeMarkHistory.cs`, a `UiDi` singleton)
+  serves both orientations. It maps a `Recipe` instance to one mark set per row in a
   `ConditionalWeakTable`. The table matches keys by reference, so two equal recipes, for example
   an edit to X and back to X, keep separate marks, and a recipe that drops out of history takes
   its marks along.
 - The instance is the identity of a history point. `RecipeHistory` stores references, an undo
   analyzes the stored instance, and every `Recipe` mutation returns a new instance. After Ctrl+Z
   `RecipeCoordinator.CurrentRecipe` is the instance the operator left.
-- Capture: `RecipeGridSurfaceBase.OnMutation` stores the rows' marks under the recipe the rows
-  showed, on every signal and before the rows change. At that point Core already holds the new
+- One writer: each surface carries `IsChangeMarkCaptureOwner`. `ActiveRecipeGridSurface` sets it
+  on the surface of the active orientation only and moves it on `ToggleOrientation`; a surface
+  built without the router owns the capture. The inactive surface's rows never reach the history.
+- Capture: on the owner, `RecipeGridSurfaceBase.OnMutation` stores the rows' marks under the
+  recipe the rows showed, on every signal and before the rows change. At that point Core already holds the new
   recipe and the rows still show the old state. When no row is marked, the entry is removed.
-- Restore: after every `RecipeReplaced` rebuild the surface looks up the new current recipe and
+- Restore: after every `RecipeReplaced` rebuild each surface looks up the new current recipe and
   sets each row's stored set with `MarkChanged`, bypassing the marking rule. A stored row count
   that differs from the shown row count restores nothing and logs a warning.
 - Loads find no entry: CSV load, PLC load, reconnect apply and conflict resolve each yield a fresh
@@ -152,13 +157,15 @@ would diverge if one surface alone applied them. `RecipeRowUpdateSynchronizer` k
 aligned: on every `PropertyUpdated` each surface runs it on its own row. It marks every key
 `ChangedValueKeys(oldStep, newStep)` reports and unmarks every removed key. An added key with an
 empty value is empty to empty and stays unmarked. An applicability recompute runs alongside. The
-edited cell, a typed cell or the selector cell, is then cleared on both surfaces through
-`ChangeMarkClearBroadcaster`, so only the consequences of the edit stay marked: seeded or
-reseeded columns and formula-coupled cells, which receive new values inside the same mutation.
+edited cell, a typed cell or the selector cell, is then cleared by the surface that took the edit,
+and the router forwards the clear to the other surface, so only the consequences of the edit stay
+marked: seeded or reseeded columns and formula-coupled cells, which receive new values inside the
+same mutation.
 
-The click-away clear fires no mutation, so the synchronizer never sees it. It has its own
-cross-surface channel instead: `ChangeMarkClearBroadcaster` (a DI singleton both surfaces
-subscribe to; the edit clear above uses it too). The acknowledging view calls its surface's `ClearChangedByClickAway(row,
-columnKey)`; the surface maps the row to a step index and publishes, and every subscribed
-surface — the originator included — clears its own row at that index. The execution-start clear
-needs no channel because each surface's highlight tracker observes the coordinator directly.
+The click-away clear fires no mutation, so the synchronizer never sees it. It takes the same
+route as the edit clear: the acknowledging view calls its surface's `ClearChangedByClickAway(row,
+columnKey)`; the surface maps the row to a step index, clears its own row and raises
+`CellMarkCleared(stepIndex, columnKey)`; `ActiveRecipeGridSurface` subscribes to the event on each
+surface and calls the other surface's `ClearCellMark`, which clears that row and raises nothing.
+The execution-start clear needs no forwarding because each surface subscribes to the holder's
+`RunStarts` directly.

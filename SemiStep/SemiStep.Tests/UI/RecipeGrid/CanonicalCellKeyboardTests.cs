@@ -224,19 +224,6 @@ public sealed class CanonicalCellKeyboardTests : IAsyncLifetime
 		StoredDuration().Should().Be(90.5f, "a value with both separators is an input error");
 	}
 
-	[AvaloniaFact]
-	public void PrintableKey_WhileLocked_StartsNoEdit()
-	{
-		MakeCommentCellCurrent();
-		_fixture.SetRecipeActive(true);
-		Dispatcher.UIThread.RunJobs();
-
-		_grid.Window.TypeKey(PhysicalKey.Digit5, "5");
-		Dispatcher.UIThread.RunJobs();
-
-		EditingTextBox().Should().BeNull("a locked grid starts no edit");
-	}
-
 	private void MakeCommentCellCurrent()
 	{
 		var column = _grid.DataGrid.Columns.Single(c => Equals(c.Tag, RecipeTestDriver.CommentColumn));

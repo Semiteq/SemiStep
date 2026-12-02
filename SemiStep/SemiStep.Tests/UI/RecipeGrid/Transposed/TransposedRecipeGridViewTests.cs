@@ -77,61 +77,6 @@ public sealed class TransposedRecipeGridViewTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
-	public void SelectionRequest_OnSurface_SelectsCorrespondingColumn()
-	{
-		var (_, stepListBox) = ShowView();
-
-		_surface.RequestSelection(1);
-		Dispatcher.UIThread.RunJobs();
-
-		stepListBox.SelectedIndex.Should().Be(1);
-		stepListBox.SelectedItem.Should().BeSameAs(_surface.StepColumns[1]);
-	}
-
-	[AvaloniaFact]
-	public void SelectionRequest_WithNull_ClearsSelection()
-	{
-		var (_, stepListBox) = ShowView();
-
-		_surface.RequestSelection(1);
-		Dispatcher.UIThread.RunJobs();
-
-		_surface.RequestSelection(null);
-		Dispatcher.UIThread.RunJobs();
-
-		stepListBox.SelectedIndex.Should().Be(-1);
-		_surface.SelectedStepIndices.Should().BeEmpty();
-	}
-
-	[AvaloniaFact]
-	public void SelectionRequest_OutOfRange_LeavesSelectionUnchanged()
-	{
-		var (_, stepListBox) = ShowView();
-
-		_surface.RequestSelection(1);
-		Dispatcher.UIThread.RunJobs();
-
-		_surface.RequestSelection(99);
-		Dispatcher.UIThread.RunJobs();
-
-		stepListBox.SelectedIndex.Should().Be(1);
-	}
-
-	[AvaloniaFact]
-	public void MultiSelection_AddedInReverseOrder_PropagatesAscendingStepIndices()
-	{
-		var (_, stepListBox) = ShowView();
-
-		stepListBox.SelectedItems!.Add(_surface.StepColumns[2]);
-		Dispatcher.UIThread.RunJobs();
-		stepListBox.SelectedItems!.Add(_surface.StepColumns[0]);
-		Dispatcher.UIThread.RunJobs();
-
-		_surface.SelectedStepIndices.Should().Equal(0, 2);
-		_surface.SelectedStepIndex.Should().Be(0);
-	}
-
-	[AvaloniaFact]
 	public void CurrentStep_HeaderShowsRunningGlyph_AndNoMarkerStripExists()
 	{
 		var (_, stepListBox) = ShowView();

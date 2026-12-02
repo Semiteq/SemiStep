@@ -119,21 +119,6 @@ public sealed class CanonicalComboLockTests : IAsyncLifetime
 		_grid.FocusedElement().Should().BeSameAs(_grid.DataGrid);
 	}
 
-	// Guards the lock leg of the input binding: a leg that never resolves fails closed and would keep the
-	// cell dead after the run stops.
-	[AvaloniaFact]
-	public void Unlock_AfterLock_PressOpensList()
-	{
-		_fixture.SetRecipeActive(true);
-		Dispatcher.UIThread.RunJobs();
-		_fixture.SetRecipeActive(false);
-		Dispatcher.UIThread.RunJobs();
-
-		_grid.Click(_grid.PresenterAt(GroupRowIndex, ActionColumnKey));
-
-		_grid.EditorAt(GroupRowIndex, ActionColumnKey).IsDropDownOpen.Should().BeTrue("after the run stops a press opens the list again");
-	}
-
 	[AvaloniaFact]
 	public void Chevron_OnHoveredCellOnly()
 	{

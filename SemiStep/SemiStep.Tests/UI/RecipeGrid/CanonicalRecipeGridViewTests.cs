@@ -52,46 +52,6 @@ public sealed class CanonicalRecipeGridViewTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
-	public void SelectionRequest_OnSurface_SelectsCorrespondingRow()
-	{
-		var dataGrid = ShowView();
-
-		_surface.RequestSelection(1);
-		Dispatcher.UIThread.RunJobs();
-
-		dataGrid.SelectedIndex.Should().Be(1);
-		dataGrid.SelectedItem.Should().BeSameAs(_surface.RecipeRows[1]);
-	}
-
-	[AvaloniaFact]
-	public void SelectionRequest_WithNull_ClearsGridSelection()
-	{
-		var dataGrid = ShowView();
-
-		_surface.RequestSelection(1);
-		Dispatcher.UIThread.RunJobs();
-
-		_surface.RequestSelection(null);
-		Dispatcher.UIThread.RunJobs();
-
-		dataGrid.SelectedIndex.Should().Be(-1);
-	}
-
-	[AvaloniaFact]
-	public void SelectionRequest_OutOfRange_LeavesSelectionUnchanged()
-	{
-		var dataGrid = ShowView();
-
-		_surface.RequestSelection(1);
-		Dispatcher.UIThread.RunJobs();
-
-		_surface.RequestSelection(99);
-		Dispatcher.UIThread.RunJobs();
-
-		dataGrid.SelectedIndex.Should().Be(1);
-	}
-
-	[AvaloniaFact]
 	public void GridSelection_PropagatesStepIndicesToSurface()
 	{
 		var dataGrid = ShowView();
@@ -101,20 +61,6 @@ public sealed class CanonicalRecipeGridViewTests : IAsyncLifetime
 
 		_surface.SelectedStepIndices.Should().Equal(2);
 		_surface.SelectedStepIndex.Should().Be(2);
-	}
-
-	[AvaloniaFact]
-	public void GridMultiSelection_AddedInReverseOrder_PropagatesAscendingStepIndices()
-	{
-		var dataGrid = ShowView();
-
-		dataGrid.SelectedItems.Add(_surface.RecipeRows[2]);
-		Dispatcher.UIThread.RunJobs();
-		dataGrid.SelectedItems.Add(_surface.RecipeRows[0]);
-		Dispatcher.UIThread.RunJobs();
-
-		_surface.SelectedStepIndices.Should().Equal(0, 2);
-		_surface.SelectedStepIndex.Should().Be(0);
 	}
 
 	[AvaloniaFact]

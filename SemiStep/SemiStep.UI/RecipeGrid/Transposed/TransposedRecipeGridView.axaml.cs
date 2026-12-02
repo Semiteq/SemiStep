@@ -13,7 +13,7 @@ using ReactiveUI.Avalonia;
 
 namespace SemiStep.UI.RecipeGrid.Transposed;
 
-public partial class TransposedRecipeGridView : ReactiveUserControl<TransposedRecipeGridSurface>
+public partial class TransposedRecipeGridView : ReactiveUserControl<TransposedRecipeGridSurface>, IRecipeGridView
 {
 	internal const string CellHeightResourceKey = "TransposedCellHeight";
 	internal const string StepColumnWidthResourceKey = "TransposedStepColumnWidth";
@@ -141,6 +141,11 @@ public partial class TransposedRecipeGridView : ReactiveUserControl<TransposedRe
 			.Focus();
 	}
 
+	void IRecipeGridView.FocusGrid()
+	{
+		FocusGrid();
+	}
+
 	internal void FocusGrid()
 	{
 		var target = StepListBox.SelectedIndex >= 0
@@ -151,7 +156,7 @@ public partial class TransposedRecipeGridView : ReactiveUserControl<TransposedRe
 	}
 
 	// Re-applies selection after an orientation flip: the surface got the selection while the view was flipped away.
-	internal void SyncSelectionFromSurface()
+	void IRecipeGridView.SyncSelectionFromSurface()
 	{
 		if (ViewModel is null || StepListBox.SelectedItems is not { } selectedItems)
 		{

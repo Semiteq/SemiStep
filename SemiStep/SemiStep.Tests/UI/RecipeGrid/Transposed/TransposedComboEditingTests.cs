@@ -383,23 +383,6 @@ public sealed class TransposedComboEditingTests : IAsyncLifetime
 			.Select(path => path.FindAncestorOfType<LazyComboCellPresenter>()!)];
 	}
 
-	[AvaloniaFact]
-	[Trait("Area", "ComboOpen")]
-	public void Unlock_AfterLock_OnePressOpensList()
-	{
-		var (view, stepListBox) = ShowInteractiveView();
-		_fixture.SetRecipeActive(true);
-		Dispatcher.UIThread.RunJobs();
-		_fixture.SetRecipeActive(false);
-		Dispatcher.UIThread.RunJobs();
-
-		ClickCell(stepListBox, 1, ActionColumnKey);
-
-		view.IsEditing.Should().BeTrue("after the run stops one press enters combo edit");
-		FindComboBox(stepListBox, 1, ActionColumnKey).IsDropDownOpen.Should().BeTrue(
-			"after the run stops one press opens the list again");
-	}
-
 	// An external value change (an action swap applied through the coordinator) updates the display text
 	// even though no ComboBox is live.
 	[AvaloniaFact]

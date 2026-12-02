@@ -28,7 +28,6 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 {
 	private readonly ObservableAsPropertyHelper<bool> _isReadOnly;
 	private readonly ObservableAsPropertyHelper<int> _selectedStepIndex;
-	private readonly ChangeMarkClearBroadcaster _changeMarkClearBroadcaster;
 	private readonly ChangeMarkHistory _changeMarkHistory;
 	private readonly RecipeCoordinator _coordinator;
 	private readonly CompositeDisposable _disposables = [];
@@ -48,7 +47,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 		RecipeEditGate editGate,
 		RecipeMetadataRegistry recipeMetadataRegistry,
 		MessagePanelViewModel messagePanel,
-		ChangeMarkClearBroadcaster changeMarkClearBroadcaster,
+		ChangeMarkHistory changeMarkHistory,
 		IScheduler scheduler,
 		ILogger logger)
 	{
@@ -56,8 +55,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 		_runStateHolder = runStateHolder;
 		RecipeMetadataRegistry = recipeMetadataRegistry;
 		_messagePanel = messagePanel;
-		_changeMarkClearBroadcaster = changeMarkClearBroadcaster;
-		_changeMarkHistory = new ChangeMarkHistory(logger);
+		_changeMarkHistory = changeMarkHistory;
 		_logger = logger;
 
 		Items = [];
@@ -98,13 +96,15 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 		coordinator.Mutated += OnMutation;
 		Disposable.Create(() => coordinator.Mutated -= OnMutation)
 			.DisposeWith(_disposables);
-
-		changeMarkClearBroadcaster.Cleared += OnChangeMarkCleared;
-		Disposable.Create(() => changeMarkClearBroadcaster.Cleared -= OnChangeMarkCleared)
-			.DisposeWith(_disposables);
 	}
 
+	/// <summary>Step index and column key of a mark an operator action cleared on this surface's row.</summary>
+	internal event Action<int, string>? CellMarkCleared;
+
 	public IObservable<Unit> EditorMustClose { get; }
+
+	/// <summary>True when this surface writes the shared history; the router sets it on the active one.</summary>
+	internal bool IsChangeMarkCaptureOwner { get; set; } = true;
 
 	protected ObservableCollection<TItem> Items { get; }
 
@@ -230,11 +230,19 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 			signal.GetType().Name,
 			recipe.StepCount);
 
+		// Two signals queued off the UI thread both find the final recipe; touching the history on the second
+		// would let a non-owner restore an entry before the owner captures.
+		var isShownRecipe = ReferenceEquals(recipe, _shownRecipe);
+
 		// The rows still show the outgoing state here; Core already holds the incoming recipe.
-		_changeMarkHistory.Capture(_shownRecipe, ShownRows());
+		if (IsChangeMarkCaptureOwner && !isShownRecipe)
+		{
+			_changeMarkHistory.Capture(_shownRecipe, ShownRows());
+		}
+
 		_shownRecipe = recipe;
 
-		// Catch here so the throw doesn't break the multicast Mutated to the sibling surface.
+		// Catch here so the throw doesn't break the multicast Mutated to the other handlers.
 		try
 		{
 			switch (signal)
@@ -265,7 +273,11 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 
 				case MutationSignal.RecipeReplaced:
 					FullRebuild(recipe);
-					_changeMarkHistory.Restore(recipe, ShownRows());
+					if (!isShownRecipe)
+					{
+						_changeMarkHistory.Restore(recipe, ShownRows());
+					}
+
 					break;
 
 				case MutationSignal.StateRefreshed:
@@ -382,25 +394,31 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 		}
 	}
 
-	// Clear round-trips through the shared broadcaster so both orientation surfaces clear.
 	public void ClearChangedByClickAway(RecipeRowViewModel row, string columnKey)
 	{
 		for (var i = 0; i < Items.Count; i++)
 		{
 			if (ReferenceEquals(RowOf(Items[i]), row))
 			{
-				_changeMarkClearBroadcaster.Publish(i, columnKey);
+				ClearCellMarkAndNotify(i, columnKey);
 				return;
 			}
 		}
 	}
 
-	private void OnChangeMarkCleared(int stepIndex, string columnKey)
+	/// <summary>Clears one cell's mark on this surface's row only; raises no <see cref="CellMarkCleared"/>.</summary>
+	internal void ClearCellMark(int stepIndex, string columnKey)
 	{
 		if (stepIndex >= 0 && stepIndex < Items.Count)
 		{
 			RowOf(Items[stepIndex]).ClearChanged(columnKey);
 		}
+	}
+
+	private void ClearCellMarkAndNotify(int stepIndex, string columnKey)
+	{
+		ClearCellMark(stepIndex, columnKey);
+		CellMarkCleared?.Invoke(stepIndex, columnKey);
 	}
 
 	private void OnCellValueChanged(TItem item, string columnKey, string? value)
@@ -431,7 +449,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 			return;
 		}
 
-		_changeMarkClearBroadcaster.Publish(stepIndex, columnKey);
+		ClearCellMarkAndNotify(stepIndex, columnKey);
 	}
 
 	private void OnSelectorValueChanged(TItem item, SelectorEdit selectorEdit)
@@ -463,7 +481,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 		}
 
 		RowOf(item).RecomputeInapplicableColumns();
-		_changeMarkClearBroadcaster.Publish(stepIndex, selectorEdit.SelectorKey);
+		ClearCellMarkAndNotify(stepIndex, selectorEdit.SelectorKey);
 	}
 
 	private void OnActionChanged(TItem item, int newActionId)

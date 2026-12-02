@@ -28,6 +28,11 @@ public class ActiveRecipeGridSurface : ReactiveObject, IRecipeGridSurface
 		CanonicalSurface = canonicalSurface;
 		TransposedSurface = transposedSurface;
 		_orientation = gridStyle.Orientation;
+		AssignChangeMarkCaptureOwner(_orientation);
+
+		// Each surface holds its own row per step, and an operator clear is no recipe mutation, so it is forwarded.
+		canonicalSurface.CellMarkCleared += transposedSurface.ClearCellMark;
+		transposedSurface.CellMarkCleared += canonicalSurface.ClearCellMark;
 
 		SelectionRequests = this
 			.WhenAnyValue(x => x.Orientation)
@@ -97,7 +102,10 @@ public class ActiveRecipeGridSurface : ReactiveObject, IRecipeGridSurface
 
 		// Transfer before the flip so subscribers that re-attach on the orientation change
 		// observe the incoming surface with the carried-over selection already in place.
+		// The capture owner moves first too: a mutation raised inside the notification is captured by the incoming
+		// surface.
 		SurfaceFor(nextOrientation).UpdateSelection(ActiveSurface.SelectedStepIndices);
+		AssignChangeMarkCaptureOwner(nextOrientation);
 		Orientation = nextOrientation;
 	}
 
@@ -133,8 +141,16 @@ public class ActiveRecipeGridSurface : ReactiveObject, IRecipeGridSurface
 	// The concrete surfaces are container-owned singletons; the container disposes them.
 	public void Dispose()
 	{
+		CanonicalSurface.CellMarkCleared -= TransposedSurface.ClearCellMark;
+		TransposedSurface.CellMarkCleared -= CanonicalSurface.ClearCellMark;
 		_isRecipeEmpty.Dispose();
 		GC.SuppressFinalize(this);
+	}
+
+	private void AssignChangeMarkCaptureOwner(GridOrientation activeOrientation)
+	{
+		CanonicalSurface.IsChangeMarkCaptureOwner = activeOrientation == GridOrientation.RowsAsSteps;
+		TransposedSurface.IsChangeMarkCaptureOwner = activeOrientation == GridOrientation.ColumnsAsSteps;
 	}
 
 	private IRecipeGridSurface SurfaceFor(GridOrientation orientation)

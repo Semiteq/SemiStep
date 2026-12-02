@@ -265,6 +265,7 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 		canonical.Initialize();
 		var transposed = fixture.CreateTransposedSurface();
 		transposed.Initialize();
+		fixture.ConnectSurfaces(canonical, transposed);
 		return (canonical, transposed);
 	}
 

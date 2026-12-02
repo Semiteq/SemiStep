@@ -5,7 +5,7 @@ namespace SemiStep.UI.RecipeGrid;
 /// <summary>
 /// Applies a PropertyUpdated mutation to a row on either surface: every key whose value changed is marked
 /// (<see cref="RecipeRowViewModel.ChangedValueKeys"/>), a removed key is unmarked. The edited cell's
-/// mark is cleared afterwards through <see cref="ChangeMarkClearBroadcaster"/>.
+/// mark is cleared afterwards by the surface that took the edit.
 /// </summary>
 internal static class RecipeRowUpdateSynchronizer
 {

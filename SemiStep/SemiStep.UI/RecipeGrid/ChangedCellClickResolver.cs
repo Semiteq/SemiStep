@@ -5,8 +5,8 @@
 /// just pressed, decides which cell (if any) must lose its orange highlight and which cell becomes the
 /// new armed cell. Kept free of Avalonia event types so the branching can be unit-tested directly; the
 /// view handlers (canonical and transposed) only resolve the pressed row/column from the event and
-/// route the clear through their surface's <c>ClearChangedByClickAway</c>, which broadcasts it to
-/// both orientation surfaces and applies the still-in-grid guard.
+/// route the clear through their surface's <c>ClearChangedByClickAway</c>, which applies the
+/// still-in-grid guard and clears its own row; the router forwards the clear to the other surface.
 /// </summary>
 internal static class ChangedCellClickResolver
 {

@@ -30,7 +30,7 @@ public static class UiDi
 		services.AddSingleton<RecipeCoordinator>();
 		services.AddSingleton<PlcUiAdapter>();
 		services.AddSingleton<RecipeRunStateHolder>();
-		services.AddSingleton<ChangeMarkClearBroadcaster>();
+		services.AddSingleton<ChangeMarkHistory>();
 		services.AddSingleton<ComboBoxItemsProvider>();
 		services.AddSingleton<CanonicalRecipeGridSurface>();
 		services.AddSingleton<TransposedRecipeGridSurface>();

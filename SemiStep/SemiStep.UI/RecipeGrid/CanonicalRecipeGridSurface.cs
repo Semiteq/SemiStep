@@ -18,7 +18,7 @@ public class CanonicalRecipeGridSurface(
 	ComboBoxItemsProvider comboBoxItemsProvider,
 	ColumnBuilder columnBuilder,
 	MessagePanelViewModel messagePanel,
-	ChangeMarkClearBroadcaster changeMarkClearBroadcaster,
+	ChangeMarkHistory changeMarkHistory,
 	IScheduler scheduler,
 	ILogger<CanonicalRecipeGridSurface> logger)
 	: RecipeGridSurfaceBase<RecipeRowViewModel>(
@@ -27,7 +27,7 @@ public class CanonicalRecipeGridSurface(
 		editGate,
 		recipeMetadataRegistry,
 		messagePanel,
-		changeMarkClearBroadcaster,
+		changeMarkHistory,
 		scheduler,
 		logger)
 {

@@ -163,7 +163,7 @@ public sealed class GridFlipProbe(ITestOutputHelper output)
 		private readonly GridFlipScene _outgoing;
 		private readonly Window _window;
 		private readonly Recipe _recipe;
-		private readonly ChangeMarkHistory _history = new(NullLogger.Instance);
+		private readonly ChangeMarkHistory _history = new(NullLogger<ChangeMarkHistory>.Instance);
 
 		public FutureFlip(UIFixture fixture, GridOrientation incoming)
 		{

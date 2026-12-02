@@ -82,7 +82,9 @@ everything except item construction:
 - the three write paths raised by `RecipeRowViewModel` (`OnCellValueChanged`,
   `OnSelectorValueChanged`, `OnActionChanged`) and their event wiring around item creation;
 - the changed-highlight paths: `ClearChangedByClickAway` as a single linear scan over
-  `RowOf(Items[i])`, plus the `ChangeMarkClearBroadcaster` subscription;
+  `RowOf(Items[i])`, the `CellMarkCleared` event the three operator clears raise, `ClearCellMark`
+  for a clear forwarded by the router, and the `IsChangeMarkCaptureOwner` gate on the capture into
+  the shared `ChangeMarkHistory`;
 - the `RecipeCoordinator.Mutated` subscription and `Dispose` (items dispose themselves —
   hence the `IDisposable` constraint);
 - the `RecipeMetadataRegistry` reference, exposed to the derived item factories as a
@@ -415,6 +417,11 @@ delegates:
 - The three observables (`SelectionRequests`, `CanDeleteStep`, `EditorMustClose`) are
   switch-subscriptions over `Orientation`: consumers keep one subscription and transparently
   follow the active surface across swaps.
+- Change marks: the router sets `IsChangeMarkCaptureOwner` on the active surface only and moves
+  it in `ToggleOrientation`, so one surface writes the shared `ChangeMarkHistory`. It forwards
+  each surface's `CellMarkCleared` to the other surface's `ClearCellMark`.
+  `ClearAllChangedMarks` fans out to both surfaces and `HasChangedMarks` ORs them. See
+  `cell-change-highlight.md`.
 - The router does not dispose the concrete surfaces — they are container-owned singletons; DI
   disposes them.
 
@@ -433,8 +440,8 @@ without the resync the visible highlight would diverge from what Delete/Ctrl+C a
 **Two live surfaces share one recipe.** Both surfaces stay permanently subscribed to
 `Mutated`. `RecipeRowUpdateSynchronizer` runs on every `PropertyUpdated` on each surface and
 applies the old-vs-new step delta to that surface's row (recompute applicability; mark every key
-whose value changed; unmark a dropped key; the edited cell is cleared afterwards through
-`ChangeMarkClearBroadcaster`), so
+whose value changed; unmark a dropped key; the surface that took the edit clears the edited cell
+afterwards and the router forwards that clear), so
 the inactive surface's rows are already correct when it becomes active. See
 `cell-change-highlight.md` for the marking rule.
 

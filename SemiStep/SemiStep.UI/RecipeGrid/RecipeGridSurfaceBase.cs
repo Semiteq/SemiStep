@@ -15,7 +15,6 @@ using Microsoft.Extensions.Logging;
 
 using ReactiveUI;
 
-using SemiStep.Core.Plc.State;
 using SemiStep.Core.Recipes;
 
 using SemiStep.UI.Coordinator;
@@ -33,7 +32,8 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 	private readonly ChangeMarkHistory _changeMarkHistory;
 	private readonly RecipeCoordinator _coordinator;
 	private readonly CompositeDisposable _disposables = [];
-	private readonly ExecutionHighlightTracker _executionHighlightTracker;
+	private readonly RecipeRunStateHolder _runStateHolder;
+	private readonly RunStatePainter _runStatePainter;
 	private readonly RunningStepFollower _runningStepFollower;
 	private readonly RowAnnotationRefresher _rowAnnotationRefresher;
 	private readonly HashSet<RecipeRowViewModel> _markedRows = [];
@@ -44,7 +44,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 
 	protected RecipeGridSurfaceBase(
 		RecipeCoordinator coordinator,
-		PlcUiAdapter plcUiAdapter,
+		RecipeRunStateHolder runStateHolder,
 		RecipeEditGate editGate,
 		RecipeMetadataRegistry recipeMetadataRegistry,
 		MessagePanelViewModel messagePanel,
@@ -53,6 +53,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 		ILogger logger)
 	{
 		_coordinator = coordinator;
+		_runStateHolder = runStateHolder;
 		RecipeMetadataRegistry = recipeMetadataRegistry;
 		_messagePanel = messagePanel;
 		_changeMarkClearBroadcaster = changeMarkClearBroadcaster;
@@ -62,9 +63,13 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 		Items = [];
 		Items.CollectionChanged += OnItemsChanged;
 		HasChangedMarks = this.WhenAnyValue(x => x.AnyCellChanged);
-		_executionHighlightTracker = new ExecutionHighlightTracker(() => Items.Count, i => RowOf(Items[i]));
+		_runStatePainter = new RunStatePainter(() => Items.Count, i => RowOf(Items[i]));
 		_runningStepFollower = new RunningStepFollower(scheduler).DisposeWith(_disposables);
-		_rowAnnotationRefresher = new RowAnnotationRefresher(coordinator, () => Items.Count, i => RowOf(Items[i]));
+		_rowAnnotationRefresher = new RowAnnotationRefresher(
+			coordinator,
+			runStateHolder,
+			() => Items.Count,
+			i => RowOf(Items[i]));
 
 		CanDeleteStep = this
 			.WhenAnyValue(x => x.SelectedStepIndices)
@@ -88,7 +93,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 			.Where(readOnly => readOnly)
 			.Select(_ => Unit.Default);
 
-		SubscribeToExecutionState(plcUiAdapter.ExecutionState);
+		SubscribeToRunState(runStateHolder);
 
 		coordinator.Mutated += OnMutation;
 		Disposable.Create(() => coordinator.Mutated -= OnMutation)
@@ -141,31 +146,38 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 
 	protected abstract RecipeRowViewModel RowOf(TItem item);
 
-	private void SubscribeToExecutionState(IObservable<PlcExecutionInfo> executionState)
+	// Each handler runs inside the holder's emission, also inside RecipeCoordinator.Mutated, so none may throw out.
+	private void SubscribeToRunState(RecipeRunStateHolder runStateHolder)
 	{
 		var context = new LocalizedText(nameof(Resources.ExecutionStateUpdateFailed));
 		var highlightGuard = new FaultStreakGuard(_messagePanel, _logger, context);
 		var followGuard = new FaultStreakGuard(_messagePanel, _logger, context);
 		var loopPassGuard = new FaultStreakGuard(_messagePanel, _logger, context);
+		var runStartGuard = new FaultStreakGuard(_messagePanel, _logger, context);
 
-		executionState
+		runStateHolder.States
 			.Subscribe(
-				info => highlightGuard.Run(() => _executionHighlightTracker.OnExecutionStateChanged(info)),
+				state => highlightGuard.Run(() => _runStatePainter.PaintChange(state)),
 				exception => ReportAndLog(context, exception))
 			.DisposeWith(_disposables);
 
-		executionState
+		runStateHolder.States
 			.Subscribe(
-				info => followGuard.Run(() => _runningStepFollower.OnExecutionStateChanged(info)),
+				state => followGuard.Run(() => _runningStepFollower.OnRunStateChanged(state)),
 				exception => ReportAndLog(context, exception))
 			.DisposeWith(_disposables);
 
-		// Only the fields a pill reads; a poll that advances the step time alone recomputes nothing.
-		executionState
-			.DistinctUntilChanged(info =>
-				(info.RecipeActive, info.ActualLine, info.ForLoopCount1, info.ForLoopCount2, info.ForLoopCount3))
+		runStateHolder.States
+			.Select(state => state.LoopExecution)
+			.DistinctUntilChanged()
 			.Subscribe(
-				info => loopPassGuard.Run(() => _rowAnnotationRefresher.OnLoopExecutionChanged(info)),
+				_ => loopPassGuard.Run(_rowAnnotationRefresher.RefreshLoopPasses),
+				exception => ReportAndLog(context, exception))
+			.DisposeWith(_disposables);
+
+		runStateHolder.RunStarts
+			.Subscribe(
+				_ => runStartGuard.Run(ClearAllChangedMarks),
 				exception => ReportAndLog(context, exception))
 			.DisposeWith(_disposables);
 	}
@@ -199,6 +211,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 	{
 		_shownRecipe = _coordinator.CurrentRecipe;
 		FullRebuild(_shownRecipe);
+		_runStatePainter.PaintAll(_runStateHolder.State);
 
 		// Run the start-time tail from 0 to seed the baseline; a later mutation refreshes only from its own index.
 		_rowAnnotationRefresher.Refresh(startTimesFromIndex: 0);
@@ -259,13 +272,14 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 					return;
 			}
 
-			_executionHighlightTracker.ClearRunTintsWhenIdle();
+			_runStatePainter.PaintAll(_runStateHolder.State);
 		}
 		catch (UnknownActionKeyException exception)
 		{
 			var context = new LocalizedText(nameof(Resources.RecipeTableUpdateFailed));
 			_logger.LogError(exception, "{Context} for {Kind}", context.Invariant, signal.GetType().Name);
 			ExceptionReporter.Report(_messagePanel, context, exception);
+			_runStatePainter.PaintAll(_runStateHolder.State);
 			return;
 		}
 
@@ -621,8 +635,6 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 
 	private void FullRebuild(Recipe recipe)
 	{
-		_executionHighlightTracker.Reset();
-
 		DisposeAllItems();
 		Items.Clear();
 

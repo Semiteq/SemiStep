@@ -412,8 +412,9 @@ surface while it is open.
 ## Subscription and catch-site pipe (report + log)
 
 A view model that subscribes to a `PlcUiAdapter` stream (`ExecutionState`, `PlcStateChanged`, a timer)
-passes two handlers, as `MainWindowViewModel`, `PlcConflictFlow`, `PlcMonitorViewModel` and
-`RecipeGridSurfaceBase` do:
+passes two handlers, as `MainWindowViewModel`, `PlcConflictFlow` and `PlcMonitorViewModel` do.
+`RecipeGridSurfaceBase` does the same on `RecipeRunStateHolder.States` and `RunStarts`, which the holder derives
+from `ExecutionState` through `ToProperty`; the holder reports a pipeline error from `ThrownExceptions`:
 
 - the onNext body runs inside `ExceptionReporter.Guard`. A throw in an onNext body does not reach onError: Rx
   rethrows it on the dispatcher, and under `Publish()` the subscribers after it miss that value. A polled

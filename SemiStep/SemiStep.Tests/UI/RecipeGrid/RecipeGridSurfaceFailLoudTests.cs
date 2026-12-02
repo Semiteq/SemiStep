@@ -1,12 +1,14 @@
 ﻿using System.Reactive.Concurrency;
 
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 
 using AwesomeAssertions;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
+using SemiStep.Core.Plc.State;
 using SemiStep.Core.Recipes;
 using SemiStep.Tests.Core.Helpers;
 using SemiStep.Tests.Helpers;
@@ -53,7 +55,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 		var registry = BuildRegistryWithoutWaitAction();
 		using var surface = new CanonicalRecipeGridSurface(
 			_fixture.Coordinator,
-			_fixture.PlcUiAdapter,
+			_fixture.RunStateHolder,
 			_fixture.EditGate,
 			registry,
 			new ComboBoxItemsProvider(registry),
@@ -75,7 +77,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 		var registry = BuildRegistryWithoutWaitAction();
 		using var surface = new TransposedRecipeGridSurface(
 			_fixture.Coordinator,
-			_fixture.PlcUiAdapter,
+			_fixture.RunStateHolder,
 			_fixture.EditGate,
 			registry,
 			new ComboBoxItemsProvider(registry),
@@ -97,7 +99,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 		var registry = BuildRegistryWithoutWaitAction();
 		using var surface = new CanonicalRecipeGridSurface(
 			_fixture.Coordinator,
-			_fixture.PlcUiAdapter,
+			_fixture.RunStateHolder,
 			_fixture.EditGate,
 			registry,
 			new ComboBoxItemsProvider(registry),
@@ -125,7 +127,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 		var registry = BuildRegistryWithoutWaitAction();
 		using var surface = new TransposedRecipeGridSurface(
 			_fixture.Coordinator,
-			_fixture.PlcUiAdapter,
+			_fixture.RunStateHolder,
 			_fixture.EditGate,
 			registry,
 			new ComboBoxItemsProvider(registry),
@@ -154,7 +156,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 		var logger = new RecordingLogger<CanonicalRecipeGridSurface>();
 		using var surface = new CanonicalRecipeGridSurface(
 			_fixture.Coordinator,
-			_fixture.PlcUiAdapter,
+			_fixture.RunStateHolder,
 			_fixture.EditGate,
 			registry,
 			new ComboBoxItemsProvider(registry),
@@ -180,7 +182,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 		var registry = BuildRegistryWithoutWaitAction();
 		using var surface = new CanonicalRecipeGridSurface(
 			_fixture.Coordinator,
-			_fixture.PlcUiAdapter,
+			_fixture.RunStateHolder,
 			_fixture.EditGate,
 			registry,
 			new ComboBoxItemsProvider(registry),
@@ -202,6 +204,40 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 
 		surface.RecipeRows.Should().HaveCount(2);
 		surface.RecipeRows.Should().OnlyContain(row => row.ChangedColumns.Count == 0);
+	}
+
+	[AvaloniaFact]
+	public async Task FailedRebuildDuringARun_PaintsTheRowsItBuilt()
+	{
+		_fixture.Coordinator.NewRecipe();
+		for (var i = 0; i < 3; i++)
+		{
+			_fixture.Coordinator.AppendStep(RecipeTestDriver.WithGroupActionId);
+		}
+
+		var registry = BuildRegistryWithoutWaitAction();
+		using var surface = new CanonicalRecipeGridSurface(
+			_fixture.Coordinator,
+			_fixture.RunStateHolder,
+			_fixture.EditGate,
+			registry,
+			new ComboBoxItemsProvider(registry),
+			_fixture.ColumnBuilder,
+			_fixture.MessagePanel,
+			_fixture.ChangeMarkClearBroadcaster,
+			ImmediateScheduler.Instance,
+			NullLogger<CanonicalRecipeGridSurface>.Instance);
+		surface.Initialize();
+		_fixture.S7Service.PushExecutionState(PlcExecutionInfo.Empty with { RecipeActive = true, ActualLine = 1 });
+		Dispatcher.UIThread.RunJobs();
+		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
+
+		await _fixture.ReloadFromCsvAsync();
+		Dispatcher.UIThread.RunJobs();
+
+		surface.RecipeRows.Should().HaveCount(3, "precondition: the rebuild stopped at the unknown action");
+		surface.RecipeRows.Select(row => (row.IsPastStep, row.IsCurrentStep))
+			.Should().Equal((true, false), (false, true), (false, false));
 	}
 
 	private RecipeMetadataRegistry BuildRegistryWithoutWaitAction()

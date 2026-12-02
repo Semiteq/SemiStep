@@ -90,9 +90,10 @@ orientation surfaces derive from (see `recipe-grid-surface.md`):
   those rows only; an `Items` reset rebuilds it. The active surface ORs the two surfaces. After a
   clear, Ctrl+Z shows the earlier state with the marks it had: the clear changes only the state
   it ran on. Click-away and the execution-start clear follow the same rule.
-- **Execution start** — `SemiStep.UI/RecipeGrid/ExecutionHighlightTracker.cs` clears every row's
-  set (`ClearAllChanged`) on the inactive→active edge only; an already-active line change does
-  not re-clear.
+- **Execution start** — each surface clears every row's set (`ClearAllChanged`) on
+  `RecipeRunStateHolder.RunStarts` (`SemiStep.UI/RecipeGrid/RecipeRunStateHolder.cs`), once per run
+  on the inactive→active edge; an already-active line change, a rebuild during a run and a surface
+  built mid-run do not re-clear.
 
 ## Undo and redo
 
@@ -137,8 +138,7 @@ instance is reused.
 
 Both orientation surfaces derive from `RecipeGridSurfaceBase<TItem>`, so every mark and clear
 path above is implemented once in the base and applies to the transposed surface identically —
-including the execution-start clear (each surface constructs its own `ExecutionHighlightTracker`
-over its items). The state still lives in `RecipeRowViewModel.ChangedColumns`, but each surface
+including the execution-start clear (each surface subscribes to the shared holder's `RunStarts`). The state still lives in `RecipeRowViewModel.ChangedColumns`, but each surface
 owns its **own** row instances. The transposed-specific pieces are on the view side only:
 
 - Click-away: `TransposedRecipeGridView` resolves cell presses through the shared

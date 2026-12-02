@@ -88,8 +88,8 @@ everything except item construction:
 - the `RecipeMetadataRegistry` reference, exposed to the derived item factories as a
   `protected` property. The registry does not build combo-box items, see the paragraph after
   this list;
-- one `ExecutionHighlightTracker` per surface, constructed over `Items.Count` /
-  `RowOf(Items[i])`.
+- one `RunStatePainter` per surface, constructed over `Items.Count` / `RowOf(Items[i])`, and the
+  subscriptions to the shared `RecipeRunStateHolder` (see "Run states" below).
 
 **Combo-box items.** The action list and one list per group come from `ComboBoxItemsProvider`
 (`SemiStep.UI/RecipeGrid/ComboBoxItemsProvider.cs`), a `UiDi` singleton built from the same
@@ -126,7 +126,7 @@ Two abstract hooks carry all the orientation-specific knowledge:
 The derived classes are ~50 lines each: the constructor, the two
 hooks, and the view-facing extras listed in their bullets above.
 
-**Unified execution tracker.** `ExecutionHighlightTracker` consumes a
+**Unified run-state painter.** `RunStatePainter` consumes a
 `(Func<int> rowCount, Func<int, RecipeRowViewModel> rowAt)` pair instead of a concrete
 collection, so one type serves both orientations.
 
@@ -295,25 +295,35 @@ align as their display does. An inapplicable cell keeps its grey fill and shows 
 
 While a loop runs, the action cell of its start row shows a pill "(pass/count)" before the chevron slot,
 in both grids. `RecipeGridSurfaceBase` sets `RecipeRowViewModel.LoopPassText` from
-`ActiveLoops.Resolve`, the same derivation the status bar reads, so the pill and the bar cannot
-disagree. It recomputes only when `RecipeActive`, `ActualLine` or a loop counter changes, and after
-every mutation, and writes only rows whose text changes. The pill is a `Border.loop-badge`
+`ActiveLoops.Resolve` over the run-state holder's running line and loop counters, the same derivation
+the status bar reads, so the pill and the bar cannot disagree. It recomputes only when the run state's
+running line or a loop counter changes, and after every mutation, and writes only rows whose text changes. The pill is a `Border.loop-badge`
 (`LoopBadge`). `LoopBadge` sets its size and font, the values the column widths reserve for it (see
 `recipe-grid-column-sizing.md`); `DataGridStyles.axaml` colours it from the `LoopBadge*Brush` palette keys.
 The action name trims before it.
 
 ## Run states: running, past, stop
 
-`ExecutionHighlightTracker` (one per surface) writes three row flags from the PLC execution stream:
-`IsCurrentStep` (the running row), `IsPastStep` (every row above the running line, also inside loops)
-and `IsStopStep`. The cell palette reads the first two; `RecipeRowViewModel.StepNumberText` reads the
+`RecipeRunStateHolder` (`SemiStep.UI/RecipeGrid/RecipeRunStateHolder.cs`, a `UiDi` singleton) is the
+only writer of run state. It derives one `RecipeRunState` from `PlcUiAdapter.ExecutionState`, the step
+count and `RecipeCoordinator.Mutated`: the running line, the stop line, the finished flag, the past-row
+count and the three loop counters. It publishes the state as `State` (an OAPH), `States` (the current
+state on subscription, then each change; a poll that advances only the step time changes nothing) and
+`RunStarts` (one signal on the first active emission of a run, never replayed). A surface subscribed
+mid-run, or built after a stop, reads the current state and no run start.
+
+Each surface's `RunStatePainter` writes three row flags from that state: `IsCurrentStep` (the running
+row), `IsPastStep` (every row above the running line, also inside loops) and `IsStopStep`. On a state
+change it repaints only the rows whose flags differ from the last state it painted. After `Initialize`
+and after every applied mutation except `StateRefreshed` it repaints every row, so rows built, inserted
+or rebuilt during a run or after a stop show the run state at once. The cell palette reads the first two; `RecipeRowViewModel.StepNumberText` reads the
 first and the last and shows "► 3" on the running row and "■ 3" on the stop row. The canonical `№`
 column and the transposed step header both bind `StepNumberText`, so no extra visual carries the glyph.
 
-The PLC reports no end reason. The tracker keeps the last line seen while the run was active and
+The PLC reports no end reason. The holder keeps the last line seen while the run was active and
 decides when the run goes inactive. The inactive emission's own line counts only when it is at or past
-the step count, because `PlcExecutionMonitor` publishes `PlcExecutionInfo.Empty` (line 0) on link loss or
-sync off; a link loss therefore reads as a stop on the last line seen while active:
+the step count, because `PlcExecutionMonitor` publishes `PlcExecutionInfo.Empty` (line 0) on link loss, on
+sync off and at every monitor start:
 
 | Last active line | Result |
 |---|---|
@@ -321,17 +331,23 @@ sync off; a link loss therefore reads as a stop on the last line seen while acti
 | on a step | rows up to it past, "■" on it (the run stopped there) |
 | -1 | no tint, no glyph |
 
-The tints and the "■" outlive the run. `RecipeGridSurfaceBase.OnMutation` calls
-`ClearRunTintsWhenIdle` after every applied signal except `StateRefreshed` (save), and the tracker
-clears only while no run is active. Undo, redo and loads arrive as `RecipeReplaced`, whose full rebuild
-makes fresh rows and resets the tracker, so the next active execution emission counts as a run start
-(an inactive one changes nothing): it clears the change marks (as before) and repaints running and
-past. The reconnect path takes the same route.
+`Empty` during a run carries no reading when it arrives while the link is down (`PlcUiAdapter.IsConnected`
+false or sync off; both paths mark the link down before the monitor publishes `Empty`) or while an earlier
+`Empty` is still unanswered. The run then stays painted as last seen, and the next real reading decides: an
+active one continues the same run, so a reconnect is no run start and keeps the change marks; an inactive
+one ends the run by the table above. `Empty` read on a live link, outside such a wait, is a stop. A run that
+stops on line 0 during a link loss stays painted as running until the next reading other than `Empty`.
+
+The tints and the "■" outlive the run, and a surface rebuild keeps them. The holder clears them on
+every `Mutated` signal except `StateRefreshed` (save), and only while no run is active; undo, redo,
+loads and the reconnect take arrive as `RecipeReplaced` and clear them the same way. On `RunStarts`
+every surface clears the change marks on its rows. A rebuild during a run is not a run start, so marks
+restored by it stay.
 
 ## Auto-scroll to the running step
 
-`RunningStepFollower` (owned by the surface, timer on the DI `IScheduler`) emits the running step on
-each line change; the view answers with `ScrollIntoView` only, never selection, current cell or focus.
+`RunningStepFollower` (owned by the surface, timer on the DI `IScheduler`) reads the running line from
+`RecipeRunStateHolder.States` and emits the running step on each line change; the view answers with `ScrollIntoView` only, never selection, current cell or focus.
 The canonical view passes the first column fully in view, so the grid scrolls vertically only and keeps
 the horizontal offset; with no column passed, `ScrollIntoView` aligns a partly shown first column.
 A view that subscribes while a run is active, as after an orientation flip, first gets the running

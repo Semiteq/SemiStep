@@ -37,6 +37,7 @@ namespace SemiStep.Tests.UI.Helpers;
 public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvService = null) : IAsyncLifetime
 {
 	private readonly List<IDisposable> _ownedDisposables = [];
+	private RecipeRunStateHolder? _runStateHolder;
 
 	public RecipeSession Session { get; private set; } = null!;
 	public PlcLifecycleManager Plc { get; private set; } = null!;
@@ -61,6 +62,14 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 	public AppFlows AppFlows { get; } = new();
 
 	public HistoricalScheduler Scheduler { get; } = new(new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
+
+	// Built on first use, as DI builds it with the first surface: a probe that brackets the execution stream around
+	// the surfaces then brackets the holder too.
+	public RecipeRunStateHolder RunStateHolder => _runStateHolder ??= new RecipeRunStateHolder(
+		Coordinator,
+		PlcUiAdapter,
+		MessagePanel,
+		NullLogger<RecipeRunStateHolder>.Instance);
 
 	public ValueTask InitializeAsync()
 	{
@@ -109,6 +118,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 			owned.Dispose();
 		}
 
+		_runStateHolder?.Dispose();
 		PlcUiAdapter.Dispose();
 		EditGate.Dispose();
 		MessagePanel.Dispose();
@@ -120,7 +130,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 	{
 		var surface = new CanonicalRecipeGridSurface(
 			Coordinator,
-			PlcUiAdapter,
+			RunStateHolder,
 			EditGate,
 			RecipeMetadataRegistry,
 			ComboBoxItemsProvider,
@@ -139,7 +149,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 	{
 		var surface = new TransposedRecipeGridSurface(
 			Coordinator,
-			PlcUiAdapter,
+			RunStateHolder,
 			EditGate,
 			RecipeMetadataRegistry,
 			ComboBoxItemsProvider,

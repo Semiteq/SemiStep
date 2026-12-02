@@ -42,6 +42,7 @@ public sealed class AutoScrollTests : IAsyncLifetime
 	public async ValueTask InitializeAsync()
 	{
 		await _fixture.InitializeAsync();
+		_fixture.SetSyncEnabled(true);
 		_fixture.SeedRecipe(StepCount);
 	}
 

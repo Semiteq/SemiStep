@@ -13,7 +13,7 @@ namespace SemiStep.UI.RecipeGrid.Transposed;
 
 public class TransposedRecipeGridSurface(
 	RecipeCoordinator coordinator,
-	PlcUiAdapter plcUiAdapter,
+	RecipeRunStateHolder runStateHolder,
 	RecipeEditGate editGate,
 	RecipeMetadataRegistry recipeMetadataRegistry,
 	ComboBoxItemsProvider comboBoxItemsProvider,
@@ -24,7 +24,7 @@ public class TransposedRecipeGridSurface(
 	ILogger<TransposedRecipeGridSurface> logger)
 	: RecipeGridSurfaceBase<StepColumnViewModel>(
 		coordinator,
-		plcUiAdapter,
+		runStateHolder,
 		editGate,
 		recipeMetadataRegistry,
 		messagePanel,

@@ -38,6 +38,7 @@ public sealed class ExecutionRunStateTests : IAsyncLifetime
 	public async ValueTask InitializeAsync()
 	{
 		await _fixture.InitializeAsync();
+		_fixture.SetSyncEnabled(true);
 		_fixture.SeedRecipe(StepCount);
 		_surface = _fixture.CreateCanonicalSurface();
 		_surface.Initialize();

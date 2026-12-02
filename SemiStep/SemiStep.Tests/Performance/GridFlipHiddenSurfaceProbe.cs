@@ -21,6 +21,7 @@ namespace SemiStep.Tests.Performance;
 // "Hidden" is a surface whose view was shown once and then detached, as RecipeGridHost leaves it after a flip.
 // Marker handlers subscribed just before and just after the hidden surface bracket its own handlers on the
 // mutation, execution and mark-clear sources; a control fixture with nothing between the markers gives the floor.
+// The run-state holder is built with the first surface, so its handlers fall between the markers too.
 [Trait("Category", "Performance")]
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]

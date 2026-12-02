@@ -16,10 +16,11 @@ using Xunit;
 
 namespace SemiStep.Tests.UI.RecipeGrid;
 
+// The painter over plain rows, fed the states RecipeRunState derives from execution emissions.
 [Trait("Component", "UI")]
 [Trait("Area", "ExecutionHighlight")]
 [Trait("Category", "Unit")]
-public sealed class ExecutionHighlightTrackerJumpTests : IAsyncLifetime
+public sealed class RunStatePainterTests : IAsyncLifetime
 {
 	private readonly UIFixture _fixture = new();
 
@@ -37,9 +38,9 @@ public sealed class ExecutionHighlightTrackerJumpTests : IAsyncLifetime
 	public void InitialActualLine_MarksPastAndCurrent()
 	{
 		var rows = BuildRows(10);
-		var tracker = new ExecutionHighlightTracker(() => rows.Count, i => rows[i]);
+		var run = new PaintedRun(rows);
 
-		tracker.OnExecutionStateChanged(new PlcExecutionInfo(RecipeActive: true, ActualLine: 5, StepCurrentTime: 0f, ForLoopCount1: 0, ForLoopCount2: 0, ForLoopCount3: 0));
+		run.Push(BuildActive(5));
 
 		for (var i = 0; i < 5; i++)
 		{
@@ -61,10 +62,10 @@ public sealed class ExecutionHighlightTrackerJumpTests : IAsyncLifetime
 	public void ForwardJump_AdvancesPastAndCurrentFlags()
 	{
 		var rows = BuildRows(10);
-		var tracker = new ExecutionHighlightTracker(() => rows.Count, i => rows[i]);
+		var run = new PaintedRun(rows);
 
-		tracker.OnExecutionStateChanged(BuildActive(2));
-		tracker.OnExecutionStateChanged(BuildActive(7));
+		run.Push(BuildActive(2));
+		run.Push(BuildActive(7));
 
 		for (var i = 0; i < 7; i++)
 		{
@@ -86,10 +87,10 @@ public sealed class ExecutionHighlightTrackerJumpTests : IAsyncLifetime
 	public void BackwardJump_ClearsStalePastFlags()
 	{
 		var rows = BuildRows(10);
-		var tracker = new ExecutionHighlightTracker(() => rows.Count, i => rows[i]);
+		var run = new PaintedRun(rows);
 
-		tracker.OnExecutionStateChanged(BuildActive(7));
-		tracker.OnExecutionStateChanged(BuildActive(3));
+		run.Push(BuildActive(7));
+		run.Push(BuildActive(3));
 
 		for (var i = 0; i < 3; i++)
 		{
@@ -111,10 +112,10 @@ public sealed class ExecutionHighlightTrackerJumpTests : IAsyncLifetime
 	public void RecipeActiveTransitionsToFalse_KeepsPastTint_AndMarksTheStopRow()
 	{
 		var rows = BuildRows(10);
-		var tracker = new ExecutionHighlightTracker(() => rows.Count, i => rows[i]);
+		var run = new PaintedRun(rows);
 
-		tracker.OnExecutionStateChanged(BuildActive(5));
-		tracker.OnExecutionStateChanged(new PlcExecutionInfo(RecipeActive: false, ActualLine: 0, StepCurrentTime: 0f, ForLoopCount1: 0, ForLoopCount2: 0, ForLoopCount3: 0));
+		run.Push(BuildActive(5));
+		run.Push(new PlcExecutionInfo(RecipeActive: false, ActualLine: 0, StepCurrentTime: 0f, ForLoopCount1: 0, ForLoopCount2: 0, ForLoopCount3: 0));
 
 		rows.Should().OnlyContain(row => !row.IsCurrentStep);
 		rows.Take(6).Should().OnlyContain(row => row.IsPastStep);
@@ -123,13 +124,13 @@ public sealed class ExecutionHighlightTrackerJumpTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
-	public void ClearRunTintsWhenIdle_DuringARun_ChangesNothing()
+	public void EditDuringARun_ChangesNothing()
 	{
 		var rows = BuildRows(10);
-		var tracker = new ExecutionHighlightTracker(() => rows.Count, i => rows[i]);
-		tracker.OnExecutionStateChanged(BuildActive(5));
+		var run = new PaintedRun(rows);
+		run.Push(BuildActive(5));
 
-		tracker.ClearRunTintsWhenIdle();
+		run.Edit();
 
 		rows[5].IsCurrentStep.Should().BeTrue();
 		rows.Take(5).Should().OnlyContain(row => row.IsPastStep);
@@ -139,9 +140,9 @@ public sealed class ExecutionHighlightTrackerJumpTests : IAsyncLifetime
 	public void NoOpEvent_DoesNotRewriteProperties()
 	{
 		var rows = BuildRows(10);
-		var tracker = new ExecutionHighlightTracker(() => rows.Count, i => rows[i]);
+		var run = new PaintedRun(rows);
 
-		tracker.OnExecutionStateChanged(BuildActive(5));
+		run.Push(BuildActive(5));
 
 		var changeCount = 0;
 		void handler(object? _1, PropertyChangedEventArgs _2)
@@ -154,7 +155,7 @@ public sealed class ExecutionHighlightTrackerJumpTests : IAsyncLifetime
 			row.PropertyChanged += handler;
 		}
 
-		tracker.OnExecutionStateChanged(BuildActive(5));
+		run.Push(BuildActive(5));
 
 		changeCount.Should().Be(0, "no-op events must not trigger property writes");
 
@@ -165,53 +166,22 @@ public sealed class ExecutionHighlightTrackerJumpTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
-	public void ExecutionStart_ClearsAllChangedColumns()
-	{
-		var rows = BuildRows(10);
-		rows[2].MarkChanged(["Temperature"]);
-		rows[5].MarkChanged(["Pressure", "Duration"]);
-		var tracker = new ExecutionHighlightTracker(() => rows.Count, i => rows[i]);
-
-		tracker.OnExecutionStateChanged(BuildActive(0));
-
-		foreach (var row in rows)
-		{
-			row.ChangedColumns.Should().BeEmpty();
-		}
-	}
-
-	[AvaloniaFact]
-	public void AlreadyActiveLineChange_DoesNotReClearChangedColumns()
-	{
-		var rows = BuildRows(10);
-		var tracker = new ExecutionHighlightTracker(() => rows.Count, i => rows[i]);
-
-		tracker.OnExecutionStateChanged(BuildActive(0));
-
-		rows[3].MarkChanged(["Temperature"]);
-
-		tracker.OnExecutionStateChanged(BuildActive(4));
-
-		rows[3].ChangedColumns.Should().Contain("Temperature");
-	}
-
-	[AvaloniaFact]
 	public void LineChange_RepaintsOnlyTheRowsBetweenTheOldAndTheNewLine()
 	{
 		var rows = BuildRows(200);
 		var reads = 0;
-		var tracker = new ExecutionHighlightTracker(() => rows.Count, i =>
+		var run = new PaintedRun(rows, i =>
 		{
 			reads++;
 			return rows[i];
 		});
-		tracker.OnExecutionStateChanged(BuildActive(10));
+		run.Push(BuildActive(10));
 
 		reads = 0;
-		tracker.OnExecutionStateChanged(BuildActive(11));
+		run.Push(BuildActive(11));
 		var forwardReads = reads;
 		reads = 0;
-		tracker.OnExecutionStateChanged(BuildActive(6));
+		run.Push(BuildActive(6));
 		var backwardReads = reads;
 
 		forwardReads.Should().Be(2, "a forward step repaints the old and the new running row");
@@ -224,17 +194,32 @@ public sealed class ExecutionHighlightTrackerJumpTests : IAsyncLifetime
 	public void LineOutsideTheRows_RepaintsWithoutReadingPastTheEnds()
 	{
 		var rows = BuildRows(5);
-		var tracker = new ExecutionHighlightTracker(() => rows.Count, i => rows[i]);
+		var run = new PaintedRun(rows);
 
-		tracker.OnExecutionStateChanged(BuildActive(-1));
-		tracker.OnExecutionStateChanged(BuildActive(2));
-		tracker.OnExecutionStateChanged(BuildActive(5));
+		run.Push(BuildActive(-1));
+		run.Push(BuildActive(2));
+		run.Push(BuildActive(5));
 
 		rows.Should().OnlyContain(row => row.IsPastStep && !row.IsCurrentStep);
 
-		tracker.OnExecutionStateChanged(BuildActive(-1));
+		run.Push(BuildActive(-1));
 
 		rows.Should().OnlyContain(row => !row.IsPastStep && !row.IsCurrentStep);
+	}
+
+	[AvaloniaFact]
+	public void PaintAll_OnRowsBuiltAfterAStop_PaintsTheStopMarkerAndThePastRows()
+	{
+		var rows = BuildRows(6);
+		var run = new PaintedRun(rows);
+		run.Push(BuildActive(2));
+		run.Push(PlcExecutionInfo.Empty);
+		var freshRows = BuildRows(6);
+
+		new RunStatePainter(() => freshRows.Count, i => freshRows[i]).PaintAll(run.State);
+
+		freshRows.Select(row => row.IsPastStep).Should().Equal(true, true, true, false, false, false);
+		freshRows.Select(row => row.IsStopStep).Should().Equal(false, false, true, false, false, false);
 	}
 
 	private static PlcExecutionInfo BuildActive(int actualLine)
@@ -261,5 +246,24 @@ public sealed class ExecutionHighlightTrackerJumpTests : IAsyncLifetime
 		}
 
 		return rows;
+	}
+
+	private sealed class PaintedRun(IReadOnlyList<RecipeRowViewModel> rows, Func<int, RecipeRowViewModel>? rowAt = null)
+	{
+		private readonly RunStatePainter _painter = new(() => rows.Count, rowAt ?? (i => rows[i]));
+
+		public RecipeRunState State { get; private set; } = RecipeRunState.Idle;
+
+		public void Push(PlcExecutionInfo info)
+		{
+			State = State.After(info, rows.Count);
+			_painter.PaintChange(State);
+		}
+
+		public void Edit()
+		{
+			State = State.AfterEdit();
+			_painter.PaintChange(State);
+		}
 	}
 }

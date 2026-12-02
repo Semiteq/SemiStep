@@ -48,6 +48,7 @@ public sealed class TransposedSelectorEditTests : IAsyncLifetime
 	private RecipeEditGate _editGate = null!;
 	private RecipeCoordinator _coordinator = null!;
 	private PlcUiAdapter _plcUiAdapter = null!;
+	private RecipeRunStateHolder _runStateHolder = null!;
 	private RecipeMetadataRegistry _registry = null!;
 	private ComboBoxItemsProvider _comboBoxItemsProvider = null!;
 	private TransposedRecipeGridSurface _surface = null!;
@@ -76,10 +77,15 @@ public sealed class TransposedSelectorEditTests : IAsyncLifetime
 			_messagePanel,
 			NullLogger<PlcUiAdapter>.Instance);
 		_plcUiAdapter.Initialize();
+		_runStateHolder = new RecipeRunStateHolder(
+			_coordinator,
+			_plcUiAdapter,
+			_messagePanel,
+			NullLogger<RecipeRunStateHolder>.Instance);
 
 		_surface = new TransposedRecipeGridSurface(
 			_coordinator,
-			_plcUiAdapter,
+			_runStateHolder,
 			_editGate,
 			registry,
 			_comboBoxItemsProvider,
@@ -94,6 +100,7 @@ public sealed class TransposedSelectorEditTests : IAsyncLifetime
 	public ValueTask DisposeAsync()
 	{
 		_surface.Dispose();
+		_runStateHolder.Dispose();
 		_plcUiAdapter.Dispose();
 		_editGate.Dispose();
 		_messagePanel.Dispose();
@@ -157,7 +164,7 @@ public sealed class TransposedSelectorEditTests : IAsyncLifetime
 			.GetRequiredService<SemiStep.Core.Configuration.AppConfiguration>().GridStyle;
 		using var canonicalSurface = new CanonicalRecipeGridSurface(
 			_coordinator,
-			_plcUiAdapter,
+			_runStateHolder,
 			_editGate,
 			_registry,
 			_comboBoxItemsProvider,

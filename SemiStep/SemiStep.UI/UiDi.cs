@@ -29,6 +29,7 @@ public static class UiDi
 		services.AddSingleton<RecipeEditGate>();
 		services.AddSingleton<RecipeCoordinator>();
 		services.AddSingleton<PlcUiAdapter>();
+		services.AddSingleton<RecipeRunStateHolder>();
 		services.AddSingleton<ChangeMarkClearBroadcaster>();
 		services.AddSingleton<ComboBoxItemsProvider>();
 		services.AddSingleton<CanonicalRecipeGridSurface>();

@@ -3,8 +3,6 @@ using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 
-using SemiStep.Core.Plc.State;
-
 namespace SemiStep.UI.RecipeGrid;
 
 /// <summary>
@@ -30,9 +28,9 @@ internal sealed class RunningStepFollower(IScheduler scheduler) : IDisposable
 			? _scrollRequests.StartWith(step)
 			: _scrollRequests.AsObservable());
 
-	public void OnExecutionStateChanged(PlcExecutionInfo info)
+	public void OnRunStateChanged(RecipeRunState state)
 	{
-		int? runningStep = info.RecipeActive && info.ActualLine >= 0 ? info.ActualLine : null;
+		var runningStep = state.RunningLine is >= 0 ? state.RunningLine : null;
 		if (runningStep == _runningStep)
 		{
 			return;

@@ -36,6 +36,7 @@ public sealed class LoopBadgeTests : IAsyncLifetime
 	public async ValueTask InitializeAsync()
 	{
 		await _fixture.InitializeAsync();
+		_fixture.SetSyncEnabled(true);
 		var coordinator = _fixture.Coordinator;
 		coordinator.NewRecipe();
 		foreach (var actionId in new[]

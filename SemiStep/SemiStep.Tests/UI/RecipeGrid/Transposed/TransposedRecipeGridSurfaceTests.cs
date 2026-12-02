@@ -292,6 +292,7 @@ public sealed class TransposedRecipeGridSurfaceTests : IAsyncLifetime
 	[AvaloniaFact]
 	public void ExecutionStop_KeepsThePastTint_AndMarksTheStopColumn()
 	{
+		_fixture.SetSyncEnabled(true);
 		_fixture.Coordinator.NewRecipe();
 		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
 		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);

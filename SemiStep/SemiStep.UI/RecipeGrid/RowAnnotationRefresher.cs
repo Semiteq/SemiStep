@@ -1,7 +1,6 @@
 ﻿using System.Globalization;
 
 using SemiStep.Core.Plc.Execution;
-using SemiStep.Core.Plc.State;
 using SemiStep.UI.Coordinator;
 
 namespace SemiStep.UI.RecipeGrid;
@@ -9,22 +8,15 @@ namespace SemiStep.UI.RecipeGrid;
 /// <summary>Writes the row columns derived from the recipe snapshot: start time, loop depth and loop pass text.</summary>
 internal sealed class RowAnnotationRefresher(
 	RecipeCoordinator coordinator,
+	RecipeRunStateHolder runStateHolder,
 	Func<int> rowCount,
 	Func<int, RecipeRowViewModel> rowAt)
 {
-	private PlcExecutionInfo _loopExecutionInfo = PlcExecutionInfo.Empty;
-
 	/// <summary>Start times refresh from <paramref name="startTimesFromIndex"/>; depths and passes always in full.</summary>
 	public void Refresh(int startTimesFromIndex)
 	{
 		RefreshStepStartTimes(startTimesFromIndex);
 		RefreshLoopDepths();
-		RefreshLoopPasses();
-	}
-
-	public void OnLoopExecutionChanged(PlcExecutionInfo info)
-	{
-		_loopExecutionInfo = info;
 		RefreshLoopPasses();
 	}
 
@@ -60,10 +52,10 @@ internal sealed class RowAnnotationRefresher(
 		}
 	}
 
-	private void RefreshLoopPasses()
+	public void RefreshLoopPasses()
 	{
 		var passTextByStartRow = new Dictionary<int, string>();
-		foreach (var active in ActiveLoops.Resolve(coordinator.Snapshot, _loopExecutionInfo))
+		foreach (var active in ActiveLoops.Resolve(coordinator.Snapshot, runStateHolder.State.LoopExecution))
 		{
 			passTextByStartRow[active.Loop.StartIndex] = string.Create(
 				CultureInfo.InvariantCulture,

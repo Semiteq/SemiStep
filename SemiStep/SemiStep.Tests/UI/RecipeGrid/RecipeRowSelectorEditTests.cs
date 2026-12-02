@@ -49,6 +49,7 @@ public sealed class RecipeRowSelectorEditTests : IAsyncLifetime
 	private RecipeEditGate _editGate = null!;
 	private RecipeCoordinator _coordinator = null!;
 	private PlcUiAdapter _plcUiAdapter = null!;
+	private RecipeRunStateHolder _runStateHolder = null!;
 	private CanonicalRecipeGridSurface _surface = null!;
 
 	public async ValueTask InitializeAsync()
@@ -74,11 +75,16 @@ public sealed class RecipeRowSelectorEditTests : IAsyncLifetime
 			_messagePanel,
 			NullLogger<PlcUiAdapter>.Instance);
 		_plcUiAdapter.Initialize();
+		_runStateHolder = new RecipeRunStateHolder(
+			_coordinator,
+			_plcUiAdapter,
+			_messagePanel,
+			NullLogger<RecipeRunStateHolder>.Instance);
 
 		var comboBoxItemsProvider = new ComboBoxItemsProvider(_registry);
 		_surface = new CanonicalRecipeGridSurface(
 			_coordinator,
-			_plcUiAdapter,
+			_runStateHolder,
 			_editGate,
 			_registry,
 			comboBoxItemsProvider,
@@ -93,6 +99,7 @@ public sealed class RecipeRowSelectorEditTests : IAsyncLifetime
 	public ValueTask DisposeAsync()
 	{
 		_surface.Dispose();
+		_runStateHolder.Dispose();
 		_plcUiAdapter.Dispose();
 		_editGate.Dispose();
 		_messagePanel.Dispose();

@@ -231,9 +231,9 @@ public sealed class GroupComboBoxRecyclingTests : IAsyncLifetime
 	[AvaloniaFact]
 	public void GroupComboBox_UserSelection_PropagatesToRowVM()
 	{
-		// Writeback regression guard. Avalonia 12.0.3's MultiBinding ConvertBack is dead code and
-		// TwoWay SelectedValue has open spurious-write bugs, so writeback flows through a
-		// SelectionChanged handler in the cell template. This test exercises the end-to-end path:
+		// Writeback regression guard. On the Avalonia version AvaloniaVersionGuardTests pins, MultiBinding
+		// ConvertBack is dead code and TwoWay SelectedValue has open spurious-write bugs, so writeback
+		// flows through a SelectionChanged handler in the cell template. This test exercises the end-to-end path:
 		// assigning a value to ComboBox.SelectedItem must surface as a PropertyValueChanged event
 		// on the row VM with the chosen item's Id stringified.
 		var template = GetGroupColumnCellTemplate();

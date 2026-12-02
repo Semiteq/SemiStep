@@ -64,7 +64,7 @@ VM-driven dialog follows an established pattern rather than inventing one.
   `PlcExitDialog`. `PlcExitCheck.IsSending` is the second source of `IsBusy`, beside the take's `IsReading`. See
   "PLC check at exit" in `exit-flow.md`.
 
-`RecipeFileViewModel.UnsavedChangesInteraction` (`Interaction<Unit, ExitConfirmationResult>`) asks
+`RecipeFileViewModel.UnsavedChangesInteraction` (`Interaction<Unit, UnsavedChangesChoice>`) asks
 before "Создать рецепт" or "Открыть рецепт" drops a dirty recipe; see "Unsaved changes" below.
 
 Because the dialog now goes through an interaction, the flow is unit-testable headless: a test
@@ -167,7 +167,8 @@ shows its gesture from the table, each toolbar tooltip prints the same text (`Ti
 (`MainWindow.OnKeyDown` plus `AppMenuBar.GoItemFor`).
 
 - No `Window.KeyBindings` and no `HotKey`: both take the key from a focused `TextBox` (probed
-  2026-11-25, Avalonia 12.0.5). A `MenuItem.InputGesture` alone only prints the gesture.
+  2026-11-25; re-probe after an Avalonia upgrade, which `AvaloniaVersionGuardTests` flags). A
+  `MenuItem.InputGesture` alone only prints the gesture.
 - The handler skips a handled event and an event whose source is a `TextBox`. A `TextBox` lets
   Ctrl+N, Ctrl+S and F2 through unhandled, so testing `Handled` alone is not enough.
 - Delete, Ctrl+C, Ctrl+X and Ctrl+V also skip while a cell is being edited: `RecipeGridHost.IsEditing`

@@ -263,8 +263,8 @@ column container. Delete and Ctrl+C then act on the step again.
 | Esc | Closes the list, keeps the value | Cancels the edit |
 
 A canonical display cell takes no focus; the `DataGrid` keeps it. `CanonicalRecipeGridView` routes F2,
-F4 and Alt+Down to the cell that carries `:current` (`DataGrid.CurrentItem` is internal in DataGrid
-12.0.1), so an arrow move followed by F4 opens the new current cell. A printable key on a current text
+F4 and Alt+Down to the cell that carries `:current` (`DataGrid.CurrentItem` is internal in the
+DataGrid package), so an arrow move followed by F4 opens the new current cell. A printable key on a current text
 cell calls `DataGrid.BeginEdit`, empties and focuses the editor, and leaves the `KeyDown` unhandled.
 Avalonia.Win32 drops the `WM_CHAR` of a handled `KeyDown`, so the character reaches the editor only as the
 key's paired `TextInput`, in the layout and case Windows produced. Esc is handled in the tunnel before the
@@ -565,8 +565,10 @@ same recipe and churned gen0 on every mutation. The reductions land in three pla
   selectors resolving. Both prepares now resolve the SAME `IRecyclingDataTemplate`, so
   `ContentPresenter` recycles the existing child in place: a scroll reuse touches nothing but a
   `DataContext` re-point — the panel kept the container attached, this keeps the child attached, and
-  together the two land the full recycle-in-place win. The overrides are pinned to Avalonia 12.0.5
-  `SetIfUnset` / `IsSet` / ClearContainer semantics.
+  together the two land the full recycle-in-place win. The overrides depend on Avalonia's
+  `SetIfUnset` / `IsSet` / ClearContainer semantics. `AvaloniaVersionGuardTests` holds the Avalonia
+  version they were verified against and fails when the referenced package differs; re-verify both
+  `TransposedStepListBox` and `TransposedColumnsPanel` before updating its constant.
 
   **Acceptance — first round shipped WITH its after-measurement.** Every prior perf round in this
   chain deferred the after-trace and reopened as "no perceptible change". This one carries an

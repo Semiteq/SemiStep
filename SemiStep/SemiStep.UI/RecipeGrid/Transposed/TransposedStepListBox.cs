@@ -6,8 +6,9 @@ namespace SemiStep.UI.RecipeGrid.Transposed;
 /// A <see cref="ListBox"/> whose container-lifecycle overrides recycle the item
 /// <c>ContentPresenter</c>'s child subtree in place instead of rebuilding it on every scroll recycle.
 ///
-/// Version-coupled to Avalonia 12.0.5: the overrides depend on the framework's <c>SetIfUnset</c> /
-/// <c>ValueStore.IsSet</c> semantics and the exact <c>ClearContainerForItemOverride</c> clearing set.
+/// Version-coupled to the Avalonia version pinned in <c>AvaloniaVersionGuardTests</c>: the overrides depend
+/// on the framework's <c>SetIfUnset</c> / <c>ValueStore.IsSet</c> semantics and the exact
+/// <c>ClearContainerForItemOverride</c> clearing set.
 /// Re-verify them on a framework upgrade. See <c>docs/architecture/recipe-grid-surface.md</c> for the
 /// full mechanism.
 /// </summary>

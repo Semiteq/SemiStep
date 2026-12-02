@@ -52,6 +52,8 @@ The current probes and their gate methods:
 | `CoreAllocationProbe` | `Report_PerAppend_CoreAllocation` | Core per-append allocation against the soft baseline (no view). |
 | `ExecutionLineChangeCostProbe` | `Canonical_LineChangeCost_StaysFlatAsRecipeGrows`, `Transposed_LineChangeCost_StaysFlatAsRecipeGrows` | Same-process time ratio of one running-line change (tracker, bindings, styles, layout) at N=2100 vs N=300 steps, ≤ 3.0x; five interleaved drivers per size, median of driver medians. Absolute medians print only. |
 | `ComboPressOpenProbe` | `Canonical_PressOnNewRow_OpensList`, `Transposed_PressOnNewColumn_OpensList` | Record-only: prints the time of each press that opens a combo list on a new row or column; asserts only that the press alone opens the list. |
+| `GridFlipProbe` | `Canonical_GridFlip_FutureVsToday`, `Transposed_GridFlip_FutureVsToday` | Record-only: at 1,000 steps, prints the future flip (rebuild plus change-mark restore, then view swap plus one layout pass) against today's flip between cached views, interleaved per sample, and against the 300 ms flip budget; asserts only that marks are restored, containers realized and the toggled view shown. |
+| `GridFlipHiddenSurfaceProbe` | `Canonical_GridFlipHiddenSurface_CostPerEditAndPoll`, `Transposed_GridFlipHiddenSurface_CostPerEditAndPoll` | Record-only: time and bytes the surface that is not shown spends per edit and per PLC poll tick, bracketed by marker handlers. |
 
 ### Optional capture prefix (steadier byte telemetry)
 

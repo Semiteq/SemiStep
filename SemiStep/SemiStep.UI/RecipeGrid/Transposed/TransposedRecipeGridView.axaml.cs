@@ -155,7 +155,7 @@ public partial class TransposedRecipeGridView : ReactiveUserControl<TransposedRe
 		target?.Focus();
 	}
 
-	// Re-applies selection after an orientation flip: the surface got the selection while the view was flipped away.
+	// Applies the selection after a flip: the surface rebuilt its columns and took it while the view was away.
 	void IRecipeGridView.SyncSelectionFromSurface()
 	{
 		if (ViewModel is null || StepListBox.SelectedItems is not { } selectedItems)

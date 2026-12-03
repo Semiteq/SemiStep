@@ -1,5 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using System.Reactive.Linq;
+using System.Windows.Input;
 
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -172,6 +173,26 @@ public sealed class PlcRecipeTakeTests : IAsyncLifetime
 
 		_promptCount.Should().Be(1, "the screen gained an unsaved change during the read");
 		_fixture.Coordinator.CurrentRecipe.StepCount.Should().Be(PlcStepCount);
+	}
+
+	[AvaloniaFact]
+	public async Task TheTakeRead_DisablesTheOrientationToggle_UntilItEnds()
+	{
+		_fixture.Session.MarkSaved();
+		var gate = new ReadGate();
+		AnswerConflict(() => _fixture.S7Service.ManagingAreaReadGate = gate, PlcConflictChoice.LoadFromPlc);
+		ICommand toggle = _viewModel.ToggleOrientationCommand;
+		toggle.CanExecute(null).Should().BeTrue("precondition");
+
+		await RaiseConflictAsync();
+		await WaitUntilAsync(() => _viewModel.IsBusy);
+
+		toggle.CanExecute(null).Should().BeFalse("a flip must not interleave with the take read");
+		_fixture.S7Service.ManagingAreaReadGate = null;
+		gate.Release();
+		await WaitForPauseEndAsync();
+		await WaitUntilAsync(() => !_viewModel.IsBusy);
+		toggle.CanExecute(null).Should().BeTrue();
 	}
 
 	[AvaloniaFact]

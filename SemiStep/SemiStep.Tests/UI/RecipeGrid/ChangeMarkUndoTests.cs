@@ -365,17 +365,22 @@ public sealed class ChangeMarkUndoTests : IAsyncLifetime
 		return [.. _grid.CanonicalSurface.RecipeRows[stepIndex].ChangedColumns];
 	}
 
+	// Checks the canonical rows, then the rows a flip builds, then flips back.
 	private void ShouldHaveMarks(int stepIndex, params string[] keys)
 	{
 		_grid.CanonicalSurface.RecipeRows[stepIndex].ChangedColumns.Should().BeEquivalentTo(keys, "canonical row");
+		_grid.ToggleOrientation();
 		_grid.TransposedSurface.StepColumns[stepIndex].Row.ChangedColumns
 			.Should().BeEquivalentTo(keys, "transposed row");
+		_grid.ToggleOrientation();
 	}
 
 	private void ShouldShowNoMarks()
 	{
 		_grid.CanonicalSurface.RecipeRows.Should().OnlyContain(row => row.ChangedColumns.Count == 0);
+		_grid.ToggleOrientation();
 		_grid.TransposedSurface.StepColumns.Should().OnlyContain(column => column.Row.ChangedColumns.Count == 0);
+		_grid.ToggleOrientation();
 		ClearCommand.CanExecute(null).Should().BeFalse();
 	}
 }

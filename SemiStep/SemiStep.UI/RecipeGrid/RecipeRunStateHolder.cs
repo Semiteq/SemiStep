@@ -16,7 +16,7 @@ using SemiStep.UI.MessageService;
 namespace SemiStep.UI.RecipeGrid;
 
 /// <summary>
-/// The only writer of the grid's run state, shared by both surfaces: derived from the PLC execution stream, the step
+/// The only writer of the grid's run state, read by the active surface: derived from the PLC execution stream, the step
 /// count and the recipe edits. See docs/architecture/recipe-grid-surface.md.
 /// </summary>
 public sealed class RecipeRunStateHolder : ReactiveObject, IDisposable

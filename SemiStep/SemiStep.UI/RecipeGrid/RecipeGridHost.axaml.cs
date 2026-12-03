@@ -84,9 +84,8 @@ public partial class RecipeGridHost : UserControl
 			.Subscribe(ApplyOrientation);
 	}
 
-	// The incoming view is kept alive across flips and its selection control still holds the
-	// visual selection from before it was flipped away; re-apply the surface's carried-over
-	// selection so the highlight matches what Delete/Ctrl+C will act on.
+	// The incoming surface rebuilt its rows for the flip, so the view's selection control holds none of them; apply
+	// the surface's carried-over selection so the highlight matches what Delete/Ctrl+C will act on.
 	private void ApplyOrientation(GridOrientation orientation)
 	{
 		var incomingView = orientation == GridOrientation.ColumnsAsSteps ? _transposedView : _canonicalView;

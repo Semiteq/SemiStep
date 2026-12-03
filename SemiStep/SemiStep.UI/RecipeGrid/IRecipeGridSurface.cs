@@ -10,7 +10,7 @@ namespace SemiStep.UI.RecipeGrid;
 /// </summary>
 public interface IRecipeGridSurface : IDisposable
 {
-	/// <summary>Initial projection from the coordinator's current recipe. Called once at startup.</summary>
+	/// <summary>Builds the rows from the coordinator's current recipe and starts following edits and the run.</summary>
 	void Initialize();
 
 	int StepCount { get; }
@@ -34,7 +34,10 @@ public interface IRecipeGridSurface : IDisposable
 	/// <summary>Emits the current value on subscription (WhenAnyValue semantics).</summary>
 	IObservable<bool> CanDeleteStep { get; }
 
-	/// <summary>Emits on each <see cref="IsReadOnly"/> false-to-true transition; no replay on subscription.</summary>
+	/// <summary>
+	/// Emits on each <see cref="IsReadOnly"/> false-to-true transition and on a flip before the rows are released; the
+	/// view commits its open editor as on a click-away. No replay on subscription.
+	/// </summary>
 	IObservable<Unit> EditorMustClose { get; }
 
 	/// <summary>Selected steps in ascending step-index order.</summary>

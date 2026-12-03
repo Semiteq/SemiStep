@@ -111,25 +111,8 @@ public sealed class SharedChangeMarkHistoryTests : IAsyncLifetime
 		ShouldHaveMarks(1);
 	}
 
-	[AvaloniaTheory]
-	[InlineData(false)]
-	[InlineData(true)]
-	public void OnlyTheActiveSurfaceCaptures_TheInactiveMarksDoNotReachTheHistory(bool startTransposed)
-	{
-		StartIn(startTransposed);
-		ChangeAction(0, RecipeTestDriver.ForLoopActionId);
-		InactiveRow(1).MarkChanged([RecipeTestDriver.CommentColumn]);
-
-		EditCell(ActiveRow(2), RecipeTestDriver.CommentColumn, "abc");
-		_fixture.Coordinator.Undo().IsSuccess.Should().BeTrue();
-
-		ShouldHaveMarks(0, RecipeTestDriver.TaskColumn);
-		ShouldHaveMarks(1);
-		ShouldHaveMarks(2);
-	}
-
 	// Two signals queued off the UI thread both find the final recipe; the second is a RecipeReplaced of the shown
-	// instance. Mutated reaches the canonical surface first, so with transposed active the non-owner runs first.
+	// instance.
 	[AvaloniaTheory]
 	[InlineData(false)]
 	[InlineData(true)]
@@ -139,12 +122,17 @@ public sealed class SharedChangeMarkHistoryTests : IAsyncLifetime
 		ChangeAction(0, RecipeTestDriver.ForLoopActionId);
 		EditCell(ActiveRow(1), RecipeTestDriver.CommentColumn, "abc");
 		_fixture.Coordinator.Undo().IsSuccess.Should().BeTrue();
-		var markedRow = _grid.CanonicalSurface.RecipeRows[0];
-		_grid.CanonicalSurface.ClearChangedByClickAway(markedRow, RecipeTestDriver.TaskColumn);
+		ClearByClickAway(ActiveRow(0), RecipeTestDriver.TaskColumn);
 		ShouldHaveMarks(0);
 
-		_grid.CanonicalSurface.OnMutation(new MutationSignal.RecipeReplaced());
-		_grid.TransposedSurface.OnMutation(new MutationSignal.RecipeReplaced());
+		if (startTransposed)
+		{
+			_grid.TransposedSurface.OnMutation(new MutationSignal.RecipeReplaced());
+		}
+		else
+		{
+			_grid.CanonicalSurface.OnMutation(new MutationSignal.RecipeReplaced());
+		}
 
 		ShouldHaveMarks(0);
 	}
@@ -198,29 +186,25 @@ public sealed class SharedChangeMarkHistoryTests : IAsyncLifetime
 
 	private RecipeRowViewModel ActiveRow(int stepIndex)
 	{
-		return RowIn(_grid.Orientation, stepIndex);
-	}
-
-	private RecipeRowViewModel InactiveRow(int stepIndex)
-	{
-		var inactive = _grid.Orientation == GridOrientation.RowsAsSteps
-			? GridOrientation.ColumnsAsSteps
-			: GridOrientation.RowsAsSteps;
-
-		return RowIn(inactive, stepIndex);
-	}
-
-	private RecipeRowViewModel RowIn(GridOrientation orientation, int stepIndex)
-	{
-		return orientation == GridOrientation.ColumnsAsSteps
+		return _grid.Orientation == GridOrientation.ColumnsAsSteps
 			? _grid.TransposedSurface.StepColumns[stepIndex].Row
 			: _grid.CanonicalSurface.RecipeRows[stepIndex];
 	}
 
+	private void ClearByClickAway(RecipeRowViewModel row, string columnKey)
+	{
+		if (_grid.Orientation == GridOrientation.ColumnsAsSteps)
+		{
+			_grid.TransposedSurface.ClearChangedByClickAway(row, columnKey);
+		}
+		else
+		{
+			_grid.CanonicalSurface.ClearChangedByClickAway(row, columnKey);
+		}
+	}
+
 	private void ShouldHaveMarks(int stepIndex, params string[] keys)
 	{
-		_grid.CanonicalSurface.RecipeRows[stepIndex].ChangedColumns.Should().BeEquivalentTo(keys, "canonical row");
-		_grid.TransposedSurface.StepColumns[stepIndex].Row.ChangedColumns
-			.Should().BeEquivalentTo(keys, "transposed row");
+		ActiveRow(stepIndex).ChangedColumns.Should().BeEquivalentTo(keys, $"{_grid.Orientation} row");
 	}
 }

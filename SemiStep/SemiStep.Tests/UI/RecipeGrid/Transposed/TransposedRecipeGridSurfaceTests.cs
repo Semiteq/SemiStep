@@ -487,55 +487,8 @@ public sealed class TransposedRecipeGridSurfaceTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
-	public void EditOnCanonicalSibling_ClearsChangedFlag_OnTransposedColumn()
+	public void ClickAwayClear_WithRowNotInSurface_ClearsNothing()
 	{
-		var canonicalSurface = _fixture.CreateCanonicalSurface();
-		canonicalSurface.Initialize();
-		_fixture.ConnectSurfaces(canonicalSurface, _surface);
-
-		_fixture.Coordinator.NewRecipe();
-		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
-		_fixture.Coordinator.ChangeStepAction(0, RecipeTestDriver.ForLoopActionId);
-
-		var transposedCell = GetCell(0, RecipeTestDriver.TaskColumn);
-		transposedCell.IsChanged.Should().BeTrue("the action change marks seeded cells on both surfaces");
-
-		canonicalSurface.RecipeRows[0].SetPropertyValue(RecipeTestDriver.TaskColumn, "5");
-
-		transposedCell.IsChanged.Should().BeFalse(
-			"a successful edit on the sibling surface must clear the transposed changed flag too");
-		canonicalSurface.RecipeRows[0].IsChanged(RecipeTestDriver.TaskColumn).Should().BeFalse();
-	}
-
-	[AvaloniaFact]
-	public void ClickAwayClearOnCanonicalSurface_ClearsChangedFlag_OnTransposedColumn()
-	{
-		var canonicalSurface = _fixture.CreateCanonicalSurface();
-		canonicalSurface.Initialize();
-		_fixture.ConnectSurfaces(canonicalSurface, _surface);
-
-		_fixture.Coordinator.NewRecipe();
-		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
-		_fixture.Coordinator.ChangeStepAction(0, RecipeTestDriver.ForLoopActionId);
-
-		var transposedCell = GetCell(0, RecipeTestDriver.TaskColumn);
-		transposedCell.IsChanged.Should().BeTrue("the action change marks seeded cells on both surfaces");
-
-		canonicalSurface.ClearChangedByClickAway(
-			canonicalSurface.RecipeRows[0], RecipeTestDriver.TaskColumn);
-
-		transposedCell.IsChanged.Should().BeFalse(
-			"a click-away acknowledgement on the canonical surface must clear the transposed sibling too");
-		canonicalSurface.RecipeRows[0].IsChanged(RecipeTestDriver.TaskColumn).Should().BeFalse();
-	}
-
-	[AvaloniaFact]
-	public void ClickAwayClear_WithRowNotInSurface_DoesNotClearAnySurface()
-	{
-		var canonicalSurface = _fixture.CreateCanonicalSurface();
-		canonicalSurface.Initialize();
-		_fixture.ConnectSurfaces(canonicalSurface, _surface);
-
 		_fixture.Coordinator.NewRecipe();
 		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
 		_fixture.Coordinator.ChangeStepAction(0, RecipeTestDriver.ForLoopActionId);
@@ -548,7 +501,6 @@ public sealed class TransposedRecipeGridSurfaceTests : IAsyncLifetime
 
 		GetCell(0, RecipeTestDriver.TaskColumn).IsChanged.Should().BeTrue(
 			"a row that left the projection must not clear the step now occupying its index");
-		canonicalSurface.RecipeRows[0].IsChanged(RecipeTestDriver.TaskColumn).Should().BeTrue();
 	}
 
 	[AvaloniaFact]

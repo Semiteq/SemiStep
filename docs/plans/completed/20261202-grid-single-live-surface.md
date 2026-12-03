@@ -17,7 +17,7 @@ After this work:
 - Change marks have one history shared by both orientations; clearing marks touches rows only.
 - Only the visible orientation's surface holds rows. Flipping commits any open editor first,
   rebuilds the incoming surface from the session, and carries the selection, the change marks and
-  the run state across. A flip at 1,000 steps takes at most 300 ms.
+  the run state across. A flip at 1,000 steps takes at most 500 ms.
 
 Two smaller items ride along:
 - One shared contract fixture runs both views through the same view-level behaviors, including
@@ -58,7 +58,7 @@ Scope guard:
 | Delete or copy after a flip | Acts on the carried selection | agent | delete and copy after flip tests |
 | Shift-click right after a flip | The range anchors on the carried selection | agent | shift-click test |
 | A mutation that throws in the active surface | Logged and reported as today; other `Mutated` handlers still run | agent | existing fail-loud tests |
-| Flip at 1,000 steps, view attached | At most 300 ms | operator | flip probe |
+| Flip at 1,000 steps, view attached | At most 500 ms | operator | flip probe |
 | Avalonia package version differs from the verified one | The version guard test fails and names the transposed overrides to re-verify | operator | version guard test |
 
 ## Decisions
@@ -83,7 +83,8 @@ Scope guard:
   commit-with-result path through every editor that does not exist today.
 - The toggle is disabled while the window is busy.
 - The mutation catch in the surface base stays; it keeps other `Mutated` handlers running.
-- Flip budget: 300 ms at 1,000 steps with the view attached.
+- Flip budget: 500 ms at 1,000 steps with the view attached (operator decision 2026-12-03, after the
+  Task 6 probe measured the flip into the canonical view; see Caveats).
 - No library: no second consumer, and a package would pass the Avalonia pin to its consumers.
 - Docs carry no Avalonia version number; a test holds the verified version, because prose drifts.
 - Task 6 goes ahead whatever Task 3 measures for the inactive surface's cost: the goal is one
@@ -113,8 +114,12 @@ Scope guard:
   surfaces need `Initialize` to imply activation.
 - ASSUMPTION: Avalonia's assembly version follows the package patch version; fallback: the guard
   reads the informational version; checked by: Task 1's local bump.
-- ASSUMPTION: a rebuild plus mark restore plus view realization of 1,000 steps fits in 300 ms;
+- ASSUMPTION: a rebuild plus mark restore plus view realization of 1,000 steps fits in 500 ms;
   fallback: stop at the gate and keep both surfaces live after Tasks 4 and 5; checked by: Task 3.
+- Flip probe, 2026-12-02, 1,000 steps, every fifth step marked, median of 15 flips through the real
+  `RecipeGridHost`: to canonical 420-480 ms over six runs (about 405 ms steady with tiered compilation
+  off); to transposed 164-173 ms. In the canonical flip the outgoing release takes 4-14 ms, the
+  incoming rebuild plus view swap 120-430 ms, the layout pass 30-200 ms.
 
 ## Constraints and non-goals
 
@@ -130,9 +135,9 @@ Scope guard:
 
 ## Gates
 
-- Task 3: a rebuild plus restore plus realization of 1,000 steps above 300 ms stops the run before
+- Task 3: a rebuild plus restore plus realization of 1,000 steps above 500 ms stops the run before
   Task 6.
-- Task 6: a flip above 300 ms, or any transposed probe outside its gate, stops the run.
+- Task 6: a flip above 500 ms, or any transposed probe outside its gate, stops the run.
 
 ## Acceptance
 
@@ -143,7 +148,7 @@ Scope guard:
 - `grep -rnE "(Avalonia|DataGrid)[A-Za-z.]* 12\.[0-9]" CLAUDE.md docs/architecture .github/instructions` → no match
 - `grep -rn "ExitConfirmationResult" docs/architecture` → no match
 - the host has no type switch over the two views (review check; the view abstraction serves all four uses)
-- `dotnet run --project SemiStep/SemiStep.Tests/SemiStep.Tests.csproj -c Release -- -explicit only -method "*GridFlip*"` → at most 300 ms at 1,000 steps
+- `dotnet run --project SemiStep/SemiStep.Tests/SemiStep.Tests.csproj -c Release -- -explicit only -method "*GridFlip*"` → at most 500 ms at 1,000 steps
 - `dotnet run --project SemiStep/SemiStep.Tests/SemiStep.Tests.csproj -c Release -- -explicit only -method "*Transposed*"` → inside the gates in `docs/perf/README.md`
 - manual smoke: 1. open the RIE preset sample, type a new value into a cell, flip with the hotkey while the editor is open, flip back → the value is in the recipe, selection unchanged; 2. type a value out of range, press the hotkey → the error is reported, the cell keeps its old value, the flip runs; 3. start a run in the emulator, flip → the running step is highlighted and cells are read-only in both orientations; 4. stop the run, flip → the stop marker and past-step tints stay
 
@@ -197,7 +202,7 @@ Delivery: each task ships as its own PR, in order.
 **Entry:** `SemiStep.Tests/Performance/`
 
 - [ ] an explicit probe measures, for each orientation at 1,000 steps, in the order a flip will run: full rebuild plus change-mark restore, then attaching the view and one layout pass; and the inactive surface's cost per mutation and per execution update
-- [ ] record the numbers with their date in the plan's Caveats; stop at the gate if over 300 ms
+- [ ] record the numbers with their date in the plan's Caveats; stop at the gate if over 500 ms
 - [ ] run tests
 
 ### Task 4: Run-state holder

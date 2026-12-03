@@ -62,18 +62,23 @@ public sealed class ClearChangeMarksTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
-	public void OnePress_ClearsEveryMark_OnBothSurfaces_WithoutAnUndoEntry()
+	public void OnePress_ClearsEveryMark_InBothOrientations_WithoutAnUndoEntry()
 	{
 		_fixture.Coordinator.ChangeStepAction(0, RecipeTestDriver.ForLoopActionId);
 		_fixture.Coordinator.ChangeStepAction(1, RecipeTestDriver.ForLoopActionId);
 		var canUndoBefore = _fixture.Session.CanUndo;
 		var dirtyBefore = _fixture.Coordinator.IsDirty;
-		TransposedRows().Should().OnlyContain(row => row.ChangedColumns.Count > 0, "precondition: the mirror rows carry marks");
+		_grid.CanonicalSurface.RecipeRows.Take(2)
+			.Should().OnlyContain(row => row.ChangedColumns.Count > 0, "precondition");
 
 		Command.Execute(null);
 
-		AllRows().Should().OnlyContain(row => row.ChangedColumns.Count == 0);
+		_grid.CanonicalSurface.RecipeRows.Should().OnlyContain(row => row.ChangedColumns.Count == 0);
 		Command.CanExecute(null).Should().BeFalse();
+		_grid.ToggleOrientation();
+		TransposedRows()
+			.Should().OnlyContain(row => row.ChangedColumns.Count == 0, "the flip carries the cleared state");
+		_grid.ToggleOrientation();
 		_fixture.Coordinator.IsDirty.Should().Be(dirtyBefore);
 		_fixture.Session.CanUndo.Should().Be(canUndoBefore);
 		_fixture.Coordinator.Undo();
@@ -158,11 +163,6 @@ public sealed class ClearChangeMarksTests : IAsyncLifetime
 		Dispatcher.UIThread.RunJobs();
 		panel.ContextMenu.Items.OfType<MenuItem>().Should().Contain(item => ReferenceEquals(item.Command, Command));
 		panel.ContextMenu.Close();
-	}
-
-	private IEnumerable<RecipeRowViewModel> AllRows()
-	{
-		return _grid.CanonicalSurface.RecipeRows.Concat(TransposedRows());
 	}
 
 	private IEnumerable<RecipeRowViewModel> TransposedRows()

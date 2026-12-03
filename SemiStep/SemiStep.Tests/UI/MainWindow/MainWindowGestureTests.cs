@@ -15,6 +15,7 @@ using AwesomeAssertions;
 
 using ReactiveUI;
 
+using SemiStep.Core.Configuration;
 using SemiStep.Tests.Core.Helpers;
 using SemiStep.Tests.UI.Helpers;
 using SemiStep.UI.Localization;
@@ -349,6 +350,62 @@ public sealed class MainWindowGestureTests : IAsyncLifetime
 		press.Should().NotThrow();
 		_fixture.MessagePanel.Entries.Should().ContainSingle(entry =>
 			entry.Severity == MessageSeverity.Error && entry.Message == $"{Resources.OrientationToggleFailed}: boom");
+	}
+
+	[AvaloniaTheory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void ToggleHotkey_FromAnOpenTextEditor_CommitsTheEditAndFlips(bool startTransposed)
+	{
+		var window = ShowWithGridFocus(stepCount: 2);
+		var grid = (ActiveRecipeGridSurface)_viewModel.RecipeGrid;
+		if (startTransposed)
+		{
+			_viewModel.ToggleOrientationCommand.ExecuteIfPossible();
+			Dispatcher.UIThread.RunJobs();
+		}
+
+		var editor = OpenDurationEditor(window, startTransposed);
+		editor.Text = "00:00:45";
+		window.FocusManager!.GetFocusedElement().Should().BeSameAs(editor, "precondition: the editor has focus");
+
+		window.KeyPressQwerty(PhysicalKey.T, CtrlShift);
+		Dispatcher.UIThread.RunJobs();
+
+		grid.Orientation.Should().Be(startTransposed ? GridOrientation.RowsAsSteps : GridOrientation.ColumnsAsSteps);
+		var incomingRow = startTransposed
+			? grid.CanonicalSurface.RecipeRows[0]
+			: grid.TransposedSurface.StepColumns[0].Row;
+		incomingRow.GetPropertyValue(RecipeTestDriver.StepDurationColumn).Should().Be(45f);
+		incomingRow.IsChanged(RecipeTestDriver.StepDurationColumn).Should().BeFalse();
+		_fixture.MessagePanel.Entries.Should().NotContain(entry => entry.IsError);
+	}
+
+	private static TextBox OpenDurationEditor(MainWindowView window, bool transposed)
+	{
+		if (transposed)
+		{
+			var presenter = window.GetVisualDescendants()
+				.OfType<TransposedTextCellPresenter>()
+				.First(candidate => candidate.DataContext is ParameterCellViewModel cell
+					&& cell.Descriptor.ParameterKey == RecipeTestDriver.StepDurationColumn
+					&& cell.Row.StepNumber == 1);
+			presenter.Focus();
+			window.KeyPressQwerty(PhysicalKey.F2, RawInputModifiers.None);
+			Dispatcher.UIThread.RunJobs();
+
+			return presenter.GetVisualDescendants().OfType<TextBox>().Single();
+		}
+
+		var dataGrid = window.GetVisualDescendants().OfType<DataGrid>().Single();
+		DataGridTestHelper.SetCurrentCell(dataGrid, rowIndex: 0, DurationColumn(dataGrid));
+		dataGrid.BeginEdit();
+		Dispatcher.UIThread.RunJobs();
+		var textBox = dataGrid.GetVisualDescendants().OfType<TextBox>().Single(candidate => candidate.IsVisible);
+		textBox.Focus();
+		Dispatcher.UIThread.RunJobs();
+
+		return textBox;
 	}
 
 	private int StepCount => _fixture.Coordinator.CurrentRecipe.StepCount;

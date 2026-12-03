@@ -8,6 +8,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
+using SemiStep.Core.Configuration;
 using SemiStep.Core.Plc.State;
 using SemiStep.Core.Recipes;
 using SemiStep.Tests.Core.Helpers;
@@ -94,7 +95,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
-	public void CanonicalMutation_UnknownActionKey_ReportsErrorAndKeepsSiblingSubscribersAlive()
+	public void CanonicalMutation_UnknownActionKey_ReportsErrorAndKeepsOtherSubscribersAlive()
 	{
 		var registry = BuildRegistryWithoutWaitAction();
 		using var surface = new CanonicalRecipeGridSurface(
@@ -108,6 +109,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 			_fixture.ChangeMarkHistory,
 			ImmediateScheduler.Instance,
 			NullLogger<CanonicalRecipeGridSurface>.Instance);
+		ActivateWithOneKnownStep(surface);
 		var probeSignals = new List<MutationSignal>();
 		_fixture.Coordinator.Mutated += probeSignals.Add;
 
@@ -115,14 +117,14 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 
 		probeSignals.Should().ContainSingle(signal => signal is MutationSignal.StepAppended,
 			"a projection failure in one surface must not starve later-subscribed Mutated handlers");
-		surface.RecipeRows.Should().BeEmpty("the failed projection is left as-is");
+		surface.RecipeRows.Should().ContainSingle("the failed projection is left as-is");
 		var errorEntry = _fixture.MessagePanel.Entries.Should()
 			.ContainSingle(entry => entry.IsError).Subject;
 		errorEntry.Message.Should().Match($"*Step 2*unknown action key*{RecipeTestDriver.WaitActionId}*");
 	}
 
 	[AvaloniaFact]
-	public void TransposedMutation_UnknownActionKey_ReportsErrorAndKeepsSiblingSubscribersAlive()
+	public void TransposedMutation_UnknownActionKey_ReportsErrorAndKeepsOtherSubscribersAlive()
 	{
 		var registry = BuildRegistryWithoutWaitAction();
 		using var surface = new TransposedRecipeGridSurface(
@@ -136,6 +138,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 			_fixture.ChangeMarkHistory,
 			ImmediateScheduler.Instance,
 			NullLogger<TransposedRecipeGridSurface>.Instance);
+		ActivateWithOneKnownStep(surface);
 		var probeSignals = new List<MutationSignal>();
 		_fixture.Coordinator.Mutated += probeSignals.Add;
 
@@ -143,7 +146,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 
 		probeSignals.Should().ContainSingle(signal => signal is MutationSignal.StepAppended,
 			"a projection failure in one surface must not starve later-subscribed Mutated handlers");
-		surface.StepColumns.Should().BeEmpty("the failed projection is left as-is");
+		surface.StepColumns.Should().ContainSingle("the failed projection is left as-is");
 		var errorEntry = _fixture.MessagePanel.Entries.Should()
 			.ContainSingle(entry => entry.IsError).Subject;
 		errorEntry.Message.Should().Match($"*Step 2*unknown action key*{RecipeTestDriver.WaitActionId}*");
@@ -165,6 +168,7 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 			_fixture.ChangeMarkHistory,
 			ImmediateScheduler.Instance,
 			logger);
+		ActivateWithOneKnownStep(surface);
 
 		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
 
@@ -247,5 +251,45 @@ public sealed class RecipeGridSurfaceFailLoudTests : IAsyncLifetime
 			.ToDictionary(pair => pair.Key, pair => pair.Value);
 
 		return new RecipeMetadataRegistry(_fixture.AppConfiguration with { Actions = actions });
+	}
+
+	[AvaloniaFact]
+	public void FlipWhoseIncomingBuildThrows_KeepsTheOutgoingSurfaceLive()
+	{
+		var registry = BuildRegistryWithoutWaitAction();
+		var transposed = new TransposedRecipeGridSurface(
+			_fixture.Coordinator,
+			_fixture.RunStateHolder,
+			_fixture.EditGate,
+			registry,
+			new ComboBoxItemsProvider(registry),
+			_fixture.AppConfiguration.GridStyle,
+			_fixture.MessagePanel,
+			_fixture.ChangeMarkHistory,
+			ImmediateScheduler.Instance,
+			NullLogger<TransposedRecipeGridSurface>.Instance);
+		using var disposeTransposed = transposed;
+		var router = _fixture.ConnectSurfaces(_fixture.CreateCanonicalSurface(), transposed);
+		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
+		router.Initialize();
+		router.UpdateSelection([1]);
+
+		var flip = router.ToggleOrientation;
+
+		flip.Should().Throw<UnknownActionKeyException>();
+		router.Orientation.Should().Be(GridOrientation.RowsAsSteps);
+		router.CanonicalSurface.StepCount.Should().Be(2);
+		router.SelectedStepIndices.Should().Equal(1);
+		transposed.StepCount.Should().Be(0, "the failed build releases the rows it made");
+		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
+		router.CanonicalSurface.StepCount.Should().Be(3, "the outgoing surface follows edits again");
+	}
+
+	// The seeded step's action is missing from the surface's registry; a known one takes its place.
+	private void ActivateWithOneKnownStep(IRecipeGridSurface surface)
+	{
+		_fixture.Coordinator.NewRecipe();
+		surface.Initialize();
+		_fixture.Coordinator.AppendStep(RecipeTestDriver.WithGroupActionId);
 	}
 }

@@ -54,7 +54,7 @@ The pieces:
 - `ActiveRecipeGridSurface` — the delegating router and the single owner of orientation; see
   "Orientation switching" below.
 - `RecipeGridHost` — the swap point hosted by `MainWindow.axaml`. Constructs both child views
-  eagerly, keeps them alive across flips, and swaps its `Content` on orientation changes. It
+  eagerly, keeps the view objects across flips, and swaps its `Content` on orientation changes. It
   reaches both views through `IRecipeGridView` (data context, `IsEditing`, `FocusGrid`,
   `SyncSelectionFromSurface`); `RecipeGridViewContractTests` runs both views through the shared
   view behaviors. Its template lays the empty-recipe hint over the content presenter (see "Empty-recipe hint").
@@ -82,11 +82,10 @@ everything except item construction:
 - the three write paths raised by `RecipeRowViewModel` (`OnCellValueChanged`,
   `OnSelectorValueChanged`, `OnActionChanged`) and their event wiring around item creation;
 - the changed-highlight paths: `ClearChangedByClickAway` as a single linear scan over
-  `RowOf(Items[i])`, the `CellMarkCleared` event the three operator clears raise, `ClearCellMark`
-  for a clear forwarded by the router, and the `IsChangeMarkCaptureOwner` gate on the capture into
-  the shared `ChangeMarkHistory`;
-- the `RecipeCoordinator.Mutated` subscription and `Dispose` (items dispose themselves —
-  hence the `IDisposable` constraint);
+  `RowOf(Items[i])`, the edit and selector clears on the edited row, and the capture into and
+  restore from the shared `ChangeMarkHistory`;
+- `Activate`/`Deactivate`, the `RecipeCoordinator.Mutated` and run-state subscriptions they own,
+  and `Dispose` (items dispose themselves — hence the `IDisposable` constraint);
 - the `RecipeMetadataRegistry` reference, exposed to the derived item factories as a
   `protected` property. The registry does not build combo-box items, see the paragraph after
   this list;
@@ -138,12 +137,12 @@ collection, so one type serves both orientations.
 instead of the former log-report-and-skip. A skipped item would leave
 `Items.Count < recipe.StepCount` and silently desync every index-based dispatch and
 `CollectSelectedSteps`. Honest scoping of "loud": the throw crashes the app only on the
-`Initialize()` path (startup projection and the router's `Initialize` fan-out). On the
+`Initialize()` and `Activate()` paths (startup projection and the flip's rebuild). On the
 `Mutated` dispatch path, `OnMutation` catches this specific exception, error-logs it, reports
 it to the message panel, and leaves the projection as-is — matching the old skip's
 user-visible outcome without the silent desync. Catching inside the handler (rather than
 letting the throw escape to `RecipeCoordinator.RaiseMutatedSafely`, which wraps the whole
-multicast `Mutated?.Invoke`) keeps signal delivery intact for the sibling surface and every
+multicast `Mutated?.Invoke`) keeps signal delivery intact for the run-state holder and every
 later-subscribed handler. The branch is defensive-only: config loading validates action keys,
 and CSV import / clipboard paste run `ImportedRecipeValidator`.
 
@@ -406,21 +405,17 @@ delegates:
 - It owns reactive `Orientation` (the Core `GridOrientation` enum: `RowsAsSteps` canonical,
   `ColumnsAsSteps` transposed — the UI reuses the config enum instead of mapping it into a
   parallel one), initialized from `GridStyleOptions.Orientation` (see
-  `grid-style-configuration.md`). `ToggleOrientation()` flips it, transferring
-  `SelectedStepIndices` to the incoming surface **before** raising the change, so subscribers
-  that re-attach on the flip observe a surface whose `CanDeleteStep` already reflects the
-  carried-over selection (no transient false).
-- Every interface member delegates to the active surface — **except `Initialize()`, which fans
-  out to both surfaces.** `Mutated` is a plain no-replay event; a surface left uninitialized
-  would stay blank until the next `RecipeReplaced`. With both initialized and both permanently
-  subscribed to `Mutated`, either surface is current-state-correct the moment it becomes active.
-- The three observables (`SelectionRequests`, `CanDeleteStep`, `EditorMustClose`) are
-  switch-subscriptions over `Orientation`: consumers keep one subscription and transparently
+  `grid-style-configuration.md`). `ToggleOrientation()` runs the flip sequence in one synchronous
+  call (see "One live surface" below) and raises the change last, so subscribers that re-attach
+  on the flip observe an incoming surface that already holds its rows and the carried-over
+  selection, and `CanDeleteStep` shows no transient false.
+- Every interface member delegates to the active surface. `Initialize()` activates only the
+  surface of the configured orientation; the other one holds no rows until a flip activates it.
+- The observables (`SelectionRequests`, `CanDeleteStep`, `EditorMustClose`, `HasChangedMarks`)
+  are switch-subscriptions over `Orientation`: consumers keep one subscription and transparently
   follow the active surface across swaps.
-- Change marks: the router sets `IsChangeMarkCaptureOwner` on the active surface only and moves
-  it in `ToggleOrientation`, so one surface writes the shared `ChangeMarkHistory`. It forwards
-  each surface's `CellMarkCleared` to the other surface's `ClearCellMark`.
-  `ClearAllChangedMarks` fans out to both surfaces and `HasChangedMarks` ORs them. See
+- Change marks: only the active surface holds rows, so only it captures into the shared
+  `ChangeMarkHistory` and `ClearAllChangedMarks` clears its rows only. See
   `cell-change-highlight.md`.
 - The router does not dispose the concrete surfaces — they are container-owned singletons; DI
   disposes them.
@@ -433,16 +428,42 @@ DataContext **explicitly** to the matching concrete surface (`CanonicalSurface` 
 Explicit wiring is mandatory: letting the views inherit the router would silently null out
 `ReactiveUserControl<T>.ViewModel`, because the router is not assignable to either concrete
 surface type — the grid would never build. After each swap the host calls the incoming view's
-`SyncSelectionFromSurface()`: both views stay alive across flips and their native selection
-controls still hold the pre-flip selection, while the surface received the carried-over one —
-without the resync the visible highlight would diverge from what Delete/Ctrl+C act on.
+`SyncSelectionFromSurface()`: the incoming surface rebuilt its rows, so the view's native
+selection control holds none of them while the surface holds the carried-over selection.
+Without the sync the visible highlight would diverge from what Delete/Ctrl+C act on. The
+canonical view then scrolls the selected row into view at `DispatcherPriority.Background`,
+after the rebuilt rows' layout; the transposed view scrolls its selected column into view.
+The canonical view builds its columns on its first load, after the host applied the selection, and
+building them clears the DataGrid's selection; the view ignores that clear and applies the
+surface's selection again.
 
-**Two live surfaces share one recipe.** Both surfaces stay permanently subscribed to
-`Mutated`. `RecipeRowUpdateSynchronizer` runs on every `PropertyUpdated` on each surface and
-applies the old-vs-new step delta to that surface's row (recompute applicability; mark every key
-whose value changed; unmark a dropped key; the surface that took the edit clears the edited cell
-afterwards and the router forwards that clear), so
-the inactive surface's rows are already correct when it becomes active. See
+**One live surface.** Only the active surface follows `Mutated` and the run-state holder and
+holds rows. `ToggleOrientation()` runs these steps:
+
+1. `RequestEditorClose()` on the active surface raises `EditorMustClose`. The canonical view's
+   `DataGridEditorCloseBehavior` commits the cell edit and closes an open list; the transposed
+   view defocuses its editor, which commits on `LostFocus`. Both commit synchronously, so the
+   edit and its `PropertyUpdated` land on the outgoing rows before they are released. A value the
+   session rejects is reported as on any click-away, and the rebuilt rows show the stored value.
+2. The router reads the outgoing selection.
+3. `Deactivate()` on the outgoing surface captures its marks into `ChangeMarkHistory`, disposes
+   its `Mutated` and run-state subscriptions, and disposes its rows (for the transposed surface
+   the `StepColumnViewModel` wrappers with them).
+4. `Activate()` on the incoming surface rebuilds the rows from `RecipeCoordinator.CurrentRecipe`,
+   restores the marks the history holds for that recipe instance, paints the holder's
+   `RecipeRunState`, refreshes the row annotations, and then subscribes to `Mutated` and the
+   holder. The holder replays its current state on subscription, so the running-step follower
+   resumes without a run-start signal.
+5. The incoming surface takes the selection, and the router publishes the new `Orientation`.
+
+If `Activate()` on the incoming surface throws `UnknownActionKeyException`, the incoming surface
+releases the rows it built, the router activates the outgoing surface again with its selection,
+keeps the orientation, and rethrows; `ToggleOrientationCommand` reports the error.
+
+A surface built without the router is shown on its own, so its `Initialize()` activates it.
+`RecipeRowUpdateSynchronizer` applies the old-vs-new step delta of every `PropertyUpdated` to the
+active surface's row (recompute applicability; mark every key whose value changed; unmark a
+dropped key; the surface that took the edit clears the edited cell afterwards). See
 `cell-change-highlight.md` for the marking rule.
 
 **Entry points.** The View menu carries a `ToggleType="CheckBox"` item
@@ -464,10 +485,10 @@ teardown is harmless.
 
 ## Mutation subscription ownership
 
-Each surface subscribes itself to `RecipeCoordinator.Mutated` in the base-class constructor
-and unsubscribes in `Dispose` — there is no external wiring and no "refresh me" method on the
-interface. Both surfaces stay subscribed regardless of which one is active; that is what keeps
-the inactive surface current for the next flip. Subscription order relative to the other
+Each surface subscribes itself to `RecipeCoordinator.Mutated` in `Activate()` and unsubscribes
+in `Deactivate()` and `Dispose` — there is no external wiring and no "refresh me" method on the
+interface. The inactive surface is not subscribed; the flip rebuilds it from the session.
+Subscription order relative to the other
 `Mutated` handlers (`PlcMonitorViewModel`, `MainWindowViewModel`, `RecipeCommandsViewModel`)
 is immaterial because each handler reads only coordinator state committed before the event
 fires plus its own private state — no handler consumes another handler's output within a

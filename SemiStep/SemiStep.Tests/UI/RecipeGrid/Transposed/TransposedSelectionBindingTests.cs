@@ -16,10 +16,8 @@ using Xunit;
 
 namespace SemiStep.Tests.UI.RecipeGrid.Transposed;
 
-// Confirms the cell selection background is sourced from TransposedColumnCellsPresenter.IsColumnSelected
-// (fed imperatively from the container ListBoxItem) and no longer from a RelativeSource ancestor lookup:
-// selecting paints, deselecting reverts, a presenter recycled out of a selected column paints unselected,
-// and a scroll-sweep plus a select logs zero Avalonia binding errors (the ancestor-not-found storm is gone).
+// The cell selection background reads TransposedColumnCellsPresenter.IsColumnSelected, not a RelativeSource
+// ancestor; see recipe-grid-surface.md, "Allocation characteristics" (the Ancestor not found storm).
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]
 [Trait("Category", "Integration")]
@@ -145,7 +143,7 @@ public sealed class TransposedSelectionBindingTests : IAsyncLifetime
 	[AvaloniaFact]
 	public void ScrollSweepAndSelect_LogsZeroBindingErrors()
 	{
-		// Install the guard before the first realize so binding errors during initial column realization are also caught.
+		// The guard goes in before the first realize so it also catches errors of the initial realization.
 		using var guard = new BindingErrorGuard();
 
 		var stepListBox = ShowView(560);

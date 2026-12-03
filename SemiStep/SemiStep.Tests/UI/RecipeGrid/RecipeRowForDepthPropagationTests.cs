@@ -71,11 +71,8 @@ public sealed class RecipeRowForDepthPropagationTests : IAsyncLifetime
 	[AvaloniaFact]
 	public void MaximumNestedLoops_ClampedAtDepth3InUiLayer()
 	{
-		// Tint convention: the parser reports loop depth as `stack.Count + 1` (1-based), and
-		// `RecipeSnapshot.RowLoopDepths` uses that depth verbatim, so a row inside N nested
-		// loops carries tint N. The UI layer caps the propagated value at 3. This recipe nests
-		// three For-loops; the innermost row therefore receives natural tint 3 (no clamping
-		// occurs because the natural value already equals the cap).
+		// RowLoopDepths passes the parser's 1-based loop depth through as the tint, and the UI caps it
+		// at 3. Three nested For-loops give the innermost row tint 3, equal to the cap.
 		_fixture.Coordinator.NewRecipe();
 		AppendFor(1);
 		AppendFor(1);

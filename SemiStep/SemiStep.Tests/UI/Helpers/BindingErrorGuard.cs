@@ -6,10 +6,8 @@ using Xunit.Sdk;
 
 namespace SemiStep.Tests.UI.Helpers;
 
-// Installs a collecting Avalonia log sink for the lifetime of the scope and restores the previous
-// Logger.Sink (including null) on dispose, so a headless test can assert it produced zero binding
-// errors. Logger.Sink is a single global slot; assembly parallelization is disabled, so capture and
-// restore around the guarded interaction is enough to keep it from leaking between tests.
+// Captures Avalonia binding errors for the scope and restores the previous Logger.Sink, null included.
+// Logger.Sink is one global slot; assembly parallelization is off, so capture and restore cannot leak.
 public sealed class BindingErrorGuard : IDisposable
 {
 	private readonly ILogSink? _previousSink;

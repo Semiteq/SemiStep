@@ -29,11 +29,8 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 	public bool ConnectShouldFail { get; set; }
 
 	/// <summary>
-	/// When true, <see cref="ConnectAsync"/> raises <see cref="StateChanged"/> with
-	/// <see cref="PlcConnectionState.Connected"/> synchronously before returning, mirroring the real
-	/// <c>S7Service</c> which publishes <c>Connected</c> inside <c>ConnectAsync</c>. This exercises the
-	/// ordering where reconnect reconciliation is triggered during the connect call, before the
-	/// <c>EnableSync</c> version handshake completes.
+	/// When true, <see cref="ConnectAsync"/> raises <c>Connected</c> before it returns, as the real
+	/// <c>S7Service</c> does, so reconnect reconciliation starts before the <c>EnableSync</c> handshake ends.
 	/// </summary>
 	public bool RaiseConnectedDuringConnect { get; set; }
 
@@ -45,7 +42,7 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 		_executionState.OnNext(info);
 	}
 
-	/// <summary>Ends the execution stream with an error; the real monitor never does, a subscriber still must not crash.</summary>
+	/// <summary>Faults the execution stream; the real monitor never does, yet a subscriber must survive it.</summary>
 	public void FailExecutionState(Exception error)
 	{
 		_executionState.OnError(error);
@@ -71,10 +68,8 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 	public Result<int> ProtocolVersionToReturn { get; set; } = Result.Ok(1);
 
 	/// <summary>
-	/// When true, <see cref="ReadProtocolVersionAsync"/> throws a <see cref="TaskCanceledException"/>,
-	/// mirroring an S7.Net socket/read timeout that surfaces as an <see cref="OperationCanceledException"/>
-	/// derivative. This exercises the <c>EnableSync</c> rollback path for a handshake that throws rather
-	/// than returning a failed result.
+	/// When true, <see cref="ReadProtocolVersionAsync"/> throws <see cref="TaskCanceledException"/>, as an S7.Net
+	/// read timeout does, for the <c>EnableSync</c> rollback of a handshake that throws.
 	/// </summary>
 	public bool ProtocolVersionReadShouldThrowCanceled { get; set; }
 
@@ -85,7 +80,7 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 	/// </summary>
 	public ReadGate? ManagingAreaReadGate { get; set; }
 
-	/// <summary>When true, the <see cref="ManagingAreaReadGate"/> wait ignores the token, as a read that never honours cancellation.</summary>
+	/// <summary>When true, the <see cref="ManagingAreaReadGate"/> wait ignores the token.</summary>
 	public bool ManagingAreaReadIgnoresCancellation { get; set; }
 
 	/// <summary>
@@ -98,7 +93,7 @@ public sealed class StubS7Service : IS7Connection, IS7Reader, IS7ExecutionStream
 	/// <summary>When set, <see cref="ConnectAsync"/> awaits this gate before it reports the connect.</summary>
 	public ReadGate? ConnectGate { get; set; }
 
-	/// <summary>When set, <see cref="ReadRecipeFromPlcAsync"/> throws it, standing in for a comparison that throws.</summary>
+	/// <summary>When set, <see cref="ReadRecipeFromPlcAsync"/> throws it, as a failing comparison would.</summary>
 	public Exception? ManagingAreaReadException { get; set; }
 
 	/// <summary>Number of times <see cref="DeclareLinkLost"/> was called.</summary>

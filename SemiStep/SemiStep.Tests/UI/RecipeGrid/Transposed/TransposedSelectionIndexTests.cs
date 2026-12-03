@@ -13,10 +13,8 @@ using Xunit;
 
 namespace SemiStep.Tests.UI.RecipeGrid.Transposed;
 
-// Pins the OnSelectionChanged contract after the O(S*N) IndexOf scan was replaced with
-// StepListBox.Selection.SelectedIndexes: the surface's SelectedStepIndices must equal the
-// selection model's SelectedIndexes (ascending, index-aligned with StepColumns) after any
-// event that fires SelectionChanged.
+// After every SelectionChanged the surface's SelectedStepIndices equal the selection model's ascending
+// SelectedIndexes, which replaced an O(S*N) IndexOf scan.
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]
 [Trait("Category", "Integration")]

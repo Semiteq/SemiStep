@@ -24,10 +24,8 @@ using Xunit;
 namespace SemiStep.Tests.UI.RecipeGrid;
 
 /// <summary>
-/// Exercises the selector-edit recompute end to end on the nested-action config (action 300
-/// "Branching" with a <c>branch_sel</c> selector whose value 1 pulls in the <c>sub_value</c>
-/// column). In the RIE etch action <c>branch_sel</c> is <c>icp_match</c> and <c>sub_value</c> is
-/// <c>icp_load</c>.
+/// Selector edits on action 300, where <c>branch_sel</c> = 1 activates <c>sub_value</c>; the RIE etch
+/// action has the same shape with <c>icp_match</c> and <c>icp_load</c>.
 /// </summary>
 [Trait("Component", "UI")]
 [Trait("Area", "NestedActions")]
@@ -170,10 +168,8 @@ public sealed class RecipeRowSelectorEditTests : IAsyncLifetime
 	[AvaloniaFact]
 	public void OrdinaryEdit_DoesNotRecomputeApplicability_ReferenceUnchanged()
 	{
-		// An edit on a non-selector column routes through the plain PropertyUpdated path
-		// (UpdateStepProperty -> UpdateSingleRowInPlace). The recompute it triggers must detect
-		// the unchanged applicability set: InapplicableColumns keeps the same instance and
-		// raises no PropertyChanged for itself.
+		// A non-selector edit takes the plain PropertyUpdated path; its recompute finds the same
+		// applicability set, so InapplicableColumns keeps its instance and raises nothing.
 		var row = AppendBranchingRow();
 		var before = row.InapplicableColumns;
 		var changed = new List<string>();
@@ -231,10 +227,8 @@ public sealed class RecipeRowSelectorEditTests : IAsyncLifetime
 		row.ChangedColumns.Should().Contain(SubColumn);
 		var beforeFailedEdit = row.ChangedColumns;
 
-		// "2" parses as an int (so TryBuildSelectorEdit builds a SelectorEdit and routes through the
-		// selector path), but it is not a defined match_mode group value, so the coordinator rejects
-		// it. A rejected edit raises no PropertyUpdated, so RecipeRowUpdateSynchronizer never runs:
-		// a rejected selector edit must not mutate the changed set.
+		// "2" parses as an int, so it takes the selector path, but no group defines it and the coordinator
+		// rejects it. A rejected edit raises no PropertyUpdated, so the changed set must stay as it was.
 		row.SetPropertyValue(SelectorColumn, "2");
 
 		row.ChangedColumns.Should().BeSameAs(beforeFailedEdit);
@@ -248,10 +242,8 @@ public sealed class RecipeRowSelectorEditTests : IAsyncLifetime
 		row.SetPropertyValue(SelectorColumn, ManualValue);
 		row.ChangedColumns.Should().Contain(SubColumn);
 
-		// Going recipe-active both locks editing AND clears all changed highlights (execution
-		// start is one of the three clear triggers). Capture the post-clear set, then confirm the
-		// blocked selector edit takes OnSelectorValueChanged's read-only early-return and does not
-		// apply the changed delta (same instance, no new membership).
+		// Execution start locks editing and clears the changed marks (see cell-change-highlight.md);
+		// the blocked selector edit then returns early and leaves the post-clear set as it was.
 		var stubS7 = _services.GetRequiredService<StubS7Service>();
 		stubS7.PushExecutionState(PlcExecutionInfo.Empty with { RecipeActive = true });
 		_surface.IsReadOnly.Should().BeTrue();

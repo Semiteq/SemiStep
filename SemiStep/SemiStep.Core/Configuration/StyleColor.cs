@@ -3,13 +3,8 @@
 namespace SemiStep.Core.Configuration;
 
 /// <summary>
-/// A grid-style color as ARGB channels, parsed from and formatted to the config's
-/// <c>#RRGGBB</c> / <c>#AARRGGBB</c> hex form. <see cref="ToString"/> is manual rather than
-/// deferring to a platform color type: the platform's <c>Color.ToString()</c> always emits the
-/// <c>#AARRGGBB</c> form, which injects an <c>#FF</c> alpha prefix onto opaque colors and breaks
-/// the config's <c>#RRGGBB</c> style on round-trip. Opaque colors (<see cref="A"/> equals
-/// <c>0xFF</c>) format as <c>#RRGGBB</c>; translucent colors format as <c>#AARRGGBB</c>. Casing
-/// is normalized to uppercase.
+/// A grid-style color as ARGB channels. <see cref="ToString"/> writes opaque colors as uppercase <c>#RRGGBB</c>,
+/// because a platform <c>Color.ToString()</c> always adds an <c>#FF</c> alpha prefix.
 /// </summary>
 public readonly record struct StyleColor(byte A, byte R, byte G, byte B)
 {
@@ -26,10 +21,8 @@ public readonly record struct StyleColor(byte A, byte R, byte G, byte B)
 	}
 
 	/// <summary>
-	/// Attempts to parse a hex color. Accepts exactly <c>#</c> followed by 6 hex digits
-	/// (opaque, <see cref="A"/> set to <c>0xFF</c>) or 8 hex digits (<c>AARRGGBB</c> channel
-	/// order), any letter case. Everything else — null, whitespace, missing <c>#</c>, shorthand
-	/// (<c>#RGB</c> / <c>#ARGB</c>), wrong length, non-hex characters — returns <c>false</c>.
+	/// Accepts only <c>#RRGGBB</c> (opaque) or <c>#AARRGGBB</c> in any letter case; shorthand <c>#RGB</c> and
+	/// every other form return <c>false</c>.
 	/// </summary>
 	public static bool TryParse(string? value, out StyleColor color)
 	{

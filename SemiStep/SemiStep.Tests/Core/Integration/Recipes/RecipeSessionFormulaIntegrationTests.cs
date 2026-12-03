@@ -86,7 +86,7 @@ public sealed class RecipeSessionFormulaIntegrationTests
 	[Fact]
 	public void UpdateStepProperty_OutOfRangeRecalcTarget_RejectsAndPropagatesError()
 	{
-		// step_duration capped at 100 — the recalc must overflow.
+		// step_duration capped at 100 - the recalc must overflow.
 		var harness = BuildHarness(stepDurationMax: 100d);
 		harness.SeedRampStep(task: 100f, initialValue: 0f, speed: 10f, stepDuration: 60f);
 
@@ -119,7 +119,7 @@ public sealed class RecipeSessionFormulaIntegrationTests
 	public void UpdateStepProperty_InconsistentSeed_RecalculatesToConsistentState()
 	{
 		// Seed deliberately violates the formula (step_duration says 600 but should be 1200).
-		// After editing task to 900, step_duration must become 2400 — i.e. evaluator recomputes
+		// After editing task to 900, step_duration must become 2400 - i.e. evaluator recomputes
 		// from the NEW value, not from the pre-existing inconsistent baseline.
 		var harness = BuildHarness();
 		harness.SeedRampStep(task: 700f, initialValue: 500f, speed: 10f, stepDuration: 600f);
@@ -156,7 +156,7 @@ public sealed class RecipeSessionFormulaIntegrationTests
 		{
 			[RampActionId] = new ActionDefinition(
 				id: RampActionId,
-				uiName: "t°C ramp",
+				uiName: "Temperature ramp",
 				deployDuration: DeployDuration.LongLasting,
 				properties:
 				[

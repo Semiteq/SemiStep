@@ -16,11 +16,8 @@ using Xunit;
 namespace SemiStep.Tests.UI.RecipeGrid.Transposed;
 
 /// <summary>
-/// Risk-gate contract tests for <see cref="TransposedColumnsPanel"/>. They prove the keep-attached
-/// recycle holds under Avalonia's headless ListBox: containers are reused (never detached) across
-/// scroll, the realized set stays viewport-bound, the generator prepare/clear hooks fire, the
-/// selection-anchor container is deferred rather than unrealized while it is the TabOnceActiveElement,
-/// and multi-selection round-trips through idle without loss.
+/// Proves the keep-attached recycle of <see cref="TransposedColumnsPanel"/> holds under Avalonia's
+/// headless <c>ListBox</c>.
 /// </summary>
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]

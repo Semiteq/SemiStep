@@ -22,6 +22,7 @@ namespace SemiStep.Tests.UI.RecipeGrid.Transposed;
 public sealed class TransposedStepWidthTests : IAsyncLifetime
 {
 	private const double Cap = 240;
+	private const char WideCyrillicLetter = '\u0428';
 	private const string ConfigName = "WithGroups";
 	private const string WaitNameLine = "ui_name: \"Wait\"";
 	private const string ServiceActionsFile = "actions/service.yaml";
@@ -73,7 +74,7 @@ public sealed class TransposedStepWidthTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task LongNameBelowTheCap_ShowsUntrimmed_InTheRenderedColumn()
 	{
-		var longName = new string('Ш', 15);
+		var longName = new string(WideCyrillicLetter, 15);
 		await StartWithLongWaitNameAsync(longName);
 
 		var stepListBox = ShowTransposedGrid(RecipeTestDriver.WaitActionId);
@@ -87,7 +88,7 @@ public sealed class TransposedStepWidthTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task NameLongerThanTheCap_GivesTheCap_AndTheCellTrimsWithAFullTooltip()
 	{
-		var longName = new string('Ш', 80);
+		var longName = new string(WideCyrillicLetter, 80);
 		await StartWithLongWaitNameAsync(longName);
 
 		var stepListBox = ShowTransposedGrid(RecipeTestDriver.WaitActionId);
@@ -102,7 +103,7 @@ public sealed class TransposedStepWidthTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task GroupNameLongerThanEveryActionName_SizesTheColumn_AndShowsUntrimmed()
 	{
-		var longName = new string('Ш', 15);
+		var longName = new string(WideCyrillicLetter, 15);
 		await StartWithLongValveItemAsync(longName);
 		var widestAction = _fixture.RecipeMetadataRegistry.GetAllActions().Max(action => MeasureCell(action.UiName));
 		MeasureCell(longName).Should().BeGreaterThan(widestAction, "precondition: the group name is the longest");
@@ -119,7 +120,7 @@ public sealed class TransposedStepWidthTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task GroupNameLongerThanTheCap_GivesTheCap_AndTheCellTrimsWithAFullTooltip()
 	{
-		var longName = new string('Ш', 80);
+		var longName = new string(WideCyrillicLetter, 80);
 		await StartWithLongValveItemAsync(longName);
 
 		var stepListBox = ShowTransposedGrid(RecipeTestDriver.WithGroupActionId);

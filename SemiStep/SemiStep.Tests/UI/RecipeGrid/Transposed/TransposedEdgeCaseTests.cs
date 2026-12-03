@@ -17,11 +17,8 @@ using Xunit;
 namespace SemiStep.Tests.UI.RecipeGrid.Transposed;
 
 /// <summary>
-/// Boundary shapes for the pooled-presenter + lazy-cell transposed view: an empty recipe (no columns),
-/// a single-step recipe (one realized column, all editors lazy), and the plan's core scenario — adding a
-/// step while the viewport is scrolled far away, then auto-scrolling to it. These exercise the recycling
-/// pool and the lazy display swap at the degenerate ends the per-suite fixtures (which seed 3 or 40 steps)
-/// never reach.
+/// Degenerate shapes the suite fixtures (3 or 40 steps) never reach: an empty recipe, a single step, and
+/// an append while scrolled far away.
 /// </summary>
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]

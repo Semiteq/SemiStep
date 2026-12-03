@@ -104,6 +104,76 @@ it runs on.
 construction. Same-process wall-clock *ratios* are permitted (tier 2) because dividing two
 timings from one process cancels the machine's speed.
 
+## Probe design and thresholds
+
+The threshold constants in the probes come from measurements on the dev testbed. This section
+records those measurements and the reasons for each design choice. Each constant in code points
+to its subsection here.
+
+### Harness rules
+
+- **Snapshot scope.** `PerfScenarioRunner.MeasureAsync` takes the items-panel subtree as
+  `snapshotScope`, never the `TopLevel`. Window chrome (scrollbars, focus adorners) adds stray
+  visuals that make the `FreshVisualInstances == 0` invariant flaky.
+- **Warmup.** The warmup must reach the steady peak realization (scroll the full measured range
+  once), so the recycle pool is full before the workload starts. Otherwise the first workload pass
+  creates containers legitimately and `== 0` cannot hold. The workload is a fixed number of
+  iterations, never a fixed duration.
+
+### GridRetentionProbe
+
+The probe separates a leak from a sawtooth. A leak shows the floor after a full GC growing about
+linearly with scroll round-trips. A floor that stays flat within GC noise is transient churn, not a
+leak. The same scenario runs against both drivers to localize a failure: both floors grow points at
+the shared layer (row and cell view models); only the transposed floor grows points at the
+transposed control stack; both flat means no leak.
+
+- **`RetainedPerRoundTripGuardBytes = 20_000`.** Over 150 round-trips a flat floor moves a few
+  thousand bytes per round-trip from GC nondeterminism (measured: transposed about -1.4 KB, canonical
+  up to about 6 KB). The 20 KB bar is about 3x the largest observed delta, and still below a real
+  linear leak of tens of KB per round-trip (several MB in total), which trips it.
+- **`MaxSurvivingContainers = 64`.** An absolute cap derived from the viewport, not from the number
+  of containers realized at the endpoint: survivors are a subset of that number, so a bound by it
+  proves nothing. A healthy recycling pool keeps about one viewport of containers alive (measured:
+  transposed about 16, canonical about 32). The cap sits above the larger value with headroom and far
+  below the 300-step recipe, so it trips only when the control stack keeps scrolled-history
+  containers alive.
+
+### TransposedSelectionCostProbe
+
+The probe is CPU-bound and allocation-neutral, so `PerfSignals` (bytes, fresh visuals) cannot
+express it and it does not run through `PerfScenarioRunner`. It keeps its own `Stopwatch` and
+asserts a same-process wall-clock ratio, the only signal that detects the O(S*N) `IndexOf` scan the
+selection fix removed.
+
+- **Fixed selection size.** The selection size S stays at 200 (a fixed tail range) while the step
+  count N grows through 300, 1200 and 4800. Select-all would make S equal to N and force O(N) even
+  with the fix; S=200 keeps the S*N cost of the regression above stopwatch noise.
+- **`MaxAllowedRatio = 3.0`.** The per-event cost at N=4800 must stay within 3x of N=300. With the
+  `IndexOf` scan restored the ratio returns at about 7x to 16x (linear in N at fixed S); with the fix
+  it stays flat.
+- **No index-shifting inserts.** An insert raises `IndexesChanged`, which `SelectingItemsControl`
+  does not surface as `SelectionChanged`.
+- **Timed window.** Each toggle deselects and selects one index on the selection model, which raises
+  `SelectionChanged` twice, synchronously, inside the timed window. `SelectedItems.Remove` / `Add`
+  would add an O(N) item-to-index lookup to the measurement. The dispatcher pump (the re-render) runs
+  outside the timed window.
+
+### Append tail allocation guard
+
+`RecipeGridSurfaceContractTests.AppendStep_PerSurfaceTailAllocation_DoesNotScaleWithRecipeSize` runs
+in the normal suite. One Core re-analysis runs per mutation, however many surfaces subscribe, so the
+extra allocation a second subscribed surface adds to one append is that surface's `OnMutation` tail:
+a new row view model (independent of recipe size) plus the start-time refresh. Both measurements run
+on the same recipe a few rows apart, so the Core re-analysis cancels in the difference and only a
+few-row residual is left. The constant row view model term cancels in `largeDelta - smallDelta`.
+
+- **Budget 8 KiB.** The incremental tail grows by about 8 B per row: the measured growth from 8 to
+  512 rows is 3984 to 4032 B. A reverted full-scan tail formats every existing row again, about 504 row formats, measured
+  at about 57 KB and up. The budget sits about twice above the incremental growth and far below the
+  full-scan regression. It is an absolute ceiling, not a ratio, because the constant row view model
+  term would dilute a ratio.
+
 ## Baseline vs budget split
 
 Every soft byte metric in `baselines.json` carries two anti-drift levels:

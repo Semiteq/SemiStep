@@ -24,10 +24,8 @@ using Xunit;
 namespace SemiStep.Tests.UI.RecipeGrid.Transposed;
 
 /// <summary>
-/// Exercises the transposed surface's selector-edit path end to end on the nested-action config
-/// (action 300 "Branching" with a <c>branch_sel</c> selector whose value 1 pulls in the
-/// <c>sub_value</c> column): one mutation applies the edit, recomputes applicability, and marks
-/// the changed cells through <c>RecipeRowUpdateSynchronizer</c>, the same path as canonical.
+/// Transposed selector edits on action 300 (<c>branch_sel</c> = 1 activates <c>sub_value</c>) take the
+/// same <c>RecipeRowUpdateSynchronizer</c> path as the canonical grid.
 /// </summary>
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]

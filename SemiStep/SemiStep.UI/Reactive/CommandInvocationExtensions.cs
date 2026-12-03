@@ -7,10 +7,8 @@ namespace SemiStep.UI.Reactive;
 
 public static class CommandInvocationExtensions
 {
-	// ICommand.Execute on a ReactiveCommand runs Execute().Catch(Empty).Subscribe(), so it never rethrows
-	// on the caller thread (the exception still reaches ThrownExceptions); it also honors canExecute (which
-	// ReactiveCommand.Execute() ignores); and because ICommand.CanExecute is false while a command executes,
-	// it suppresses re-entrant hotkey mashes during an async command.
+	// Goes through ICommand, not ReactiveCommand.Execute(): it honors canExecute, blocks re-entry while running and
+	// never rethrows on the caller. See docs/architecture/error-reporting.md "Invoking a command imperatively".
 	public static void ExecuteIfPossible<TResult>(this ReactiveCommand<Unit, TResult> command)
 	{
 		ArgumentNullException.ThrowIfNull(command);

@@ -18,12 +18,9 @@ using Xunit;
 namespace SemiStep.Tests.UI.RecipeGrid.Transposed;
 
 /// <summary>
-/// Task 5 integration tests: the production template now wires <see cref="TransposedColumnsPanel"/>
-/// (no test injector here, so the real <c>.axaml</c> swap is exercised). They pin the two edit-commit
-/// paths under keep-attached recycle — both commit through the <c>ContainerClearing</c> unrealize hook,
-/// because an open editor holds keyboard focus and becomes the <c>TabOnceActiveElement</c>, so its
-/// container is unrealized (not deferred) on scroll-out whether or not its column is selected — plus
-/// selection survival across a scroll round-trip and frozen name-column row alignment.
+/// Runs the production <see cref="TransposedColumnsPanel"/> template. An open editor is the
+/// <c>TabOnceActiveElement</c>, so its container unrealizes on scroll-out, selected or not, and the edit
+/// commits through <c>ContainerClearing</c>.
 /// </summary>
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]
@@ -78,11 +75,9 @@ public sealed class TransposedCommitOnClearingTests : IAsyncLifetime
 		view.IsEditing.Should().BeFalse("the commit ended the edit; no editor is active after the recycle");
 	}
 
-	// Selected-editor branch: even when the column is selected, opening its editor puts keyboard focus on the
-	// TextBox, so the editor - not the container - becomes the TabOnceActiveElement. The container is therefore
-	// unrealized (not deferred) on scroll-out, and the pending edit still commits through the clearing hook.
-	// (The container-level deferral protects a container-focused selected column with NO open editor; that path
-	// is pinned by TransposedColumnsPanelContractTests.AnchorContainer_IsDeferredWhileScrolledOut.)
+	// A selected column's open editor, not its container, is the TabOnceActiveElement, so the container still
+	// unrealizes and commits through the clearing hook. Container deferral without an editor is pinned by
+	// TransposedColumnsPanelContractTests.AnchorContainer_IsDeferredWhileScrolledOut.
 	[AvaloniaFact]
 	public void SelectedColumnEditor_CommitsThroughContainerClearing_OnScrollOut()
 	{

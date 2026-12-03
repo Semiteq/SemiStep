@@ -61,7 +61,7 @@ internal sealed class TransposedTextEditorFactory(TransposedRecipeGridSurface su
 			Converter = _maxLengthConverter,
 		});
 
-		// OneWay only — a MultiBinding cannot ConvertBack; commit is owned by the handlers below.
+		// OneWay only - a MultiBinding cannot ConvertBack; commit is owned by the handlers below.
 		textBox.Bind(TextBox.TextProperty, new MultiBinding
 		{
 			Mode = BindingMode.OneWay,

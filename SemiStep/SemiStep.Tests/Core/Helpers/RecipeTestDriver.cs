@@ -26,8 +26,6 @@ public sealed class RecipeTestDriver(RecipeSession session)
 		.OfType<Warning>()
 		.Select(w => w.Message)];
 
-	#region Recipe Management
-
 	public RecipeTestDriver NewRecipe()
 	{
 		session.Reset();
@@ -35,28 +33,16 @@ public sealed class RecipeTestDriver(RecipeSession session)
 		return this;
 	}
 
-	#endregion
-
-	#region Service Action IDs
-
 	public const int WaitActionId = 10;
 	public const int ForLoopActionId = 20;
 	public const int EndForLoopActionId = 30;
 	public const int PauseActionId = 40;
 	public const int WithGroupActionId = 50;
 
-	#endregion
-
-	#region Column Keys
-
 	public const string StepDurationColumn = "step_duration";
 	public const string TaskColumn = "task";
 	public const string CommentColumn = "comment";
 	public const string TargetColumn = "target";
-
-	#endregion
-
-	#region Add Steps
 
 	public RecipeTestDriver AddWait(float durationSeconds = 10f)
 	{
@@ -90,10 +76,6 @@ public sealed class RecipeTestDriver(RecipeSession session)
 		return this;
 	}
 
-	#endregion
-
-	#region Insert Steps
-
 	public RecipeTestDriver InsertWait(int index, float durationSeconds = 10f)
 	{
 		session.InsertStep(index, WaitActionId);
@@ -101,10 +83,6 @@ public sealed class RecipeTestDriver(RecipeSession session)
 
 		return this;
 	}
-
-	#endregion
-
-	#region Modify Steps
 
 	public RecipeTestDriver SetDuration(int index, float seconds)
 	{
@@ -147,6 +125,4 @@ public sealed class RecipeTestDriver(RecipeSession session)
 
 		return this;
 	}
-
-	#endregion
 }

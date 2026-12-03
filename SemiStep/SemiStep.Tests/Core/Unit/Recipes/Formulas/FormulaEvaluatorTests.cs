@@ -436,7 +436,7 @@ public sealed class FormulaEvaluatorTests
 		{
 			[RampActionId] = new ActionDefinition(
 				id: RampActionId,
-				uiName: "t°C ramp",
+				uiName: "Temperature ramp",
 				deployDuration: DeployDuration.LongLasting,
 				properties:
 				[

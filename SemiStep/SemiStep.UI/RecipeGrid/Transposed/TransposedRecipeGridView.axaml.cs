@@ -31,7 +31,7 @@ public partial class TransposedRecipeGridView : ReactiveUserControl<TransposedRe
 		_gridNavigator = new TransposedGridNavigator(StepListBox, _editCoordinator);
 		_gridSelectionController = new TransposedGridSelectionController(StepListBox);
 
-		// Pool and style resources must exist before the first layout pass; WhenActivated fires only on Loaded, so this lives in the constructor.
+		// Pool and style resources must exist before the first layout, and WhenActivated waits for Loaded.
 		this.WhenAnyValue(x => x.ViewModel)
 			.Subscribe(surface =>
 			{
@@ -47,7 +47,7 @@ public partial class TransposedRecipeGridView : ReactiveUserControl<TransposedRe
 		{
 			StepListBox.ContainerClearing += OnContainerClearing;
 			StepListBox.SelectionChanged += OnSelectionChanged;
-			// Tunnel: a press inside a cell editor never bubbles to the ListBoxItem, so selection/click-away must hook first.
+			// Tunnel: a press in a cell editor never bubbles to the ListBoxItem; selection and click-away hook first.
 			StepListBox.AddHandler(PointerPressedEvent, OnGridPointerPressed, RoutingStrategies.Tunnel);
 			// Tunnel: arrow keys must not reach a closed ComboBox (it cycles its value on arrows).
 			AddHandler(KeyDownEvent, OnTunnelKeyDown, RoutingStrategies.Tunnel);
@@ -115,11 +115,8 @@ public partial class TransposedRecipeGridView : ReactiveUserControl<TransposedRe
 			presenter.CommitActiveEditor();
 		}
 
-		// Committing an open editor swaps its lazy cell back to the display control, detaching the focused
-		// TextBox and dropping keyboard focus to null - which would strand the grid, unable to receive
-		// arrow-key navigation until the next click. The ListBox itself is not focusable (it forwards focus to
-		// a container) and no stable container exists mid-recycle, so defer relocation to a visible column
-		// until the recycle layout settles, keeping keyboard navigation live.
+		// The commit detaches the focused editor and drops focus to null, which strands arrow-key navigation. The
+		// ListBox is not focusable and no stable container exists mid-recycle, so focus moves after layout settles.
 		if (containerHeldFocus)
 		{
 			Dispatcher.UIThread.Post(RelocateFocusToVisibleColumn, DispatcherPriority.Input);
@@ -288,7 +285,7 @@ public partial class TransposedRecipeGridView : ReactiveUserControl<TransposedRe
 			return;
 		}
 
-		// A press inside the open editor must reach the TextBox to reposition the caret; only the entry press is consumed.
+		// A press in the open editor must reach the TextBox to move the caret; only the entry press is consumed.
 		if (presenter.IsEditing)
 		{
 			return;

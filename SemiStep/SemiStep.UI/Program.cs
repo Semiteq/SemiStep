@@ -105,7 +105,7 @@ public static class Program
 		}
 	}
 
-	/// <summary>A malformed PLC endpoint option fails before the configuration loads, so it is never silently dropped.</summary>
+	/// <summary>A malformed PLC endpoint option fails before the configuration loads, never silently.</summary>
 	internal static async Task<Result<StartupConfiguration>> LoadConfigurationAsync(StartupOptions options)
 	{
 		if (options.PlcEndpointOverride is { IsFailed: true } invalidEndpoint)
@@ -223,12 +223,7 @@ public static class Program
 			.MinimumLevel.Override(PinnedReconciliationSource, ResolvePinnedSourceLevel(logLevel));
 	}
 
-	/// <summary>
-	/// A Serilog per-source override replaces the effective minimum in both directions: it raises the
-	/// floor as readily as it lowers it. Pinning at <c>Information</c> unconditionally would therefore
-	/// drop this source's <c>Debug</c> lines even under <c>--logging-level debug</c>, so the pin is the
-	/// lower of the global level and <c>Information</c>.
-	/// </summary>
+	/// <summary>The lower of the global level and Information; see error-reporting.md "Log levels".</summary>
 	internal static LogEventLevel ResolvePinnedSourceLevel(LogEventLevel logLevel)
 	{
 		return logLevel < LogEventLevel.Information ? logLevel : LogEventLevel.Information;

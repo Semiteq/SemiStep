@@ -15,8 +15,8 @@ internal sealed record StatusMessage(string Text, bool IsError);
 
 internal sealed class MainWindowViewModel : ReactiveObject, IDisposable
 {
-	private const string IdleGlyph = "■";
-	private const string ActiveGlyph = "▶";
+	private const string IdleGlyph = "\u25A0";
+	private const string ActiveGlyph = "\u25B6";
 
 	private readonly EmulatedPlc _plc;
 	private readonly RunEngine _engine;

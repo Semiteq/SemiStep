@@ -20,10 +20,8 @@ using Xunit;
 namespace SemiStep.Tests.Core.Integration.Recipes;
 
 /// <summary>
-/// Integration coverage for the selector-edit seed path through <see cref="RecipeSession"/>:
-/// a newly-activated subaction column with no <c>default_value</c> must be seeded with its
-/// resolved default (zero for a numeric column) rather than an empty string that would fail
-/// validation and reject the whole selector edit.
+/// Selector edits through <see cref="RecipeSession"/>: an activated column with no <c>default_value</c> seeds its
+/// resolved default, since an empty string would fail validation and reject the edit.
 /// </summary>
 [Trait("Category", "Integration")]
 [Trait("Component", "Core")]
@@ -66,10 +64,8 @@ public sealed class RecipeSessionSelectorSeedIntegrationTests
 	[Trait("Area", "Formulas")]
 	public void SelectorChange_DeactivatingRecalcVariable_SucceedsWithoutRecalcOrThrow()
 	{
-		// Action 444 has a formula (recalc order a -> b) where 'b' is active only when selector
-		// 'mode' == 2. Switching 'mode' to 1 deactivates 'b' and drops it. The shared
-		// TryApplyFormulaRecalc path must skip the recalc (instead of throwing on the missing
-		// inactive variable) and the edit must succeed in one undo unit.
+		// Action 444 recalculates a -> b, and 'b' is active only while 'mode' == 2. Setting 'mode' to 1 drops 'b',
+		// so TryApplyFormulaRecalc must skip the recalc rather than throw, in one undo unit.
 		var registry = BuildSelectorGatedRegistry();
 		var session = BuildSession(registry);
 

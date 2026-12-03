@@ -39,10 +39,18 @@ naming rule visibly in place.
 ## What the build does not enforce
 
 Whitespace and the `csharp_*` formatting preferences in `.editorconfig` are **not** part of the
-build gate. They bind through `dotnet format SemiStep.slnx --verify-no-changes` in
-`.git/hooks/pre-commit`, which is not versioned — a fresh clone has no hook — and
-`.github/workflows/ci.yml` runs no `dotnet format` step. Formatting is therefore enforced only on
-machines where someone installed the hook by hand.
+build gate. The `format check` step in `.github/workflows/ci.yml` runs
+`dotnet format SemiStep.slnx --verify-no-changes` after the build and fails the job on any file
+that `dotnet format` would change. A local pre-commit hook is not needed for this; run the same
+command before a push to see the failure early.
+
+The comment rules (ASCII only, one-paragraph XML docs, a `<summary>` of at most three lines, no run
+of four or more `//` lines, no `#region`) are not compiler rules either. `.config/dotnet-tools.json`
+pins the `terse` linter at 1.1.0, and the `comment gate` step in `.github/workflows/ci.yml` runs
+`git ls-files -z '*.cs' | xargs -0 dotnet terse` after the format check and fails the job on any
+finding. Run `dotnet tool restore` and the same command before a push to see the failure early. A
+comment that cannot pass moves its knowledge to `docs/architecture` (a measured perf threshold goes
+to `docs/perf/README.md`) and keeps a one-line pointer in the code.
 
 ## Target runtime and CPU
 

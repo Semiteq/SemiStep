@@ -25,10 +25,8 @@ using Xunit;
 namespace SemiStep.Tests.UI;
 
 /// <summary>
-/// Regression tests for the group ComboBox cell template. Covers two hazards: ItemsSource
-/// staleness on cell recycle (DataContext swap must propagate to the bound per-row group items
-/// list), and writeback (SelectionChanged in the cell template forwards the chosen item's Id
-/// to the row VM, bypassing the binding pipeline for the write direction).
+/// Group ComboBox cell template hazards: a stale ItemsSource after a recycle, and writeback through the
+/// template's SelectionChanged handler.
 /// </summary>
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]
@@ -126,7 +124,7 @@ public sealed class GroupComboBoxRecyclingTests : IAsyncLifetime
 	public void GroupComboBox_ItemsSource_RefreshesWhenSwappingBetweenTwoDifferentGroupActions()
 	{
 		// Real-world MBE scenario: a single `target` column resolves to different groups based on
-		// the action (Valve → 'valve', Heater → 'heater', etc.). If ItemsSource latched to the
+		// the action (Valve -> 'valve', Heater -> 'heater', etc.). If ItemsSource latched to the
 		// first group it ever saw, subsequent group-bearing rows would still display Valve items.
 		var template = GetGroupColumnCellTemplate();
 
@@ -172,11 +170,8 @@ public sealed class GroupComboBoxRecyclingTests : IAsyncLifetime
 			comboBoxItemsProvider,
 			new HashSet<string>());
 
-		// Re-resolve the template against the synthetic registry. The CellTemplate is wired via
-		// `Binding(GroupItemsByColumn[target])` which queries the row VM, so the registry used
-		// by ColumnBuilder for template construction does not need to know about these synthetic
-		// groups — but the registry consulted by RecipeRowViewModel does. Materialising directly
-		// against the existing template with the synthetic row VMs exercises that exact path.
+		// The template binds GroupItemsByColumn[target] on the row VM, so only the row VM's registry
+		// must know the synthetic groups, not the one ColumnBuilder built the template from.
 		var (presenter, comboBox) = MaterializeComboBox(template, firstRow);
 
 		var firstItems = comboBox.ItemsSource
@@ -231,11 +226,9 @@ public sealed class GroupComboBoxRecyclingTests : IAsyncLifetime
 	[AvaloniaFact]
 	public void GroupComboBox_UserSelection_PropagatesToRowVM()
 	{
-		// Writeback regression guard. On the Avalonia version AvaloniaVersionGuardTests pins, MultiBinding
-		// ConvertBack is dead code and TwoWay SelectedValue has open spurious-write bugs, so writeback
-		// flows through a SelectionChanged handler in the cell template. This test exercises the end-to-end path:
-		// assigning a value to ComboBox.SelectedItem must surface as a PropertyValueChanged event
-		// on the row VM with the chosen item's Id stringified.
+		// On the pinned Avalonia, MultiBinding ConvertBack is dead and TwoWay SelectedValue writes spuriously,
+		// so writeback runs through the template's SelectionChanged handler: a pick raises one
+		// PropertyValueChanged carrying the item's Id.
 		var template = GetGroupColumnCellTemplate();
 		var row = CreateRow(RecipeTestDriver.WithGroupActionId);
 
@@ -260,13 +253,9 @@ public sealed class GroupComboBoxRecyclingTests : IAsyncLifetime
 	[AvaloniaFact]
 	public void GroupComboBox_DataContextSwap_DoesNotPropagatePhantomWritesToEitherRow()
 	{
-		// Recycling regression guard. When the cell is recycled onto a new row, ItemsSource and
-		// SelectedValue both re-resolve and ComboBox raises SelectionChanged as a side effect.
-		// Neither the previous row (no longer being edited) nor the new row (whose value should
-		// already match its model) must observe a PropertyValueChanged write from this transition.
-		// Defenses in play: the SelectionChanged handler returns early on non-ComboBoxItemViewModel
-		// selections (covers the swap-to-empty-items case), and SetPropertyValue's equal-value
-		// guard absorbs same-value writes (covers the swap-between-matching-groups case).
+		// A recycle re-resolves ItemsSource and SelectedValue and raises SelectionChanged; neither row may
+		// see a write. The handler skips non-item selections (empty items) and SetPropertyValue skips equal
+		// values (matching groups).
 		var template = GetGroupColumnCellTemplate();
 		var rowWithGroup = CreateRow(RecipeTestDriver.WithGroupActionId);
 		var rowWithoutGroup = CreateRow(RecipeTestDriver.WaitActionId);

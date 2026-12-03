@@ -17,11 +17,8 @@ using Xunit;
 namespace SemiStep.Tests.UI.RecipeGrid.Transposed;
 
 /// <summary>
-/// Items-changed tests for <see cref="TransposedColumnsPanel"/>. They pin the index-shift bookkeeping
-/// that keeps realized containers mapped to the right data item across an insert or remove while
-/// scrolled into the middle of a large recipe, the extent growth and last-column realization on append,
-/// and the Reset teardown that physically detaches every container on a surface swap so the pooled
-/// presenters are released.
+/// Insert, remove, append and Reset on <see cref="TransposedColumnsPanel"/>: realized containers stay
+/// mapped to their items, and a Reset detaches every container so its pooled presenter is released.
 /// </summary>
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]
@@ -74,7 +71,7 @@ public sealed class TransposedColumnsPanelItemsChangedTests : IAsyncLifetime
 		stepListBox.ContainerFromIndex(TargetIndex + 1).Should().BeSameAs(
 			container, "inserting before the viewport shifts the realized container up by one index");
 		container.DataContext.Should().BeSameAs(
-			boundColumn, "the shifted container keeps its data item — the item moved, the binding did not rebind");
+			boundColumn, "the shifted container keeps its data item - the item moved, the binding did not rebind");
 		_surface.StepColumns[TargetIndex + 1].Should().BeSameAs(
 			boundColumn, "the same column now lives one index higher after the insert");
 	}
@@ -156,14 +153,14 @@ public sealed class TransposedColumnsPanelItemsChangedTests : IAsyncLifetime
 			container.DetachedFromVisualTree += (sender, _) => detached.Add((Control)sender!);
 		}
 
-		// A recipe replacement clears the bound collection (a Reset) — the surface-swap teardown trigger.
+		// A recipe replacement clears the bound collection (a Reset) - the surface-swap teardown trigger.
 		// Each detach drives the host's presenter release, so the dying pool reclaims every presenter.
 		_fixture.Coordinator.NewRecipe();
 		Dispatcher.UIThread.RunJobs();
 
 		detached.Should().Contain(
 			containersBefore, "the Reset teardown physically detaches every container so its host releases its presenter");
-		panel.Children.Should().BeEmpty("teardown removes every child — realized and idle — from the panel");
+		panel.Children.Should().BeEmpty("teardown removes every child - realized and idle - from the panel");
 
 		// Rebuild a fresh recipe: the torn-down panel realizes brand-new containers bound to the new
 		// columns, never a stale descriptor carried over from the retired recipe.
@@ -204,7 +201,7 @@ public sealed class TransposedColumnsPanelItemsChangedTests : IAsyncLifetime
 		stepListBox.IndexFromContainer(anchor).Should().Be(
 			ShiftedIndex, "the deferred anchor reports its new, shifted index");
 		anchor.DataContext.Should().BeSameAs(
-			anchorColumn, "the shifted anchor keeps its data item — the item moved, the binding did not rebind");
+			anchorColumn, "the shifted anchor keeps its data item - the item moved, the binding did not rebind");
 		_surface.StepColumns[ShiftedIndex].Should().BeSameAs(
 			anchorColumn, "the anchor's column now lives one index higher after the insert");
 		panel.Children.Should().Contain(anchor, "the anchor stays deferred (attached) across the insert");
@@ -316,7 +313,7 @@ public sealed class TransposedColumnsPanelItemsChangedTests : IAsyncLifetime
 
 	// Move is not emitted by production today (StepColumns only sees Add/Remove/Replace/Reset), but the
 	// panel maps it. Moving directly on the bound collection must leave every realized container mapped to
-	// the column at its own index — no stale mapping survives the re-key.
+	// the column at its own index - no stale mapping survives the re-key.
 	[AvaloniaFact]
 	public void MoveStep_WithinRealizedRange_LeavesEveryContainerMappedToItsOwnColumn()
 	{

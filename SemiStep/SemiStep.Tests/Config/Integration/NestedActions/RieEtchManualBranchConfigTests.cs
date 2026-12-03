@@ -10,10 +10,8 @@ using Xunit;
 namespace SemiStep.Tests.Config.Integration.NestedActions;
 
 /// <summary>
-/// Verifies the real shipped RIE config (<c>ConfigFiles/RIE</c>): the etch action 300
-/// resolves its capacitor columns through the icp_match / rie_match manual branches, the
-/// resolved column union keeps the order the PLC slots rely on, and the capacitor columns are
-/// active only when their match selector is Manual (value 2).
+/// Shipped <c>ConfigFiles/RIE</c>: etch action 300 resolves its capacitor columns through the icp_match and
+/// rie_match Manual (2) branches, in the column order the PLC slots rely on.
 /// </summary>
 [Trait("Category", "Integration")]
 [Trait("Component", "Config")]

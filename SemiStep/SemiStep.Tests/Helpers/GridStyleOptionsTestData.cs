@@ -3,16 +3,9 @@
 namespace SemiStep.Tests.Helpers;
 
 /// <summary>
-/// Shared test fixture for the grid-style anti-regression guards. <see cref="Distinct"/> returns a
-/// <see cref="GridStyleOptions"/> in which every surfaced field holds a distinct, valid, and
-/// exactly-representable value, so that a dropped or cross-wired Seed/BuildRecord/mapper line makes
-/// exactly one field mismatch. Colors are mutually-distinct UPPERCASE opaque #RRGGBB literals
-/// (equality is channel equality; <c>StyleColor.ToString</c> emits X2). Numerics are integers or exact binary fractions so the
-/// int↔decimal and double↔decimal conversions are exact. All five italics are <c>true</c> — the one
-/// kind whose type default (<c>false</c>) can equal a fixture value — so a dropped italic Seed line
-/// surfaces as false ≠ true. <see cref="GridStyleOptions.Orientation"/> is the non-default value, which
-/// guards that BuildRecord carries the unsurfaced field through positional construction from
-/// <c>_source.Orientation</c>.
+/// Distinct values make a dropped or cross-wired Seed, BuildRecord or mapper line mismatch one field. Numerics are
+/// integers or binary fractions, so decimal conversions stay exact. Italics are <c>true</c> and Orientation is
+/// non-default, so a type default cannot pass; colors are uppercase because <c>StyleColor.ToString</c> emits X2.
 /// </summary>
 public static class GridStyleOptionsTestData
 {

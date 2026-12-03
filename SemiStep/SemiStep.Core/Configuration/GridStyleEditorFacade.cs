@@ -6,12 +6,8 @@ using SemiStep.Core.Configuration.Mapping;
 namespace SemiStep.Core.Configuration;
 
 /// <summary>
-/// The single public Core seam for the in-app style editor: <see cref="Load"/> and <see cref="Save"/>.
-/// Color hex validation now lives in <see cref="GridStyleMapper"/>, which parses and validates in one pass
-/// on <see cref="Load"/>; an invalid color is unrepresentable in <see cref="GridStyleOptions"/>, so
-/// <see cref="Save"/> writes without a pre-write gate. Numeric-range validation (font sizes, paddings, row
-/// height, spacing, panel height) is the caller's responsibility — the editor view model enforces those
-/// bounds before invoking <see cref="Save"/>.
+/// The single public Core seam for the in-app style editor. <see cref="Save"/> does not validate: colors are
+/// valid by type, and the caller checks numeric ranges. See docs/architecture/grid-style-configuration.md.
 /// </summary>
 public sealed class GridStyleEditorFacade : IGridStyleEditorFacade
 {

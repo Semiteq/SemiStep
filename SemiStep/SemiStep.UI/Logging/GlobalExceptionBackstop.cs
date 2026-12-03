@@ -19,11 +19,8 @@ internal static class GlobalExceptionBackstop
 {
 	internal static string RecoverableUserMessage => Resources.UnexpectedErrorMessage;
 
-	// ReactiveUI 23 dropped the settable RxApp.DefaultExceptionHandler; the pipeline handler is configured
-	// once through the builder (RxState.InitializeExceptionHandler), which runs before the first
-	// ReactiveCommand is built, so the backstop wins the capture. The two OS hooks are runtime events.
-	// Install is called exactly once (App.Run is gated by EnsureSingleStart; RunErrorWindow never installs),
-	// so no idempotency guard is needed.
+	// The builder handler must be set before the first ReactiveCommand is built, and Install runs once, so it
+	// has no guard. See docs/architecture/error-reporting.md "Global backstop".
 	public static void Install(IReactiveUIBuilder builder, IServiceProvider provider)
 	{
 		ArgumentNullException.ThrowIfNull(builder);

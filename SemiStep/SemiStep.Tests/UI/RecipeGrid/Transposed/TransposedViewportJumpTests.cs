@@ -13,11 +13,8 @@ using Xunit;
 namespace SemiStep.Tests.UI.RecipeGrid.Transposed;
 
 /// <summary>
-/// Guards the "add step while scrolled far away" path: the app auto-scrolls to a freshly inserted
-/// step, and if the viewport is far from it the horizontal panel realizes a full viewport of columns
-/// in one frame. This test asserts a single far <see cref="ItemsControl.ScrollIntoView(int)"/> jump
-/// still realizes only a viewport of containers, never the whole recipe — the invariant the
-/// allocation-reduction work must preserve. Suite-resident (no SEMISTEP_PROBE gate).
+/// One far <see cref="ItemsControl.ScrollIntoView(int)"/> jump, as after adding a step while scrolled
+/// away, realizes only a viewport of containers, never the whole recipe. Runs in the suite, no probe gate.
 /// </summary>
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]

@@ -335,10 +335,8 @@ public sealed class TransposedEditingTests : IAsyncLifetime
 			FindTextPresenter(stepListBox, 0, RecipeTestDriver.CommentColumn), "the arrow key moves within the column");
 	}
 
-	// Stale-guard: a recyclable TextBox pins its edit target on focus and must write ONLY to that
-	// captured cell, even after recycling rebinds it onto a different cell mid-edit. Rebinding the
-	// editor's DataContext to another column's cell simulates that recycle; the pending text must
-	// land on the captured cell, never leak into the rebind target.
+	// A recyclable TextBox captures its cell on focus; rebinding its DataContext mid-edit, as a recycle does,
+	// must not move the pending text off the captured cell.
 	[AvaloniaFact]
 	public void RecycledEditor_CommitsToCapturedCell_NotTheRebindTarget()
 	{
@@ -447,7 +445,7 @@ public sealed class TransposedEditingTests : IAsyncLifetime
 
 	// First-keystroke fidelity, KeyDown route: a printable KeyDown on a focused display presenter enters
 	// edit and clears the cell; the paired TextInput (a separate raw event) lands on the now-focused editor.
-	// Exactly one character survives — neither dropped by the swap nor doubled by both handlers firing.
+	// Exactly one character survives - neither dropped by the swap nor doubled by both handlers firing.
 	[AvaloniaFact]
 	[Trait("Area", "CellKeyboard")]
 	public void PrintableKeyThenTextInput_EntersEdit_KeepsExactlyOneCharacter()
@@ -535,17 +533,15 @@ public sealed class TransposedEditingTests : IAsyncLifetime
 			.Should().BeEmpty("no editor is built for a blocked cell");
 	}
 
-	// Regression: a press inside an already-open text editor must reach the live TextBox so the caret can be
-	// repositioned. The tunnel entry handler consumes only the entry press (a not-yet-editing display); once
-	// editing, it must leave the press unhandled so the TextBox receives it (a handled tunnel press never
-	// reaches the editor).
+	// The tunnel entry handler consumes only the press that enters edit; a press inside an open editor must
+	// stay unhandled so the TextBox can move the caret.
 	[AvaloniaFact]
 	public void ClickInsideOpenEditor_ReachesLiveTextBox_ForCaretReposition()
 	{
 		var (view, stepListBox) = ShowView();
 
 		// Enter edit via the production gesture (first click selects the column, second click opens the
-		// editor) so the column is selected AND editing — the state in which a further press must reach the
+		// editor) so the column is selected AND editing - the state in which a further press must reach the
 		// live TextBox to reposition the caret rather than being swallowed by the tunnel entry handler.
 		ClickCell(stepListBox, 0, RecipeTestDriver.StepDurationColumn);
 		ClickCell(stepListBox, 0, RecipeTestDriver.StepDurationColumn);

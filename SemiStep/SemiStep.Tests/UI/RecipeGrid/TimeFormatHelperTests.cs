@@ -16,16 +16,21 @@ namespace SemiStep.Tests.UI.RecipeGrid;
 [Trait("Category", "Unit")]
 public sealed class TimeFormatHelperTests
 {
+	private const string SecondsUnit = "\u0441";
+	private const string VoltsUnit = "\u0412";
+	private const string SecondsSpelledOutUnit = "\u0441\u0435\u043A\u0443\u043D\u0434";
+
 	[Fact]
 	public void TimeHmsValue_FormatsWithoutUnits()
 	{
-		TimeFormatHelper.FormatValue("600", TimeFormatHelper.TimeHmsFormat, "с").Should().Be("00:10:00");
+		TimeFormatHelper.FormatValue("600", TimeFormatHelper.TimeHmsFormat, SecondsUnit).Should().Be("00:10:00");
 	}
 
 	[Fact]
 	public void NumericValue_KeepsItsUnit()
 	{
-		TimeFormatHelper.FormatValue("12.5", TimeFormatHelper.DefaultFormatKind, "В").Should().Be("12.5 В");
+		TimeFormatHelper.FormatValue("12.5", TimeFormatHelper.DefaultFormatKind, VoltsUnit)
+			.Should().Be($"12.5 {VoltsUnit}");
 	}
 
 	[Theory]
@@ -41,7 +46,7 @@ public sealed class TimeFormatHelperTests
 	[AvaloniaFact]
 	public void StepStartTimeColumn_MeasuresWithoutTheDurationUnit()
 	{
-		var withUnit = StartTimeColumnWidth(durationUnits: "секунд");
+		var withUnit = StartTimeColumnWidth(durationUnits: SecondsSpelledOutUnit);
 		var withoutUnit = StartTimeColumnWidth(durationUnits: "");
 
 		withUnit.Should().Be(withoutUnit);

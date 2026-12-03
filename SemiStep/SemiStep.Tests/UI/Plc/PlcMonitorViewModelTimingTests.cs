@@ -23,6 +23,8 @@ namespace SemiStep.Tests.UI.Plc;
 [Trait("Category", "Unit")]
 public sealed class PlcMonitorViewModelTimingTests : IAsyncLifetime
 {
+	private const string Dash = "\u2014";
+
 	private readonly UIFixture _fixture = new();
 
 	public ValueTask InitializeAsync()
@@ -68,8 +70,8 @@ public sealed class PlcMonitorViewModelTimingTests : IAsyncLifetime
 		Driver();
 		using var monitor = CreateMonitor();
 
-		monitor.TimeLeftInStepText.Should().Be("\u2014");
-		monitor.TimeLeftInRecipeText.Should().Be("\u2014");
+		monitor.TimeLeftInStepText.Should().Be(Dash);
+		monitor.TimeLeftInRecipeText.Should().Be(Dash);
 	}
 
 	[AvaloniaFact]
@@ -79,7 +81,7 @@ public sealed class PlcMonitorViewModelTimingTests : IAsyncLifetime
 
 		using var monitor = CreateMonitor();
 
-		monitor.TimeLeftInStepText.Should().Be("\u2014");
+		monitor.TimeLeftInStepText.Should().Be(Dash);
 		monitor.TimeLeftInRecipeText.Should().Be("00:01:30");
 	}
 
@@ -151,7 +153,7 @@ public sealed class PlcMonitorViewModelTimingTests : IAsyncLifetime
 		_fixture.StubS7.PushExecutionState(State(true, 0, 10f));
 		_fixture.StubS7.PushExecutionState(State(false, 0, 0f));
 
-		monitor.TimeLeftInStepText.Should().Be("\u2014");
+		monitor.TimeLeftInStepText.Should().Be(Dash);
 		monitor.TimeLeftInRecipeText.Should().Be("00:02:00");
 	}
 
@@ -166,7 +168,7 @@ public sealed class PlcMonitorViewModelTimingTests : IAsyncLifetime
 		_fixture.StubS7.PushExecutionState(State(true, 0, 20f));
 		_fixture.StubS7.PushExecutionState(State(false, 0, 0f));
 
-		monitor.TimeLeftInStepText.Should().Be("\u2014");
+		monitor.TimeLeftInStepText.Should().Be(Dash);
 		monitor.TimeLeftInRecipeText.Should().Be("00:01:00");
 	}
 
@@ -244,7 +246,7 @@ public sealed class PlcMonitorViewModelTimingTests : IAsyncLifetime
 			RecipeTestDriver.StepDurationColumn,
 			120f.ToString(CultureInfo.InvariantCulture));
 
-		// New total = 60 + 120 = 180s; elapsed in current step still 0 → remaining 180s.
+		// New total = 60 + 120 = 180s; elapsed in current step still 0 -> remaining 180s.
 		monitor.TimeLeftInRecipeText.Should().Be("00:03:00");
 	}
 }

@@ -44,7 +44,7 @@ public sealed class ParameterCellViewModelTests : IAsyncLifetime
 
 		// Both combo branches yield the same type since the VM collapse, so the items source is
 		// what distinguishes an action combo (registry action list) from a group-bound combo
-		// (the row's group items — empty for a wait step).
+		// (the row's group items - empty for a wait step).
 		var actionCell = factory.Create(row, FindDescriptor(ActionColumn))
 			.Should().BeOfType<ComboBoxCellViewModel>().Subject;
 		actionCell.Items.Should().BeEquivalentTo(_fixture.RecipeMetadataRegistry.GetAllActions()

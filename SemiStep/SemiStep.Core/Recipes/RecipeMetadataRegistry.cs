@@ -56,14 +56,7 @@ public sealed class RecipeMetadataRegistry
 		_stringMaxLength = ResolveStringMaxLength(_properties.Values);
 	}
 
-	/// <summary>
-	/// Runs the reference-graph resolver over the raw mapped actions so the registry holds only
-	/// resolved primary actions. Subactions (<see cref="ActionRole.Subaction"/>) are consumed by
-	/// the resolver and never enter the runtime action collections; each surviving primary carries
-	/// the union of its own and its subactions' columns (deterministic order) as its
-	/// <see cref="ActionDefinition.Properties"/>. Resolver failures (cycles, dangling targets,
-	/// conflicting column types) fail fast at construction.
-	/// </summary>
+	/// <summary>Keeps only resolved primary actions; a resolver failure throws at construction.</summary>
 	private static IReadOnlyList<ActionDefinition> ResolvePrimaryActions(
 		IReadOnlyCollection<ActionDefinition> rawActions)
 	{

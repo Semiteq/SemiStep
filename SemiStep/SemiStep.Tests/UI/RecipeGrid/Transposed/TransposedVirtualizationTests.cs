@@ -20,7 +20,7 @@ namespace SemiStep.Tests.UI.RecipeGrid.Transposed;
 
 /// <summary>
 /// Exercises the real transposed view with enough step-columns in a narrow window that the
-/// horizontal <see cref="TransposedColumnsPanel"/> actually virtualizes and recycles containers — the
+/// horizontal <see cref="TransposedColumnsPanel"/> actually virtualizes and recycles containers - the
 /// shipped cell templates and the execution-class binder must survive recycling.
 /// </summary>
 [Trait("Component", "UI")]
@@ -78,10 +78,8 @@ public sealed class TransposedVirtualizationTests : IAsyncLifetime
 			45f, "the commit-before-rebind hook flushes pending text to the captured cell as its column recycles out");
 	}
 
-	// The container-reuse fix: a column scrolled out and a new one scrolled onto the SAME container
-	// rebinds the cell subtree instead of rebuilding it. Under the lazy display the reused subtree is the
-	// text cell's display presenter (its editor is built only on edit entry); it must survive the recycle
-	// and show the recycled-in column's own data.
+	// A container reused for a new column rebinds its cell subtree, here the text cell's lazy display
+	// presenter, instead of rebuilding it, and shows the new column's data.
 	[AvaloniaFact]
 	public void RecycledContainer_ReusesSamePresenterInstance_ReboundToNewColumn()
 	{
@@ -145,9 +143,9 @@ public sealed class TransposedVirtualizationTests : IAsyncLifetime
 		ScrollToHorizontalEnd(stepListBox);
 		ScrollToHorizontalStart(stepListBox);
 
-		HeaderText((ListBoxItem)stepListBox.ContainerFromIndex(0)!).Should().StartWith("►");
+		HeaderText((ListBoxItem)stepListBox.ContainerFromIndex(0)!).Should().StartWith(RecipeRowViewModel.RunningGlyph);
 		HeaderText((ListBoxItem)stepListBox.ContainerFromIndex(1)!).Should().NotContain(
-			"►", "a container recycled from the running column must not keep its glyph");
+			RecipeRowViewModel.RunningGlyph, "a container recycled from the running column must not keep its glyph");
 	}
 
 	private static string? HeaderText(ListBoxItem container)
@@ -210,11 +208,8 @@ public sealed class TransposedVirtualizationTests : IAsyncLifetime
 			"00:02:05", "the recycled slot shows the rebind-target cell's formatted value");
 	}
 
-	// The in-place commit-before-rebind hook (TransposedColumnCellsPresenter.OnDataContextBeginUpdate ->
-	// CommitActiveEditor) fires without any detach. Forcing a pooled presenter's whole-column DataContext to
-	// a new column while a text cell holds a live pending edit must commit that edit to the captured cell
-	// before the slots rebind, never leaking it into the rebind-target column. This drives the panel hook
-	// directly, unlike the recycle tests which reach commit through the detach/LostFocus path.
+	// Forcing a presenter onto another column mid-edit commits to the captured cell through
+	// OnDataContextBeginUpdate, with no detach; see recipe-grid-surface.md, "Commit-before-rebind hook".
 	[AvaloniaFact]
 	public void InPlaceColumnRebind_CommitsPendingEdit_ViaPanelHook()
 	{

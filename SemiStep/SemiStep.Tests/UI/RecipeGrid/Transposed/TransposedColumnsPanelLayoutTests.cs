@@ -16,11 +16,7 @@ using Xunit;
 namespace SemiStep.Tests.UI.RecipeGrid.Transposed;
 
 /// <summary>
-/// Layout tests for <see cref="TransposedColumnsPanel"/> pinning the exact uniform-width viewport
-/// math and the focus-anchor deferral: the realized index range tracks the scroll offset plus a fixed
-/// buffer with idle children hidden, the <c>TabOnceActiveElement</c> container stays measured and
-/// arranged at its index while scrolled out and is released only when the anchor moves, and the desired
-/// extent and per-index arrange positions are exact multiples of the column width.
+/// Uniform-width viewport math and focus-anchor deferral of <see cref="TransposedColumnsPanel"/>.
 /// </summary>
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]

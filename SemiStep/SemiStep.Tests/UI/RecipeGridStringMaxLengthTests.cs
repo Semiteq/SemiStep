@@ -63,10 +63,8 @@ public sealed class RecipeGridStringMaxLengthTests : IAsyncLifetime
 	[AvaloniaFact]
 	public void EditingTemplate_NullMaxLength_LeavesTextBoxMaxLengthAtDefault()
 	{
-		// Direct factory contract: when no MaxLength is provided, TextBox.MaxLength must remain
-		// at the framework default (0 = unlimited). The integration test above covers the
-		// ColumnBuilder end-to-end path for the live string column; this complements it by pinning
-		// the null-branch contract that no live column currently exercises.
+		// No live column has a null MaxLength, so this pins the factory's null branch directly:
+		// TextBox.MaxLength stays at the framework default (0 = unlimited).
 		var template = new TextCellFactory(GridStyleOptions.Default).CreateEditingTemplate(
 			"any_key",
 			maxLength: null,

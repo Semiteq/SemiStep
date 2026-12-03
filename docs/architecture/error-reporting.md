@@ -438,7 +438,8 @@ recipe.
 
 When code fires a command directly rather than through a bound control (a hotkey handler, for example),
 invoke it through `ExecuteIfPossible` (`SemiStep.UI/Reactive/CommandInvocationExtensions.cs`), never
-through `ReactiveCommand.Execute()`. `ExecuteIfPossible` routes through `ICommand.Execute`, which keeps
+through `ReactiveCommand.Execute()`. `ExecuteIfPossible` routes through `ICommand.Execute`, which runs
+`Execute().Catch(Empty).Subscribe()` internally and keeps
 the command inside the reporting boundary: a fault still reaches `ThrownExceptions`, so the report+log
 ring above (or the global backstop below) handles it, and nothing rethrows on the caller thread. It also
 honors `canExecute` — `ReactiveCommand.Execute()` ignores the guard and runs anyway — and, because
@@ -477,8 +478,10 @@ wires three handlers, each for a different escape route:
 callback in `App.Run`. `WithExceptionHandler` captures the handler once at build time, which happens
 before the `InitializeServices` `AfterSetup` builds the first `ReactiveCommand`. The recoverable
 handler is therefore in place before any command can throw. (ReactiveUI 23 dropped the settable
-`RxApp.DefaultExceptionHandler`; the handler is configured only through the builder, so this is the
-one wiring point that satisfies the "set before command construction" constraint.)
+`RxApp.DefaultExceptionHandler`; the handler is configured only through the builder, which stores it
+through `RxState.InitializeExceptionHandler`, so this is the one wiring point that satisfies the "set
+before command construction" constraint.) The two OS hooks are plain runtime events and have no
+ordering constraint.
 
 **Lazy panel resolve.** Each handler closure resolves `MessagePanelViewModel` from the provider at
 fire time, never inside `Install`. Resolving it eagerly would construct the panel and its
@@ -488,5 +491,8 @@ up front (logger construction has no side effects).
 **Deliberate dev trade.** For an unsubscribed `ThrownExceptions`, the old behaviour was a loud crash
 in dev. The backstop converts that into report-loudly plus `Debugger.Break` (DEBUG). An operator-facing
 PLC tool is better served by a generic panel message in production than by a crash, and the dev signal
-survives through the debugger break. `Install` is idempotent (a static `_installed` guard) so a second
-call does not double-subscribe the OS events.
+survives through the debugger break.
+
+**Single install.** `Install` runs exactly once per process: `App.Run` is gated by
+`App.EnsureSingleStart`, and `App.RunErrorWindow` never installs the backstop. It therefore carries no
+idempotency guard.

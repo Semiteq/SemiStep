@@ -9,7 +9,7 @@ using Avalonia.Media;
 
 namespace SemiStep.UI.RecipeGrid;
 
-/// <summary>The "(pass/count)" pill of a running loop in the action cell of its "Цикл начало" row.</summary>
+/// <summary>The "(pass/count)" pill of a running loop in the action cell of its loop-start row (action 20).</summary>
 internal static class LoopBadge
 {
 	public const string PillClass = "loop-badge";

@@ -148,10 +148,8 @@ public sealed class ColumnBuilderIdempotencyTests : IAsyncLifetime
 	[AvaloniaFact]
 	public void ActionCellTemplate_SettingSelectedItemOnComboBox_FiresActionChanged()
 	{
-		// Manual verification required: hit-testing (clicking the dropdown to open it) is not
-		// observable in Avalonia headless mode. This test covers the TwoWay binding contract by
-		// directly mutating SelectedItem on the materialized ComboBox and asserting that the
-		// ActionChanged event fires with the expected id.
+		// Headless mode cannot observe opening the dropdown by click; that stays a manual check. This test
+		// sets SelectedItem directly and expects ActionChanged with the chosen id.
 		var grid = BuildGrid();
 		var actionColumn = FindTemplateColumnByTag(grid, ColumnTypes.Action);
 		actionColumn.Should().NotBeNull();

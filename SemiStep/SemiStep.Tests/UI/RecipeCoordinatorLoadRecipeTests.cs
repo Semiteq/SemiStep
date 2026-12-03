@@ -102,10 +102,8 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 
 		try
 		{
-			// A recipe whose loop nesting exceeds RecipeAnalyzer.MaxLoopDepth (3) passes
-			// ImportedRecipeValidator (which only checks per-step property validity, not loop
-			// structure) but FAILS RecipeAnalyzer.Analyze. Such a load leaves the session
-			// unchanged, and its IError reasons must NOT leak into the validation panel.
+			// Nesting past RecipeAnalyzer.MaxLoopDepth (3) passes the per-step ImportedRecipeValidator but fails
+			// RecipeAnalyzer.Analyze; the session stays unchanged and no reason reaches the validation panel.
 			var deeplyNestedRecipe = BuildRecipeWithLoopNesting(4);
 			(await csvService.SaveAsync(deeplyNestedRecipe, tempFilePath))
 				.EnsureSuccess("Writing the deeply-nested CSV fixture");
@@ -271,7 +269,7 @@ public sealed class RecipeCoordinatorLoadRecipeTests
 
 		// Use an existing file as the directory portion of the target path.
 		// File.Move into a "directory" that is actually a file throws an IOException
-		// from inside CsvFileIo.WriteRecipeFileAsync — exercises the catch block in CsvService.SaveAsync.
+		// from inside CsvFileIo.WriteRecipeFileAsync - exercises the catch block in CsvService.SaveAsync.
 		var blockingFile = Path.Combine(Path.GetTempPath(), $"{TempFilePrefix}.{Guid.NewGuid():N}.blocker");
 		await File.WriteAllTextAsync(blockingFile, "blocker");
 		var unwritablePath = Path.Combine(blockingFile, "child.csv");

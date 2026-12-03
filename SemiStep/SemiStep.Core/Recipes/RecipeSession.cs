@@ -37,10 +37,7 @@ public sealed class RecipeSession(
 	// with another recipe's validity; the single-field properties below are for UI-thread code only.
 	private volatile RecipeRevision _revision = new(Result.Ok(RecipeSnapshot.Empty));
 
-	/// <summary>
-	/// Raised with each new revision on the thread that changed the session, before the changing call returns. A take of
-	/// the PLC recipe relies on this: PLC sync sees the taken recipe while its write pause still holds.
-	/// </summary>
+	/// <summary>Raised on the changing thread before the call returns; exit-flow.md relies on this order.</summary>
 	internal event Action<RecipeRevision>? RecipeChanged;
 
 	public Recipe Current => _revision.Recipe;
@@ -350,11 +347,8 @@ public sealed class RecipeSession(
 	}
 
 	/// <summary>
-	/// Applies a selector-column edit as a single undo unit: sets the selector value, drops the
-	/// values of columns that the new selection deactivates, and seeds default values for columns
-	/// the new selection activates. The whole composition change is committed through a single
-	/// <see cref="Apply"/> call, so one <see cref="Undo"/> restores both the prior selector value
-	/// and the prior dropped values together.
+	/// Sets the selector, drops the deactivated values and seeds the activated columns in one <see cref="Apply"/>,
+	/// so one <see cref="Undo"/> reverts the whole edit.
 	/// </summary>
 	public Result UpdateStepForSelectorChange(
 		int stepIndex,

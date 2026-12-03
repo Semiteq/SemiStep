@@ -27,7 +27,9 @@ namespace SemiStep.Tests.UI.Plc;
 [Trait("Category", "Unit")]
 public sealed class ExecutionSlotTests : IAsyncLifetime
 {
-	private const char FigureSpace = ' ';
+	private const char FigureSpace = '\u2007';
+	private const string Dash = "\u2014";
+	private const string LoopSeparator = " \u203A ";
 
 	private readonly UIFixture _fixture = new();
 
@@ -106,7 +108,7 @@ public sealed class ExecutionSlotTests : IAsyncLifetime
 		Push(Running(line: 2, depth1: 2, depth2: 0));
 
 		new[] { bothLevels, monitor.LoopText }.Should().Equal(
-			$"{Format(Resources.LoopPassFirstFormat, 1, 3)} › {Format(Resources.LoopPassNextFormat, 2, 5)}",
+			$"{Format(Resources.LoopPassFirstFormat, 1, 3)}{LoopSeparator}{Format(Resources.LoopPassNextFormat, 2, 5)}",
 			Format(Resources.LoopPassFirstFormat, 2, 5));
 	}
 
@@ -204,7 +206,7 @@ public sealed class ExecutionSlotTests : IAsyncLifetime
 		scheduler.AdvanceBy(TimeSpan.FromSeconds(1));
 
 		new[] { monitor.StateStepText, monitor.LoopText, monitor.TimeLeftInStepText, monitor.TimeLeftInRecipeText }
-			.Should().Equal(Resources.ExecutionNoData, string.Empty, "—", "—");
+			.Should().Equal(Resources.ExecutionNoData, string.Empty, Dash, Dash);
 		monitor.IsRecipeActive.Should().BeFalse("the lock shows only for a run the PLC reports over a live link");
 		monitor.ExecutionToolTip.Should().BeNull();
 	}
@@ -217,7 +219,7 @@ public sealed class ExecutionSlotTests : IAsyncLifetime
 
 		PushLink(PlcConnectionState.Disconnected, isSyncEnabled: false);
 
-		new[] { monitor.StateStepText, monitor.TimeLeftInRecipeText }.Should().Equal(Resources.ExecutionNoData, "—");
+		new[] { monitor.StateStepText, monitor.TimeLeftInRecipeText }.Should().Equal(Resources.ExecutionNoData, Dash);
 	}
 
 	[AvaloniaFact]

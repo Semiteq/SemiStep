@@ -13,11 +13,8 @@ using Xunit;
 
 namespace SemiStep.Tests.UI.RecipeGrid.Transposed;
 
-// Reproduces the stale-index bug: when a step is inserted or removed at/before a selected step,
-// the cached SelectedStepIndices must shift so it keeps pointing at the same logical steps.
-// These are red tests: they assert the correct post-fix values and therefore fail against the
-// current unfixed surface, which does not shift the cache on an insert that raises no
-// SelectionChanged.
+// An insert or remove at or before a selected step must shift the cached SelectedStepIndices so it keeps
+// pointing at the same steps, also when the insert raises no SelectionChanged.
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]
 [Trait("Category", "Integration")]

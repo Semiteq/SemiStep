@@ -13,10 +13,8 @@ using Xunit;
 
 namespace SemiStep.Tests.UI.RecipeGrid;
 
-// Reproduces the stale-index bug on the canonical DataGrid, which fires no SelectionChanged push
-// on an index-shifting insert or on a remove that drops selected rows. The cache must still shift
-// so it keeps pointing at the same logical steps. These are red tests: they assert the correct
-// post-fix values and therefore fail against the current unfixed surface.
+// The canonical DataGrid fires no SelectionChanged on an index-shifting insert or on a remove of
+// selected rows; the selection cache must still shift to keep pointing at the same steps.
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]
 [Trait("Category", "Integration")]

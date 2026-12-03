@@ -10,6 +10,7 @@ using AwesomeAssertions;
 
 using SemiStep.Tests.UI.Helpers;
 
+using SemiStep.UI.RecipeGrid;
 using SemiStep.UI.RecipeGrid.Transposed;
 
 using Xunit;
@@ -85,7 +86,7 @@ public sealed class TransposedRecipeGridViewTests : IAsyncLifetime
 		Dispatcher.UIThread.RunJobs();
 
 		var currentContainer = (ListBoxItem)stepListBox.ContainerFromIndex(1)!;
-		HeaderText(currentContainer).Should().Be("► 2");
+		HeaderText(currentContainer).Should().Be($"{RecipeRowViewModel.RunningGlyph} 2");
 		HeaderText((ListBoxItem)stepListBox.ContainerFromIndex(0)!).Should().Be("1");
 		stepListBox.GetVisualDescendants().OfType<Border>()
 			.Should().NotContain(border => border.Classes.Contains("transposed-current-marker"));

@@ -19,11 +19,8 @@ using Xunit;
 namespace SemiStep.Tests.UI.RecipeGrid.Transposed;
 
 /// <summary>
-/// ScrollIntoView and keyboard-navigation tests for <see cref="TransposedColumnsPanel"/>. They pin the
-/// eager realization that lands an offscreen column at its exact rect and scrolls it into view: a
-/// far-index selection request, the append-then-auto-scroll path, the navigator resolving a neighbour
-/// column across the realized-window boundary, and Shift+Right range-extend routing through the panel's
-/// <c>GetControl</c> to realize the target past the boundary.
+/// Eager realization in <see cref="TransposedColumnsPanel"/>: an offscreen column lands at its exact rect
+/// and scrolls into view for ScrollIntoView, auto-scroll, arrow keys and Shift+Right.
 /// </summary>
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]

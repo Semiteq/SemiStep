@@ -25,7 +25,7 @@ using Xunit;
 
 namespace SemiStep.Tests.UI.RecipeGrid;
 
-// Runs on the shipped MBE preset: its "Задание" column holds values in °C, %, см³/мин and without a unit.
+// Runs on the shipped MBE preset: its "task" column holds degrees Celsius, percent, cm3/min and unitless values.
 [Trait("Component", "UI")]
 [Trait("Area", "CellAlignment")]
 [Trait("Category", "Integration")]
@@ -34,6 +34,9 @@ public sealed class CellAlignmentTests : IAsyncLifetime
 	private const string TaskColumn = "task";
 	private const string CommentColumn = "comment";
 	private const string DurationColumn = "step_duration";
+	private const string CelsiusUnit = "\u00B0C";
+	private const string CubicCentimetresPerMinuteUnit = "\u0441\u043C\u00B3/\u043C\u0438\u043D";
+	private const string SecondsUnit = "\u0441";
 	private const int JumpTemperature = 90;
 	private const int JumpPower = 120;
 	private const int NitrogenRun = 150;
@@ -77,9 +80,9 @@ public sealed class CellAlignmentTests : IAsyncLifetime
 			.Should().ContainSingle("every value of the column ends at one right edge");
 		cells.Select(cell => Math.Round(LeftEdge(Unit(cell)!), 1)).Distinct()
 			.Should().ContainSingle("every unit starts at one left edge");
-		cells.Select(cell => Unit(cell)!.Text).Should().Equal(["°C", "%", "см³/мин", ""]);
+		cells.Select(cell => Unit(cell)!.Text).Should().Equal([CelsiusUnit, "%", CubicCentimetresPerMinuteUnit, ""]);
 		Value(cells[0]).TextAlignment.Should().Be(TextAlignment.Right);
-		Value(cells[0]).Text.Should().NotContain("°C", "the value half carries no unit");
+		Value(cells[0]).Text.Should().NotContain(CelsiusUnit, "the value half carries no unit");
 	}
 
 	[AvaloniaFact]
@@ -89,7 +92,7 @@ public sealed class CellAlignmentTests : IAsyncLifetime
 
 		Value(CanonicalCell(0, CommentColumn)).TextAlignment.Should().Be(TextAlignment.Left);
 		var durationCell = CanonicalCell(5, DurationColumn);
-		Value(durationCell).Text.Should().NotContain("с", "time_hms values carry no unit");
+		Value(durationCell).Text.Should().NotContain(SecondsUnit, "time_hms values carry no unit");
 		(Unit(durationCell)?.Text ?? string.Empty).Should().BeEmpty("a time cell leaves the unit slot empty");
 	}
 
@@ -142,7 +145,7 @@ public sealed class CellAlignmentTests : IAsyncLifetime
 		calculator.UnitSlotWidth(DurationColumn).Should().Be(0, "a time_hms unit takes no slot");
 		calculator.UnitSlotWidth(TaskColumn).Should().BeGreaterThan(
 			calculator.UnitSlotWidth("initial_value"),
-			"the task column holds см³/мин, wider than the °C and % of the initial value column");
+			"the task column holds cm3/min, wider than the degrees Celsius and percent of the initial value column");
 		calculator.WidestUnitSlotWidth().Should().BeGreaterThanOrEqualTo(calculator.UnitSlotWidth(TaskColumn));
 	}
 
@@ -154,7 +157,7 @@ public sealed class CellAlignmentTests : IAsyncLifetime
 			.Select(column => TransposedCell(stepListBox, column, TaskColumn))
 			.ToList();
 
-		cells.Select(cell => Unit(cell)!.Text).Should().Equal(["°C", "%", "см³/мин"]);
+		cells.Select(cell => Unit(cell)!.Text).Should().Equal([CelsiusUnit, "%", CubicCentimetresPerMinuteUnit]);
 		cells.Select(cell => Math.Round(RightEdge(Value(cell)) - LeftEdge(cell), 1)).Distinct()
 			.Should().ContainSingle("values end at one offset inside every step column");
 	}

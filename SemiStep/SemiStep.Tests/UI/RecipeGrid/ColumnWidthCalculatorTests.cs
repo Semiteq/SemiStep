@@ -29,6 +29,7 @@ public sealed class ColumnWidthCalculatorTests : IAsyncLifetime
 	private const int PlainActionId = 1;
 	private const int OtherActionId = 21;
 	private const double TransposedStepColumnCap = 240;
+	private const char WideCyrillicLetter = '\u0428';
 
 	private static readonly GridColumnDefinition _actionColumn = new(
 		Key: "action",
@@ -314,7 +315,7 @@ public sealed class ColumnWidthCalculatorTests : IAsyncLifetime
 	[AvaloniaFact]
 	public void TransposedStepColumn_LoopStartNameNearTheCap_StaysAtTheCap()
 	{
-		var name = new string('Ш', 15);
+		var name = new string(WideCyrillicLetter, 15);
 
 		var plainWidth = ActionCalculator((PlainActionId, name)).TransposedStepColumnWidth();
 		var loopStartWidth = ActionCalculator((LoopStartActionId, name)).TransposedStepColumnWidth();

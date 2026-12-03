@@ -152,10 +152,8 @@ public sealed class FormulaEvaluator(RecipeMetadataRegistry registry, ILogger<Fo
 	}
 
 	/// <summary>
-	/// Builds the variable map for the formula. Returns <c>null</c> when any recalc-order variable
-	/// is currently inactive (its column is not in the row's active set), signalling the caller to
-	/// skip the recalc. A variable that is active but absent from the step, or present with a
-	/// non-numeric value, is a genuine error and throws.
+	/// Returns <c>null</c> when a recalc-order variable is inactive, so the caller skips the recalc.
+	/// An active variable that is absent or non-numeric throws.
 	/// </summary>
 	private static Dictionary<string, object>? BuildVariableMap(
 		Step step,

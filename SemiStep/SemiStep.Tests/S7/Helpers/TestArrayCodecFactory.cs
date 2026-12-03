@@ -4,12 +4,7 @@ using SemiStep.Tests.Helpers;
 
 namespace SemiStep.Tests.S7.Helpers;
 
-/// <summary>
-/// Builds an <see cref="ArrayCodec"/> for tests using a fixed WString max-chars value
-/// so callers do not have to wire up a full <see cref="SemiStep.Core.Recipes.RecipeMetadataRegistry"/>.
-/// Defaults to the shared <see cref="TestRecipeMetadataRegistryFactory.DefaultStringMaxLength"/> constant
-/// to keep the codec WString sizing aligned with the registry's string max_length SoT in tests.
-/// </summary>
+/// <summary>Builds an <see cref="ArrayCodec"/> without a registry, at the test registries' WString size.</summary>
 internal static class TestArrayCodecFactory
 {
 	public static ArrayCodec Create(

@@ -20,10 +20,8 @@ using Xunit;
 namespace SemiStep.Tests.UI.RecipeGrid.Transposed;
 
 /// <summary>
-/// Gate for the in-place child recycle that <see cref="TransposedStepListBox"/> enables: a container
-/// scrolled out and reused for a DIFFERENT column must keep the SAME item <c>ContentPresenter.Child</c>
-/// and the SAME <see cref="TransposedColumnCellsHost"/> instance (no subtree rebuild), while its header
-/// step-number text now shows the new column's value (no stale content from the skipped base clear).
+/// A container reused for another column keeps its <c>ContentPresenter.Child</c> and
+/// <see cref="TransposedColumnCellsHost"/> yet shows the new column's content.
 /// </summary>
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]
@@ -125,10 +123,8 @@ public sealed class TransposedChildRecycleTests : IAsyncLifetime
 			"the :selected pseudo-class is restored on the re-realized container 1");
 	}
 
-	// The exact regression the ClearValue(IsSelectedProperty) on unrealize guards: a container reused from a
-	// formerly-SELECTED column onto an UNSELECTED one must come back deselected. Without the clear, its stale
-	// IsSelected would be written back into the selection model by ContainerForItemPreparedOverride, bleeding
-	// selection onto the new column.
+	// Without the IsSelected clear on unrealize, a reused container writes its stale selection back into the
+	// model; see recipe-grid-surface.md, "Transposed container overrides".
 	[AvaloniaFact]
 	public void ReusedContainer_FromSelectedColumnOntoUnselected_ComesBackDeselected_WithoutBleed()
 	{
@@ -168,12 +164,8 @@ public sealed class TransposedChildRecycleTests : IAsyncLifetime
 			newIndex, "the reused column must not be written into the selection model by an IsSelected bleed");
 	}
 
-	// The OnItemsReset reorder invariant: with an active multi-selection, a Reset (RecipeReplaced) must not
-	// fire a spurious Selection.Deselect on an old-collection index during the mid-reset container clear.
-	// Unmapping the containers before ClearItemContainer keeps SelectingItemsControl.ContainerSelectionChanged
-	// a no-op (index -1). What survives is exactly ONE clean model event - the collection emptying, which
-	// removes the two formerly-selected columns and adds none - and nothing throws. A spurious mid-reset
-	// deselect would show up as an extra event (or an out-of-range throw) on top of that single emptying.
+	// A Reset under a multi-selection raises only the emptying event, no mid-reset deselect or throw; see
+	// recipe-grid-surface.md, "Transposed container overrides" (unmap before clear).
 	[AvaloniaFact]
 	public void OnItemsReset_WithActiveMultiSelection_DoesNotMutateSelectionModel()
 	{
@@ -208,12 +200,9 @@ public sealed class TransposedChildRecycleTests : IAsyncLifetime
 		stepListBox.Selection.SelectedIndexes.Should().BeEmpty("the selection ends cleanly empty after the reset");
 	}
 
-	// Post-fix commit path: the view's OnContainerClearing hook is the PRIMARY edit-commit path on scroll-out.
-	// The subtree stays attached at clearing time, so the hook finds a live TransposedColumnCellsPresenter and
-	// commits the pending edit through it - not through the Host.OnDetachedFromVisualTree side-channel (which
-	// no longer fires on scroll because the host stays attached). This handler runs AFTER the view's own
-	// clearing hook (subscribed on Loaded), so it observes the already-committed state while the presenter is
-	// still live in the subtree.
+	// On scroll-out the view's OnContainerClearing commits through the still-attached presenter (see
+	// recipe-grid-surface.md, "Commit-before-rebind hook"). This handler runs after the view's hook,
+	// subscribed on Loaded, so it sees the committed value while the presenter is still live.
 	[AvaloniaFact]
 	public void OnContainerClearing_FindsLivePresenter_AndCommitsAtClearingTime()
 	{
@@ -254,10 +243,8 @@ public sealed class TransposedChildRecycleTests : IAsyncLifetime
 		view.IsEditing.Should().BeFalse("the commit ended the edit; no editor is active after the recycle");
 	}
 
-	// Post-fix a recycled container is hidden (IsVisible=false) with its subtree - and any open editor - still
-	// ALIVE (the open editor is the TabOnceActiveElement, so the container recycles rather than defers). Focus
-	// must not stay parked inside that now-invisible subtree; OnContainerClearing relocates it off before the
-	// hide, keeping keyboard navigation live on the grid.
+	// A recycled container hides with its open editor still alive, so OnContainerClearing moves focus to a
+	// visible column first and keyboard navigation stays live.
 	[AvaloniaFact]
 	public void FocusInsideRecycledColumn_DoesNotStayParkedInHiddenSubtree()
 	{
@@ -291,11 +278,8 @@ public sealed class TransposedChildRecycleTests : IAsyncLifetime
 		focusedContainer!.IsVisible.Should().BeTrue(
 			"focus must land on a VISIBLE column, never a hidden recycled container");
 
-		// Keyboard navigation is live afterwards AND produces an observable move: ArrowLeft from the relocated
-		// container moves selection to the previous column. With focus stranded at null the arrow key no-ops
-		// and SelectedIndex would not change. After scrolling to the far end every visible column is high-index,
-		// so a left move always has room; the guard below rejects a stranded relocation on column 0 (there a
-		// no-op ArrowLeft would leave SelectedIndex at -1 and mask the failure).
+		// ArrowLeft from the relocated column must move the selection; with stranded focus it no-ops. The
+		// guard rejects column 0, where a no-op would also leave SelectedIndex at -1 and hide the failure.
 		var relocatedIndex = stepListBox.IndexFromContainer(focusedContainer);
 		relocatedIndex.Should().BeGreaterThan(0, "focus relocated onto a far, non-first column after the scroll");
 		stepListBox.SelectedIndex.Should().Be(-1, "relocation only focuses a column, it does not select one");

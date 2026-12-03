@@ -699,6 +699,52 @@ same recipe and churned gen0 on every mutation. The reductions land in three pla
   cost is headless-invisible (no Skia in the trace); if the live re-trace still shows it hot, add a
   display-text `TextLayout` cache keyed by (string, typeface, size), since grid values repeat heavily.
 
+## Transposed container overrides
+
+`TransposedStepListBox` and `TransposedColumnsPanel` replace parts of the framework container
+lifecycle (see "Child recycled in place" above). The rules below keep those overrides correct. Each
+code site has a short comment that points here.
+
+- **Style key.** `TransposedStepListBox.StyleKeyOverride` returns `typeof(ListBox)`. The style key
+  selects the implicit `ControlTheme` and matches bare-type selectors, and it defaults to the runtime
+  type. With the subtype as key, the box gets no Semi.Avalonia `ListBox` template (no `ScrollViewer`,
+  no realized containers), and the type-scoped selectors in `TransposedGridStyles.axaml`
+  (`ListBox.transposed-grid` and its descendants) stop matching.
+- **Clear resets only `IsSelected`.** `ClearContainerForItemOverride` does not call base, because the
+  base clear sets `Content` and `ContentTemplate` to null and destroys the recyclable
+  `ContentPresenter` child. It must still clear `IsSelected`: `ContainerForItemPreparedOverride` writes
+  a set `IsSelected` back into the selection model, so a container reused from a selected column onto
+  an unselected column would carry the selection over.
+- **Unmap before clear.** The `IsSelected` clear has no guard. It is safe because the panel removes a
+  container from its realized set before it clears the container: `IndexFromContainer` then returns
+  -1, and `SelectingItemsControl.ContainerSelectionChanged` does nothing. `TransposedColumnsPanel`
+  keeps this order on Reset: `OnItemsReset` first unmaps the realized and deferred containers
+  (`_realized`, `_deferredElement`), then calls `ClearItemContainer` on them. A clear while the
+  container is still mapped fires a false `Selection.Deselect` on an index of the old collection. Reset
+  does not clear idle containers again: they were cleared when they were unrealized, and a second clear
+  fires `ContainerClearing` twice.
+- **Dormant `RefreshContainers` constraint.** `ItemsControl.RefreshContainers` runs on an
+  `ItemTemplate` or `DisplayMemberBinding` change and relies on the clear to reset `ContentTemplate`.
+  The `ItemTemplate` of this `ListBox` never changes, so the skipped base clear has no effect today. A
+  future `ItemTemplate` swap would keep the old template without an error, so that change must revisit
+  `ClearContainerForItemOverride`.
+- **Prepare sets `Content` before base.** Base `PrepareContainerForItemOverride` sets `Content` through
+  `SetIfUnset`, and `ValueStore.IsSet` is true for a recycled container that still holds its prior
+  column (set by `SetCurrentValue` on the previous prepare). Base would skip the set and leave the old
+  column, so the override sets `Content` first. The guard tests `ContentProperty`, the property it
+  sets, not `ContentTemplateProperty`: `IsSet` is also true for style and theme values, so a
+  template-keyed guard could fire on a fresh container that a style gave a `ContentTemplate`. The guard
+  only avoids a redundant set. A false hit sets `Content` to the item base is about to set, so the guard
+  does not gate correctness.
+- **Selection leg announced again on attach.** The cell background MultiBinding resolves its brushes
+  through the attached slot `Border`. A pooled presenter's legs settle while it is detached, so the
+  converter first runs with no reachable resource host and yields no brush.
+  `TransposedColumnCellsPresenter.OnAttachedToVisualTree` raises `IsColumnSelectedProperty` again so
+  the converter runs once the `Border` can reach the palette resources. (The old `RelativeSource`
+  ancestor leg did this implicitly when it found its `ListBoxItem`.) The notification passes the
+  negated value as the old value, because an old value equal to the new one is coalesced away. This is
+  safe because the only consumer, the background MultiBinding, reads only the new value.
+
 ## Performance measurement discipline
 
 Each transposed-grid performance round is gated on measurement, not on felt lag or code review.
@@ -719,12 +765,11 @@ The rules:
   with the change so the collapse is documented, not asserted.
 - **Keep a checked-in regression instrument.** `TransposedSelectionCostProbe`
   (`SemiStep.Tests/Performance/`, an xunit v3 explicit test (`Explicit = true`), `Category=Performance`,
-  not run by default and skipped in CI) holds selection size constant at S=200 while N grows
-  (300 / 1200 / 4800) and asserts the
-  per-event cost at N=4800 stays within 3× of N=300. The fixed-S design isolates the `IndexOf`-in-N
-  regression: select-all would make S=N and force O(N) even with the fix. Restoring the `IndexOf`
-  scan makes the ratio return at ~7×–16× (linear in N at fixed S); the fix stays flat. This is the
-  guard that catches the class of regression by instrument rather than by manual complaint.
+  not run by default and skipped in CI) holds the selection size constant while the step count
+  grows and asserts that the per-event cost stays flat. Its sizes, threshold and the ratio a
+  restored `IndexOf` scan produces are in `docs/perf/README.md`, "TransposedSelectionCostProbe".
+  This is the guard that catches the class of regression by instrument rather than by manual
+  complaint.
 
 ## Context menu placement
 

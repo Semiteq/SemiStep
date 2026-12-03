@@ -41,7 +41,7 @@ public sealed class CanonicalRecipeGridSurfaceReadOnlyTests : IAsyncLifetime
 	[AvaloniaFact]
 	public void IsReadOnly_True_WhenExecutionActive()
 	{
-		// §2.7: execution being active locks editing.
+		// Section 2.7: execution being active locks editing.
 		_fixture.SetRecipeActive(true);
 
 		_surface.IsReadOnly.Should().BeTrue();

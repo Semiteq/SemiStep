@@ -66,13 +66,8 @@ internal sealed class TransposedColumnCellsPresenter : StackPanel
 		base.OnDataContextBeginUpdate();
 	}
 
-	// The cell background MultiBinding resolves its brushes through the attached slot Border. A pooled
-	// presenter's legs settle while it is still detached, so the converter runs once with an unreachable
-	// resource host and yields no brush. Re-announcing the selection leg on attach re-runs the converter
-	// now that the Border can reach the palette resources (the old RelativeSource-ancestor leg did this
-	// implicitly by re-emitting once its ListBoxItem ancestor was found). The old value is fabricated as
-	// the negation to force the notification (a truthful old==new would be coalesced away); this is safe
-	// because the sole consumer is the background MultiBinding, which reads only the new value.
+	// Re-runs the background converter once the slot Border can reach the palette; the negated old value keeps
+	// the notification from being coalesced. See recipe-grid-surface.md "Transposed container overrides".
 	protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
 	{
 		base.OnAttachedToVisualTree(e);

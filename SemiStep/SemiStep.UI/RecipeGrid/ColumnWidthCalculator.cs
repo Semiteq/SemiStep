@@ -24,7 +24,7 @@ public sealed class ColumnWidthCalculator(
 	// Tabular figures give every four-digit step number the width of this one.
 	private const string NumberingSampleStep = "9999";
 
-	// ceil(CellFontSize × 2.0); calibration of the prior 26 px. See docs/architecture/recipe-grid-column-sizing.md
+	// ceil(CellFontSize * 2.0); calibration of the prior 26 px. See docs/architecture/recipe-grid-column-sizing.md
 	private const double ChromeFontMultiple = 2.0;
 
 	// em multiple calibrated to reproduce 72 at the default font. See docs/architecture/recipe-grid-column-sizing.md
@@ -59,8 +59,9 @@ public sealed class ColumnWidthCalculator(
 	public int MinColumnWidth => (int)Math.Ceiling(gridStyle.Fonts.CellFontSize * MinColumnWidthEms);
 
 	/// <summary>
-	/// The № column fits a glyph and a four-digit step number, so the "►" or "■" of a run never resizes it and never
-	/// moves the columns to its right.
+	/// The StepNumberHeader column fits a glyph and a four-digit step number, so the
+	/// <see cref="RecipeRowViewModel.RunningGlyph"/> or <see cref="RecipeRowViewModel.StopGlyph"/> of a run never
+	/// resizes it and never moves the columns to its right.
 	/// </summary>
 	public DataGridLength NumberingColumnWidth()
 	{

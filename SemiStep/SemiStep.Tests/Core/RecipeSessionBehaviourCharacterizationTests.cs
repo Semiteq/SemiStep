@@ -28,8 +28,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 	private const string CommentColumn = RecipeTestDriver.CommentColumn;
 	private const string TargetColumn = RecipeTestDriver.TargetColumn;
 
-	#region Session.Apply
-
 	[Fact]
 	public async Task Apply_ValidRecipe_UpdatesCurrent_AndKeepsDirtyTrue()
 	{
@@ -81,10 +79,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		harness.Session.CanUndo.Should().BeTrue("Apply pushes the previous recipe so it can be undone");
 	}
 
-	#endregion
-
-	#region Session.Reset
-
 	[Fact]
 	public async Task Reset_ClearsRecipeAndHistory()
 	{
@@ -112,12 +106,8 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		harness.Session.Reset();
 
 		harness.Session.IsDirty.Should().BeFalse(
-			"an empty recipe (the Reset target) is the same as a freshly saved state — Reset must not surface as Modified");
+			"an empty recipe (the Reset target) is the same as a freshly saved state - Reset must not surface as Modified");
 	}
-
-	#endregion
-
-	#region Session.MarkSaved
 
 	[Fact]
 	public async Task MarkSaved_ClearsDirtyButPreservesHistory()
@@ -169,10 +159,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		harness.Session.IsDirty.Should().BeTrue("undo stepped away from the saved state again");
 	}
 
-	#endregion
-
-	#region Session.AppendStep
-
 	[Fact]
 	public async Task AppendStep_ValidAction_Succeeds_AndAppendsAtEnd()
 	{
@@ -209,10 +195,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		result.IsSuccess.Should().BeTrue();
 		result.Value.SuggestedSelectionIndex.Should().Be(1, "AppendStep reports the index of the newly appended step");
 	}
-
-	#endregion
-
-	#region Session.InsertStep / RemoveStep / RemoveSteps
 
 	[Fact]
 	public async Task InsertStep_OutOfRangeIndex_Fails()
@@ -326,10 +308,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		harness.Session.Current.StepCount.Should().Be(2);
 	}
 
-	#endregion
-
-	#region Session.InsertSteps
-
 	[Fact]
 	public async Task InsertSteps_AtEnd_AppendsInOrder()
 	{
@@ -381,10 +359,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		result.IsSuccess.Should().BeTrue();
 		result.Value.SuggestedSelectionIndex.Should().Be(0);
 	}
-
-	#endregion
-
-	#region Session.ChangeStepAction
 
 	[Fact]
 	public async Task ChangeStepAction_ReplacesActionAndResetsToDefaults()
@@ -443,10 +417,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		result.Value.SuggestedSelectionIndex.Should().Be(0);
 	}
 
-	#endregion
-
-	#region Session.UpdateStepProperty
-
 	[Fact]
 	public async Task UpdateStepProperty_ValidValue_UpdatesProperty()
 	{
@@ -486,10 +456,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 
 		result.IsFailed.Should().BeTrue();
 	}
-
-	#endregion
-
-	#region Session.UpdateStepForSelectorChange
 
 	[Fact]
 	[Trait("Area", "NestedActions")]
@@ -600,10 +566,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 			.Should().Be("first", "one Undo reverts a single-property edit");
 	}
 
-	#endregion
-
-	#region History (undo / redo)
-
 	[Fact]
 	public async Task Undo_RestoresPreviousRecipe()
 	{
@@ -670,10 +632,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		harness.Session.CanRedo.Should().BeFalse("any new mutation discards the redo stack");
 	}
 
-	#endregion
-
-	#region LoadAsCurrent / LoadAsCurrentValidated
-
 	[Fact]
 	public async Task LoadAsCurrentValidated_ReplacesRecipeAndClearsUndoRedo()
 	{
@@ -729,10 +687,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		harness.Session.CanUndo.Should().BeFalse("a validated load resets history");
 	}
 
-	#endregion
-
-	#region Snapshot / Query surface
-
 	[Fact]
 	public async Task Snapshot_AfterMutation_ReflectsCurrentRecipe()
 	{
@@ -780,10 +734,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		harness.Session.MarkSaved();
 		harness.Session.IsDirty.Should().BeFalse();
 	}
-
-	#endregion
-
-	#region Sync notification pins
 
 	[Fact]
 	public async Task Apply_Accepted_NotifiesSyncOnceWithPostChangeState()
@@ -895,10 +845,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		sync.NotifyRecipeChangedCalls.Should().BeEmpty();
 	}
 
-	#endregion
-
-	#region History pins
-
 	[Fact]
 	public async Task ThreeUndos_ThenThreeRedos_RestoreEachStateInOrder()
 	{
@@ -1001,10 +947,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		harness.Session.IsDirty.Should().BeFalse();
 	}
 
-	#endregion
-
-	#region Index pins
-
 	[Theory]
 	[InlineData(-1)]
 	[InlineData(2)]
@@ -1103,10 +1045,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		harness.Session.Current.StepCount.Should().Be(2);
 	}
 
-	#endregion
-
-	#region Tail pins
-
 	[Fact]
 	public async Task AppendStep_WithAnalysisWarning_CarriesTheWarning()
 	{
@@ -1184,10 +1122,6 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 		result.Value.SuggestedSelectionIndex.Should().BeNull();
 	}
 
-	#endregion
-
-	#region Helpers
-
 	private static async Task<Harness> BuildHarnessAsync()
 	{
 		var (services, session, _) = await CoreTestHelper.BuildAsync("WithGroups");
@@ -1261,6 +1195,4 @@ public sealed class RecipeSessionBehaviourCharacterizationTests
 	private sealed record Harness(
 		IServiceProvider Services,
 		RecipeSession Session);
-
-	#endregion
 }

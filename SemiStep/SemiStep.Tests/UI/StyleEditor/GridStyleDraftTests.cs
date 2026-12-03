@@ -11,11 +11,8 @@ using Xunit;
 namespace SemiStep.Tests.UI.StyleEditor;
 
 /// <summary>
-/// Per-draft round-trip guards. Each draft seeds from a group of the all-distinct fixture and rebuilds
-/// it; record value equality over mutually-distinct, exactly-representable fixture values makes the
-/// assertion field-exhaustive — a dropped, unseeded, or cross-wired leaf mismatches exactly one field.
-/// Plain <see cref="FactAttribute"/>: the drafts touch no Avalonia services, only the <c>Color</c> struct,
-/// so they run outside the headless dispatcher.
+/// Each draft seeds from the all-distinct fixture and rebuilds it, so a dropped or cross-wired leaf
+/// mismatches one field. Plain <see cref="FactAttribute"/>: the drafts touch only the <c>Color</c> struct.
 /// </summary>
 [Trait("Component", "UI")]
 [Trait("Category", "Unit")]

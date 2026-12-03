@@ -8,14 +8,8 @@ using Xunit;
 
 namespace SemiStep.Tests.Performance;
 
-// CPU-bound, allocation-neutral gate: PerfSignals (bytes / fresh visuals) cannot express it, so the
-// measurement is NOT routed through PerfScenarioRunner. It stays a same-process Stopwatch wall-clock
-// RATIO local to this probe (dividing two timings from one process cancels machine speed), the only
-// signal that discriminates the O(S*N) IndexOf scan the fix removed.
-//
-// S is held CONSTANT (a fixed tail range) while N grows: select-all would make S = N and hide a linear
-// handler; S=200 keeps the regression's S*N cost above stopwatch noise. Index-shifting inserts are not
-// used: they raise IndexesChanged, which SelectingItemsControl does not surface as SelectionChanged.
+// A same-process Stopwatch ratio at a fixed selection size, not PerfScenarioRunner: the O(S*N) scan it guards
+// allocates nothing. See docs/perf/README.md, "TransposedSelectionCostProbe".
 [Trait("Category", "Performance")]
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]
@@ -102,10 +96,7 @@ public sealed class TransposedSelectionCostProbe(ITestOutputHelper output)
 			var stopwatch = Stopwatch.StartNew();
 			for (var i = 0; i < TogglesPerRun; i++)
 			{
-				// Deselect then re-select raises SelectionChanged synchronously twice, so the handler
-				// runs inside this timed window. Driving the index-based model keeps the O(N) item->index
-				// lookup that SelectedItems.Remove/Add would inject OUT of the measurement. The dispatcher
-				// pump (the re-render floor) stays OUT of the timed window too, on purpose.
+				// The index-based model keeps the O(N) item lookup of SelectedItems out of the timed window.
 				selection.Deselect(toggledIndex);
 				selection.Select(toggledIndex);
 			}

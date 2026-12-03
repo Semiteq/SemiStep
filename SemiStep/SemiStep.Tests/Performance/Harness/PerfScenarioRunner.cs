@@ -4,12 +4,8 @@ using Avalonia.VisualTree;
 
 namespace SemiStep.Tests.Performance.Harness;
 
-// snapshotScope MUST be the items-panel subtree, never the TopLevel: window chrome (scrollbars, focus
-// adorners) adds stray visuals that make the FreshVisualInstances == 0 invariant flaky.
-//
-// warmup MUST reach steady-state peak realization (scroll the full measured range once) so the recycle
-// pool is pre-filled; otherwise the first workload pass legitimately creates containers and == 0 is
-// unachievable. Workload is fixed (iteration counts), never fixed duration.
+// snapshotScope is the items-panel subtree, never the TopLevel, and warmup scrolls the full measured range;
+// otherwise FreshVisualInstances == 0 fails. See docs/perf/README.md, "Harness rules".
 public sealed class PerfScenarioRunner
 {
 	public async Task<PerfSignals> MeasureAsync(Visual snapshotScope, Func<Task> warmup, Func<Task> workload)

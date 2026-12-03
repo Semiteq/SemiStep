@@ -10,10 +10,8 @@ using Xunit;
 namespace SemiStep.Tests.S7;
 
 /// <summary>
-/// PLC byte layout of the RIE etch action 300. The capacitor columns (icp_load/icp_tune,
-/// rie_load/rie_tune) belong to manual-branch subactions. The serializer iterates the resolved
-/// <c>Properties</c> order to fill fixed PLC slots, so the slot order is stated explicitly here
-/// and asserted against the serializer output.
+/// PLC slot layout of RIE etch action 300, whose capacitor columns come from Manual-branch subactions. The
+/// serializer fills fixed slots in resolved <c>Properties</c> order, so each test spells that order out.
 /// </summary>
 [Trait("Category", "Integration")]
 [Trait("Component", "S7")]
@@ -102,10 +100,8 @@ public sealed class RieEtchManualBranchSerializationTests
 	[Fact]
 	public async Task SerialiseFreshlyCreatedEtchStep_AutoMatch_InactiveCapacitorColumnsWriteZero()
 	{
-		// Exercises the REAL step-creation path (StepInitializer.Create), not a hand-built step.
-		// Action 300 defaults to icp_match/rie_match = Auto (the min group key), so the capacitor
-		// columns icp_load/icp_tune/rie_load/rie_tune are inactive and must NOT be seeded with
-		// their "50" default; their PLC slots must serialise as 0.
+		// StepInitializer.Create defaults both match selectors to Auto, the minimum group key, so the capacitor
+		// columns stay inactive, are not seeded with "50", and serialise as 0.
 		var registry = await BuildRieRegistryAsync();
 		var converter = new RecipeConverter(registry);
 
@@ -126,7 +122,7 @@ public sealed class RieEtchManualBranchSerializationTests
 			: string.Empty);
 
 		var data = result.Value;
-		// Int slots: ActionKey, then gate_mode, icp_match, rie_match — each an enum with no
+		// Int slots: ActionKey, then gate_mode, icp_match, rie_match - each an enum with no
 		// default_value, so each seeds its group's minimum key (gate_mode min and match_mode
 		// Auto both being 1 in this config).
 		data.IntValues.Should().Equal(EtchActionId, GateModeDefault, MatchModeAuto, MatchModeAuto);

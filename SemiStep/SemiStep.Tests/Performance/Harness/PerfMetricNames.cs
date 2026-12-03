@@ -1,10 +1,7 @@
 ﻿namespace SemiStep.Tests.Performance.Harness;
 
-// Single source of truth for every baseline metric name the probes report. Both the probes and the
-// always-on drift guard reference these constants, and the drift guard asserts this set equals the metric
-// keys in docs/perf/baselines.json. That closes the silent-downgrade hole: renaming a metric here (without
-// re-capturing the baseline) or dropping an entry from the committed file fails the normal suite instead of
-// quietly turning that gate into a record-only no-op.
+// The drift guard asserts this list equals the keys in docs/perf/baselines.json, so a renamed or dropped
+// metric fails the normal suite instead of turning its gate record-only.
 internal static class PerfMetricNames
 {
 	public const string TransposedViewportJumpBytesPerColumn = "transposed.viewportJump.bytesPerColumn";

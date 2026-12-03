@@ -6,12 +6,7 @@ using Xunit;
 
 namespace SemiStep.Tests.Performance;
 
-// Memory-retention gate. Leak vs sawtooth: a leak shows the post-full-GC floor growing roughly linearly
-// with scroll round-trips; a floor flat within GC noise is transient churn, not a leak.
-//
-// The SAME scenario runs against BOTH drivers to localize a failure: both floors grow -> the shared/Core
-// layer (row/cell view models); only the transposed floor grows -> the transposed control stack; both
-// flat -> no leak.
+// Memory-retention gate; both drivers run the same scenario to localize a leak. See docs/perf/README.md.
 [Trait("Category", "Performance")]
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]
@@ -25,17 +20,10 @@ public sealed class GridRetentionProbe(ITestOutputHelper output, PerfActualsFixt
 	private const int CheckpointRoundTrips = 75;
 	private const int WorkloadRoundTrips = 150;
 
-	// Flat-delta guard. Over 150 round-trips a genuinely flat floor moves only a few thousand bytes per
-	// round-trip from GC nondeterminism (measured: transposed ~-1.4 KB, canonical up to ~6 KB), so this
-	// ~20 KB bar sits ~3x above the largest observed |delta| yet still below a real linear leak of tens of
-	// KB per round-trip (-> multiple MB total), which trips it. Normal noise does not.
+	// Measured noise and leak sizes: docs/perf/README.md, "GridRetentionProbe".
 	private const long RetainedPerRoundTripGuardBytes = 20_000;
 
-	// Absolute viewport-derived cap on control-layer survivors, independent of how many containers were
-	// realized at the endpoint (bounding by that count is a tautology - survivors are a subset of it). A
-	// healthy recycling pool keeps roughly a viewport-worth alive (measured: transposed ~16, canonical ~32);
-	// this cap sits above the larger with headroom and far under the 300-step recipe, so it trips only if the
-	// control stack roots well past a viewport (a leak that keeps scrolled-history containers alive).
+	// Measured survivor counts: docs/perf/README.md, "GridRetentionProbe".
 	private const int MaxSurvivingContainers = 64;
 
 	private readonly ITestOutputHelper _output = output;

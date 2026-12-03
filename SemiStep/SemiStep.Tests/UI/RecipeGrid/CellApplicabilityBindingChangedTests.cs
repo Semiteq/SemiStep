@@ -11,10 +11,8 @@ using Xunit;
 namespace SemiStep.Tests.UI.RecipeGrid;
 
 /// <summary>
-/// Exercises the pure <see cref="IValueConverter"/> behind
-/// <see cref="CellApplicabilityBinding.CreateChangedBinding"/>: a column key present in the
-/// changed set converts to <c>true</c>; an absent key or a <c>null</c> set converts to <c>false</c>.
-/// No headless harness is required, mirroring the inapplicable converter contract.
+/// The <see cref="IValueConverter"/> behind <see cref="CellApplicabilityBinding.CreateChangedBinding"/> is pure,
+/// so it runs without the headless harness.
 /// </summary>
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]

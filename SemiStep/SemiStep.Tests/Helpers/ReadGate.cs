@@ -1,11 +1,8 @@
 ﻿namespace SemiStep.Tests.Helpers;
 
 /// <summary>
-/// A deterministic, token-aware gate for a stubbed PLC read. The read signals <see cref="Entered"/>
-/// when it reaches the gate, then awaits <see cref="WaitAsync"/> until the test calls <see cref="Release"/>.
-/// Because the wait uses <c>Task.WaitAsync(ct)</c>, a cancellation arriving <c>mid-wait</c> makes the
-/// gated read throw an <see cref="OperationCanceledException"/> — the exact behavior a bare
-/// <c>ct.ThrowIfCancellationRequested()</c> at read entry cannot reproduce.
+/// Holds a stubbed PLC read until <see cref="Release"/>. The wait uses <c>Task.WaitAsync(ct)</c>, so a cancel
+/// mid-wait throws <see cref="OperationCanceledException"/>, which a check at read entry cannot reproduce.
 /// </summary>
 public sealed class ReadGate
 {

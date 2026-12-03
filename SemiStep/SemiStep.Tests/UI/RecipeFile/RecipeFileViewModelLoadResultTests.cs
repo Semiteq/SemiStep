@@ -82,10 +82,8 @@ public sealed class RecipeFileViewModelLoadResultTests : IAsyncLifetime
 	[AvaloniaFact]
 	public async Task LoadRecipe_StructurallyWarnedRecipeFromCleanFile_KeepsLoadedSuccessInOperationSlot()
 	{
-		// A structurally-warned recipe (an unclosed For) is saved directly through the CSV service.
-		// The file itself is clean (correct ROWS header), so the load produces no integrity warning:
-		// the operation slot must still show the "Loaded" success, with the structural warning
-		// confined to the validation list.
+		// An unclosed For saved through the CSV service makes a clean file with a structural warning: the
+		// operation slot shows "Loaded" and the warning stays in the validation list.
 		var driver = new RecipeTestDriver(_fixture.Session);
 		driver.AddFor(3);
 		_fixture.Session.IsValid.Should().BeFalse("an unclosed For loop is a structural defect");

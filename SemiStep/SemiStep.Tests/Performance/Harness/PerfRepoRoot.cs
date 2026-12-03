@@ -1,9 +1,7 @@
 ﻿namespace SemiStep.Tests.Performance.Harness;
 
-// Locates the repository root by walking up from the test assembly directory (the exe runs from
-// SemiStep/Artifacts/bin/.../release/). The root is marked by a `.git` entry or a repo-root global.json;
-// the .slnx one level down in SemiStep/ is NOT the marker. Records every directory it visits so the caller
-// can report the searched path list on failure. Returns null when no marker is found.
+// Walks up from the test binary to the first directory holding `.git` or `global.json`. The .slnx in
+// SemiStep/ is not a marker: it sits one level below the root.
 internal static class PerfRepoRoot
 {
 	public static string? Find(List<string> searched)

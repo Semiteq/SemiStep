@@ -20,6 +20,10 @@ namespace SemiStep.UI.Plc;
 public sealed class PlcMonitorViewModel : ReactiveObject, IDisposable
 {
 	private const string MissingSnapshotText = "\u2014";
+	private const string LoopSeparator = " \u203A ";
+
+	// One digit wide, so a counter keeps its width as it grows.
+	private const char FigureSpace = '\u2007';
 
 	private readonly RecipeCoordinator _coordinator;
 	private readonly CompositeDisposable _disposables = [];
@@ -224,7 +228,7 @@ public sealed class PlcMonitorViewModel : ReactiveObject, IDisposable
 		StateStepText = FormatRunningStep(_lastInfo.ActualLine, snapshot.Recipe.StepCount);
 
 		var loops = ActiveLoops.Resolve(snapshot, _lastInfo);
-		LoopText = string.Join(" \u203A ", loops.Select((loop, position) => FormatLoop(
+		LoopText = string.Join(LoopSeparator, loops.Select((loop, position) => FormatLoop(
 			position == 0 ? Resources.LoopPassFirstFormat : Resources.LoopPassNextFormat,
 			loop)));
 		var levels = loops.Select((loop, position) => string.Format(
@@ -265,12 +269,11 @@ public sealed class PlcMonitorViewModel : ReactiveObject, IDisposable
 			loop.Loop.Iterations);
 	}
 
-	// U+2007 is one digit wide, so a counter keeps its width as it grows.
 	private static string PadToDigitsOf(int value, int total)
 	{
 		var digits = total.ToString(CultureInfo.InvariantCulture).Length;
 
-		return value.ToString(CultureInfo.InvariantCulture).PadLeft(digits, '\u2007');
+		return value.ToString(CultureInfo.InvariantCulture).PadLeft(digits, FigureSpace);
 	}
 
 	private void RecalculateTexts(PlcExecutionInfo info)

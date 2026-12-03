@@ -10,11 +10,8 @@ using Xunit;
 namespace SemiStep.Tests.Core.Unit.Configuration.Validation;
 
 /// <summary>
-/// Direct unit coverage of the reference-graph rules in <see cref="CrossReferenceValidator"/>,
-/// driven by a hand-built <see cref="ActionDto"/> list. The integration tests exercise the same
-/// rules through the full config load, but that path also runs the resolver, which independently
-/// rejects dangling targets and cycles; these tests pin each validator rule and its specific
-/// message in isolation so a regression that removes a rule cannot hide behind the resolver.
+/// Pins each <see cref="CrossReferenceValidator"/> graph rule in isolation: a full config load also runs
+/// the resolver, which rejects dangling targets and cycles on its own and would hide a removed rule.
 /// </summary>
 [Trait("Category", "Unit")]
 [Trait("Component", "Config")]

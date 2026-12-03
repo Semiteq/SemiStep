@@ -64,10 +64,8 @@ public sealed class StubPlcSyncService : IPlcSyncService, IDisposable
 	public List<(Recipe Recipe, bool IsValid)> NotifyRecipeChangedCalls { get; } = [];
 
 	/// <summary>
-	/// Runs once, at the end of the next <see cref="NotifyRecipeChanged"/> call, and is then cleared.
-	/// Lets a test edit the session inside the push window the way the UI thread can. It must be
-	/// one-shot: a session mutation re-enters <see cref="NotifyRecipeChanged"/> through
-	/// <c>RecipeSession.Apply</c>.
+	/// Runs once at the end of the next <see cref="NotifyRecipeChanged"/> to edit the session inside the push window;
+	/// one-shot because the edit re-enters <see cref="NotifyRecipeChanged"/> through <c>RecipeSession.Apply</c>.
 	/// </summary>
 	public Action? OnNextNotifyRecipeChanged { get; set; }
 

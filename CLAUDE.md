@@ -10,11 +10,13 @@ Solution: `SemiStep.slnx`. All commands run from repository root.
 dotnet build SemiStep/SemiStep.UI/SemiStep.UI.csproj            # recommended (entry executable)
 dotnet build SemiStep.slnx                    # all projects
 dotnet run   --project SemiStep/SemiStep.UI/SemiStep.UI.csproj
-dotnet format SemiStep.slnx                   # pre-commit hook enforces this
+dotnet format SemiStep.slnx                   # CI enforces this (format check step)
+git ls-files -z '*.cs' | xargs -0 dotnet terse   # Git Bash, after dotnet tool restore; CI enforces this (comment gate step)
 ```
 
 The build treats warnings and the `.editorconfig` style, naming and quality rules as errors, so a
-new one fails CI instead of accumulating; whitespace formatting is not gated by the build. See
+new one fails CI instead of accumulating. Whitespace formatting and the comment rules are not gated
+by the build; CI checks them with `dotnet format` and `terse`. See
 `docs/architecture/build-and-deployment.md`.
 
 ## Test

@@ -4,11 +4,7 @@ using SemiStep.Core.Configuration;
 
 namespace SemiStep.UI.Styles;
 
-/// <summary>
-/// Channel-wise bridge between the Avalonia-free <see cref="StyleColor"/> and Avalonia's
-/// <see cref="Color"/>. Both carry the same A/R/G/B bytes, so the conversion copies channels
-/// directly — no hex parse or format on the round-trip.
-/// </summary>
+/// <summary>Copies the A/R/G/B bytes between <see cref="StyleColor"/> and <see cref="Color"/>, no hex.</summary>
 internal static class StyleColorConversions
 {
 	public static Color ToMediaColor(this StyleColor color)

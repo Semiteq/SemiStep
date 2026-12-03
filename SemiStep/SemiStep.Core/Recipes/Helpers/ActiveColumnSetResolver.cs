@@ -1,12 +1,8 @@
 ﻿namespace SemiStep.Core.Recipes.Helpers;
 
 /// <summary>
-/// Computes the set of active column keys for a single step from the resolved action's
-/// per-column activation conditions and the step's current selector values.
-/// A column is active iff every <see cref="ActivationCondition"/> on it is met by the step's
-/// value for that selector. A column with no activation conditions is always active.
-/// Columns absent from the action's <see cref="ActionDefinition.Properties"/> are not part of
-/// the action and never appear in the active set.
+/// The active column keys of one step: the action's columns whose every <see cref="ActivationCondition"/>
+/// the step's selector values meet.
 /// </summary>
 public static class ActiveColumnSetResolver
 {

@@ -24,13 +24,9 @@ using Xunit;
 
 namespace SemiStep.Tests.UI.RecipeGrid;
 
-// Pins the fail-loud creation contract: an unknown action key during projection throws instead
-// of silently skipping the step (which would desync index-based dispatch). The surfaces are
-// constructed directly with a registry lacking the seeded action key — the UIFixture factories
-// share the fixture registry and cannot produce the mismatch. On the Initialize() path the
-// throw escapes and crashes; on the mutation path the surface's OnMutation catches it, reports
-// to the message panel, and lets the multicast Mutated invocation proceed, so a probe handler
-// subscribed after the failing surface still receives the signal.
+// An unknown action key throws instead of skipping the step, which would desync index dispatch.
+// Initialize() lets it escape; OnMutation reports it and lets later Mutated handlers still run.
+// The UIFixture factories share one registry, so these surfaces are built here.
 [Trait("Component", "UI")]
 [Trait("Area", "RecipeGrid")]
 [Trait("Category", "Integration")]

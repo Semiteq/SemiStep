@@ -17,9 +17,9 @@ public sealed class RecipeRowViewModel(
 	: ReactiveObject, IDisposable
 {
 	private const string IndexerName = "Item";
-	// U+25BA: the chrome fonts (Segoe UI, Segoe UI Variable) have no U+25B6 "▶" and would fall back for it.
-	internal const string RunningGlyph = "►";
-	internal const string StopGlyph = "■";
+	// U+25BA: the chrome fonts (Segoe UI, Segoe UI Variable) have no U+25B6 and would fall back for it.
+	internal const string RunningGlyph = "\u25BA";
+	internal const string StopGlyph = "\u25A0";
 
 	private static readonly PropertyValue _emptyValue = PropertyValue.FromString(string.Empty);
 
@@ -43,7 +43,10 @@ public sealed class RecipeRowViewModel(
 		}
 	} = stepNumber;
 
-	/// <summary>The № cell text: the step number, after "►" on the running row and "■" on the row a run stopped on.</summary>
+	/// <summary>
+	/// The StepNumberHeader cell text: the step number, after <see cref="RunningGlyph"/> on the running row and
+	/// <see cref="StopGlyph"/> on the row a run stopped on.
+	/// </summary>
 	public string StepNumberText => IsCurrentStep
 		? string.Create(CultureInfo.InvariantCulture, $"{RunningGlyph} {StepNumber}")
 		: IsStopStep
@@ -214,11 +217,8 @@ public sealed class RecipeRowViewModel(
 	}
 
 	/// <summary>
-	/// Recomputes <see cref="InapplicableColumns"/> from the row's current step. When the result
-	/// differs it assigns a NEW set instance — the OneWay cell binding only re-fires on a
-	/// PropertyChanged that also carries a reference change, so the value is replaced rather than
-	/// mutated in place. An unchanged result keeps the current instance and raises nothing, so
-	/// callers may recompute freely on every property update.
+	/// Assigns a new <see cref="InapplicableColumns"/> set only when the result differs, because the OneWay cell
+	/// binding re-fires only on a reference change. An unchanged result raises nothing.
 	/// </summary>
 	public void RecomputeInapplicableColumns()
 	{

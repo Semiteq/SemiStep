@@ -22,7 +22,7 @@ namespace SemiStep.Tests.UI.Plc;
 [Trait("Category", "Unit")]
 public sealed class TimerTextTests : IAsyncLifetime
 {
-	private const string Dash = "—";
+	private const string Dash = "\u2014";
 
 	private readonly UIFixture _fixture = new();
 

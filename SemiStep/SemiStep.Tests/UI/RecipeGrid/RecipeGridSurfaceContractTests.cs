@@ -429,16 +429,7 @@ public abstract class RecipeGridSurfaceContractTests : IAsyncLifetime
 		var smallDelta = MeasureSecondSurfaceAppendDelta(smallRecipeSize);
 		var largeDelta = MeasureSecondSurfaceAppendDelta(largeRecipeSize);
 
-		// A single Core re-analysis runs per mutation regardless of how many surfaces subscribe, so the
-		// extra allocation a second subscribed surface adds to one append is that surface's OnMutation
-		// tail: a fresh row view model (size-independent) plus the start-time refresh. The constant
-		// row-VM term cancels in largeDelta - smallDelta, leaving only the tail's growth with recipe size.
-		//
-		// The incremental tail still grows by about 8 B per row: 3984-4032 B from 8 to 512 rows. A
-		// reverted full-scan tail re-formats every existing row, so the growth jumps to ~(512 - 8)
-		// row-formats -- measured ~57 KB and up. The ceiling sits twice above the incremental floor and far
-		// below the full-scan regression. An absolute ceiling, not a ratio, because the constant row-VM term
-		// would otherwise dilute a same-surface ratio.
+		// Measured growth and the full-scan regression size: docs/perf/README.md, "Append tail allocation guard".
 		var perSurfaceTailGrowthBudgetBytes = 8 * 1024;
 		var growth = largeDelta - smallDelta;
 
@@ -449,11 +440,7 @@ public abstract class RecipeGridSurfaceContractTests : IAsyncLifetime
 			largeDelta);
 	}
 
-	// Extra allocation one additional subscribed surface adds to a single append. Both the one- and
-	// two-surface appends run on the same recipe a few rows apart, so the large, reproducible per-mutation
-	// Core re-analysis cancels in the difference and only its few-row residual survives -- negligible next
-	// to the tail growth this guard watches. The difference is therefore the second surface's OnMutation
-	// tail: a constant fresh row view model plus the start-time refresh.
+	// The bytes a second subscribed surface adds to one append; the Core re-analysis cancels in the difference.
 	private long MeasureSecondSurfaceAppendDelta(int seedCount)
 	{
 		Fixture.Coordinator.NewRecipe();

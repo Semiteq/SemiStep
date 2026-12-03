@@ -8,15 +8,8 @@ using Avalonia.Layout;
 namespace SemiStep.UI.RecipeGrid.Transposed;
 
 /// <summary>
-/// A horizontal virtualizing panel for the transposed step-column grid that recycles containers
-/// in place. Idle containers are hidden (<see cref="Visual.IsVisibleProperty"/> = false) and pushed
-/// to an idle stack instead of being detached, so a container is added to the visual tree exactly
-/// once and reused for its whole life. This removes the per-recycle style-attach, property-store
-/// growth and composition-visual creation that the framework <c>VirtualizingStackPanel</c> pays on
-/// every viewport crossing.
-///
-/// Uniform column width is load-bearing: it makes the viewport-to-index math exact, so there is no
-/// size estimation or scroll anchoring.
+/// A horizontal virtualizing panel that hides idle step columns instead of detaching them, so each container joins
+/// the visual tree once. It assumes one uniform column width; see docs/architecture/recipe-grid-surface.md.
 /// </summary>
 public sealed class TransposedColumnsPanel : VirtualizingPanel
 {
@@ -203,10 +196,8 @@ public sealed class TransposedColumnsPanel : VirtualizingPanel
 		container.BringIntoView();
 		UpdateLayout();
 
-		// The settling pass may have re-realized the target into the window; return whatever now sits at
-		// the index. If the viewport was already at a scroll limit and could not move, that pass may have
-		// recycled the eager container to idle (hidden) — re-realize it so navigation never lands on a
-		// hidden container.
+		// The settling pass may re-realize the target, or hide it when the viewport sits at a scroll limit;
+		// realize it again so navigation never lands on a hidden container.
 		return ContainerFromIndex(index) ?? Realize(index, items);
 	}
 
@@ -548,21 +539,9 @@ public sealed class TransposedColumnsPanel : VirtualizingPanel
 	{
 		var generator = ItemContainerGenerator;
 
-		// Snapshot the still-mapped containers (realized + deferred), then unmap them from _realized /
-		// _deferredElement BEFORE clearing. TransposedStepListBox clears IsSelected unguarded on clear and
-		// relies on IndexFromContainer returning -1 (container unmapped) so SelectingItemsControl's
-		// ContainerSelectionChanged no-ops; clearing while still mapped would fire a spurious
-		// Selection.Deselect on an old-collection index. Idle containers were already cleared when they were
-		// unrealized, so clearing them again would double-fire ContainerClearing.
-		var containersToClear = new List<Control>(_realized.Values);
-		if (_deferredElement is { } deferred)
-		{
-			containersToClear.Add(deferred);
-		}
-
-		_realized.Clear();
-		_deferredElement = null;
-		_deferredIndex = -1;
+		// Unmap before clear, and skip idle containers, which were cleared on unrealize. See
+		// recipe-grid-surface.md "Transposed container overrides".
+		var containersToClear = UnmapRealizedAndDeferred();
 		_maxRealizedChildHeight = 0;
 
 		if (generator is not null)
@@ -574,13 +553,28 @@ public sealed class TransposedColumnsPanel : VirtualizingPanel
 		}
 
 		// Physically detach every child (realized + idle) so each host leaves the visual tree and
-		// releases its pooled presenter — the surface-swap teardown the pool lifecycle depends on.
+		// releases its pooled presenter - the surface-swap teardown the pool lifecycle depends on.
 		while (Children.Count > 0)
 		{
 			RemoveInternalChild(Children[^1]);
 		}
 
 		_idle.Clear();
+	}
+
+	private List<Control> UnmapRealizedAndDeferred()
+	{
+		var unmapped = new List<Control>(_realized.Values);
+		if (_deferredElement is { } deferred)
+		{
+			unmapped.Add(deferred);
+		}
+
+		_realized.Clear();
+		_deferredElement = null;
+		_deferredIndex = -1;
+
+		return unmapped;
 	}
 
 	private void OnItemsControlPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)

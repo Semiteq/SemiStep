@@ -402,10 +402,8 @@ public sealed class PlcLifecycleManagerReconnectTests
 		plc.Dispose();
 		managingAreaGate.Release();
 
-		// The discriminator: the downstream recipe read must NOT happen. A silently-ignored token would
-		// let the released managing-area read return and reconciliation would proceed to the recipe read
-		// (count 1); the working plumbing aborts at the read (count 0). Bounded wait: if the recipe read
-		// is ever reached it signals within microseconds; timing out means it was never reached.
+		// An ignored token would let reconciliation go on to the recipe read; an honored one aborts at the
+		// gated read. A reached recipe read signals within microseconds, so the timeout means "never reached".
 		var settleWindow = TimeSpan.FromMilliseconds(250);
 		var recipeReadReached = await Task.WhenAny(
 			s7Service.RecipeReadReached,

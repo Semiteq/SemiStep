@@ -3,19 +3,8 @@
 namespace SemiStep.Core.Recipes;
 
 /// <summary>
-/// Resolves the reference graph of mapped actions into the storage/serialization view.
-/// For every <see cref="ActionRole.Action"/> root it walks each selector column's
-/// <c>targets</c> transitively and materializes:
-/// <list type="bullet">
-/// <item>the column UNION in deterministic order (declaration order, depth-first splice at
-/// the selector site: a selector's child columns are inserted right after the selector
-/// column), deduped by key; and</item>
-/// <item>the per-column activation condition (the chain of selector values up the path that
-/// make the column active).</item>
-/// </list>
-/// The resolved primary <see cref="ActionDefinition"/>s (with the union as their
-/// <see cref="ActionDefinition.Properties"/>) are the product. Subactions are consumed only
-/// during the walk and are not part of the output.
+/// Resolves each primary action's subaction tree into its column union and per-column activation conditions;
+/// subactions are not in the output. See docs/architecture/nested-actions.md.
 /// </summary>
 public static class ActionTreeResolver
 {

@@ -1,13 +1,6 @@
 ﻿namespace SemiStep.UI.RecipeGrid;
 
-/// <summary>
-/// Pure decision for the changed-cell click-away rule: given the currently armed cell and the cell
-/// just pressed, decides which cell (if any) must lose its orange highlight and which cell becomes the
-/// new armed cell. Kept free of Avalonia event types so the branching can be unit-tested directly; the
-/// view handlers (canonical and transposed) only resolve the pressed row/column from the event and
-/// route the clear through their surface's <c>ClearChangedByClickAway</c>, which applies the
-/// still-in-grid guard and clears the row.
-/// </summary>
+/// <summary>The changed-cell click-away rule without Avalonia types; see cell-change-highlight.md.</summary>
 internal static class ChangedCellClickResolver
 {
 	internal static (

@@ -27,8 +27,10 @@ namespace SemiStep.Tests.UI.RecipeGrid;
 public sealed class ExecutionRunStateTests : IAsyncLifetime
 {
 	private const int StepCount = 6;
+	private const string RunningGlyph = "\u25BA";
+	private const string StopGlyph = "\u25A0";
 
-	// Puts the running row's number at four digits, the widest the № column is sized for.
+	// Puts the running row's number at four digits, the widest the StepNumberHeader column is sized for.
 	private const int FourDigitStepCount = 1000;
 
 	private readonly UIFixture _fixture = new();
@@ -66,7 +68,8 @@ public sealed class ExecutionRunStateTests : IAsyncLifetime
 		Push(PlcExecutionInfo.Empty with { ActualLine = StepCount });
 
 		RowStates().Should().Equal(Repeat("past", StepCount));
-		_surface.RecipeRows.Should().OnlyContain(row => !row.StepNumberText.StartsWith('■'));
+		_surface.RecipeRows.Should().OnlyContain(
+			row => !row.StepNumberText.StartsWith(StopGlyph, StringComparison.Ordinal));
 	}
 
 	[AvaloniaFact]
@@ -76,7 +79,7 @@ public sealed class ExecutionRunStateTests : IAsyncLifetime
 		Stop();
 
 		RowStates().Should().Equal([.. Repeat("past", StepCount - 1), "stop"]);
-		Row(StepCount - 1).StepNumberText.Should().StartWith("■");
+		Row(StepCount - 1).StepNumberText.Should().StartWith(StopGlyph);
 	}
 
 	[AvaloniaFact]
@@ -86,7 +89,7 @@ public sealed class ExecutionRunStateTests : IAsyncLifetime
 		Stop();
 
 		RowStates().Should().Equal("past", "past", "stop", "idle", "idle", "idle");
-		Row(2).StepNumberText.Should().Be("■ 3");
+		Row(2).StepNumberText.Should().Be($"{StopGlyph} 3");
 	}
 
 	[AvaloniaFact]
@@ -96,7 +99,8 @@ public sealed class ExecutionRunStateTests : IAsyncLifetime
 		Stop();
 
 		RowStates().Should().Equal(Repeat("idle", StepCount));
-		_surface.RecipeRows.Should().OnlyContain(row => !row.StepNumberText.StartsWith('■'));
+		_surface.RecipeRows.Should().OnlyContain(
+			row => !row.StepNumberText.StartsWith(StopGlyph, StringComparison.Ordinal));
 	}
 
 	[AvaloniaFact]
@@ -112,12 +116,12 @@ public sealed class ExecutionRunStateTests : IAsyncLifetime
 	public void Running_RowShowsRunningGlyph_AndTheGlyphMovesWithTheLine()
 	{
 		Run(1);
-		Row(1).StepNumberText.Should().Be("► 2");
+		Row(1).StepNumberText.Should().Be($"{RunningGlyph} 2");
 
 		Run(2);
 
 		Row(1).StepNumberText.Should().Be("2");
-		Row(2).StepNumberText.Should().Be("► 3");
+		Row(2).StepNumberText.Should().Be($"{RunningGlyph} 3");
 		RowStates().Should().Equal("past", "past", "running", "idle", "idle", "idle");
 	}
 
@@ -152,7 +156,8 @@ public sealed class ExecutionRunStateTests : IAsyncLifetime
 		result.IsSuccess.Should().BeTrue();
 
 		RowStates().Should().OnlyContain(state => state == "idle");
-		_surface.RecipeRows.Should().OnlyContain(row => !row.StepNumberText.StartsWith('■'));
+		_surface.RecipeRows.Should().OnlyContain(
+			row => !row.StepNumberText.StartsWith(StopGlyph, StringComparison.Ordinal));
 	}
 
 	[AvaloniaFact]
@@ -231,7 +236,7 @@ public sealed class ExecutionRunStateTests : IAsyncLifetime
 			.First(candidate => ReferenceEquals(candidate.DataContext, Row(1)));
 		var numberCell = row.GetVisualDescendants().OfType<DataGridCell>().First();
 
-		numberCell.GetVisualDescendants().OfType<TextBlock>().First().Text.Should().StartWith("►");
+		numberCell.GetVisualDescendants().OfType<TextBlock>().First().Text.Should().StartWith(RunningGlyph);
 	}
 
 	[AvaloniaFact]
@@ -247,9 +252,14 @@ public sealed class ExecutionRunStateTests : IAsyncLifetime
 		Stop();
 		var stopWidths = ColumnWidths(dataGrid);
 
-		runningWidths.Should().Equal(idleWidths, "the running glyph neither widens the № column nor moves a column");
-		stopWidths.Should().Equal(idleWidths, "the stop glyph neither widens the № column nor moves a column");
-		dataGrid.Columns[0].Width.IsAbsolute.Should().BeTrue("the № column is sized for the glyph up front");
+		runningWidths.Should().Equal(
+			idleWidths,
+			"the running glyph neither widens the StepNumberHeader column nor moves a column");
+		stopWidths.Should().Equal(
+			idleWidths,
+			"the stop glyph neither widens the StepNumberHeader column nor moves a column");
+		dataGrid.Columns[0].Width.IsAbsolute.Should().BeTrue(
+			"the StepNumberHeader column is sized for the glyph up front");
 	}
 
 	[AvaloniaFact]
@@ -259,7 +269,7 @@ public sealed class ExecutionRunStateTests : IAsyncLifetime
 
 		Run(1);
 
-		StepHeaderText(stepListBox, 1).Text.Should().StartWith("►");
+		StepHeaderText(stepListBox, 1).Text.Should().StartWith(RunningGlyph);
 	}
 
 	[AvaloniaFact]

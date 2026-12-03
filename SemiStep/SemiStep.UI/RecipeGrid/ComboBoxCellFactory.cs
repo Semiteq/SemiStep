@@ -208,10 +208,9 @@ internal sealed class ComboBoxCellFactory(ComboBoxItemsProvider comboBoxItemsPro
 		};
 	}
 
-	// FontSize explicit: the Semi ComboBox selection box does not inherit the grid font, so without it
-	// the text renders at the theme default and the chevron clips it. See docs/architecture/recipe-grid-column-sizing.md.
-	// The write-back is the pick only: the binding is OneWay, and a detached or re-entered editor selects the
-	// value its row already holds, which the row ignores.
+	// The Semi selection box does not inherit the grid font; see docs/architecture/recipe-grid-column-sizing.md.
+	// Write-back is the pick only: the binding is OneWay, and a detached or re-entered editor reselects
+	// the row's own value, which the row ignores.
 	private ComboBox CreateStyledComboBox(string columnKey)
 	{
 		var comboBox = new ComboBox

@@ -28,12 +28,9 @@ public sealed class StepInitializerTests
 	[Fact]
 	public void Create_Depth2Chain_IntermediateSelectorDefaultsToEnabling_SeedsLeafColumn()
 	{
-		// The depth-1 selector defaults to its enabling value, which activates the intermediate
-		// selector; the intermediate selector ALSO defaults to its enabling value, which activates
-		// the depth-2 leaf column. A single-pass seeding computes the active set once from the
-		// always-active columns only, so the leaf column is never reached: the intermediate
-		// selector is not yet seeded when the active set is computed. The fixpoint seeding must
-		// reach the leaf column.
+		// Both selectors default to their enabling values, so the leaf activates only once the
+		// intermediate selector is seeded. A single pass computes the active set before that
+		// and misses the leaf; the fixpoint seeding must reach it.
 		var registry = BuildRegistry();
 		var action = registry.GetAction(RootId).Value;
 

@@ -194,7 +194,7 @@ public sealed class PlcLifecycleManagerOwnershipTests
 
 		// Gate the version read so EnableSync suspends mid-await inside the handshake. Unlike the
 		// timeout sibling (ProtocolVersionReadShouldThrowCanceled), this read never throws on its own
-		// and never returns a value — it is interrupted by a genuine token cancel arriving mid-wait.
+		// and never returns a value - it is interrupted by a genuine token cancel arriving mid-wait.
 		var versionGate = new ReadGate();
 		s7Service.ProtocolVersionReadGate = versionGate;
 

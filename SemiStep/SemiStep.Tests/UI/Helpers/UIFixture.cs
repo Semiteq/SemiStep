@@ -167,7 +167,7 @@ public sealed class UIFixture(Func<CsvFileSerializer, CsvService>? createCsvServ
 		return ConnectSurfaces(CreateCanonicalSurface(), CreateTransposedSurface(), gridStyle);
 	}
 
-	/// <summary>Routes two surfaces as DI does: mark clears cross over, only the active one captures.</summary>
+	/// <summary>Routes two surfaces as DI does; its Initialize activates the configured orientation only.</summary>
 	public ActiveRecipeGridSurface ConnectSurfaces(
 		CanonicalRecipeGridSurface canonicalSurface,
 		TransposedRecipeGridSurface transposedSurface,

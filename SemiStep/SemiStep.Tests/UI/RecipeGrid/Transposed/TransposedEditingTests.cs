@@ -186,27 +186,6 @@ public sealed class TransposedEditingTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
-	public void ClickAway_ClearsChangedFlag_OnCanonicalSibling()
-	{
-		var canonicalSurface = _fixture.CreateCanonicalSurface();
-		canonicalSurface.Initialize();
-		_fixture.ConnectSurfaces(canonicalSurface, _surface);
-		var (_, stepListBox) = ShowView();
-
-		_fixture.Coordinator.ChangeStepAction(0, RecipeTestDriver.ForLoopActionId);
-		Dispatcher.UIThread.RunJobs();
-		canonicalSurface.RecipeRows[0].IsChanged(RecipeTestDriver.TaskColumn).Should().BeTrue(
-			"the action change marks seeded cells on both surfaces");
-
-		ClickCell(stepListBox, 0, RecipeTestDriver.TaskColumn);
-		ClickCell(stepListBox, 0, RecipeTestDriver.CommentColumn);
-
-		_surface.StepColumns[0].Row.IsChanged(RecipeTestDriver.TaskColumn).Should().BeFalse();
-		canonicalSurface.RecipeRows[0].IsChanged(RecipeTestDriver.TaskColumn).Should().BeFalse(
-			"a click-away acknowledgement in the transposed view must clear the canonical sibling too");
-	}
-
-	[AvaloniaFact]
 	public void CellClick_SelectsWholeColumn()
 	{
 		var (_, stepListBox) = ShowView();

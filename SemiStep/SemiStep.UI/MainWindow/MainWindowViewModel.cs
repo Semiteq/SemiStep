@@ -78,10 +78,14 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 		ToggleSyncCommand = ReactiveCommand.CreateFromTask(ExecuteToggleSyncAsync);
 		OpenStyleEditorCommand = ReactiveCommand.CreateFromTask(ExecuteOpenStyleEditorAsync);
 		ToggleToolBarCommand = ReactiveCommand.Create(ExecuteToggleToolBar);
-		ToggleOrientationCommand = ReactiveCommand.Create(recipeGrid.ToggleOrientation);
 
 		var isTakeReading = PlcTake.WhenAnyValue(x => x.IsReading);
 		var isExitSending = PlcExit.WhenAnyValue(x => x.IsSending);
+		var isBusy = isTakeReading.CombineLatest(isExitSending, (isReading, isSending) => isReading || isSending);
+
+		ToggleOrientationCommand = ReactiveCommand.Create(
+			recipeGrid.ToggleOrientation,
+			isBusy.Select(busy => !busy));
 
 		PlcLink = new PlcLinkViewModel(
 				plcUiAdapter,
@@ -92,8 +96,7 @@ public class MainWindowViewModel : ReactiveObject, IDisposable
 				scheduler)
 			.DisposeWith(_disposables);
 
-		_isBusy = isTakeReading
-			.CombineLatest(isExitSending, (isReading, isSending) => isReading || isSending)
+		_isBusy = isBusy
 			.ToProperty(this, x => x.IsBusy)
 			.DisposeWith(_disposables);
 

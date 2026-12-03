@@ -6,7 +6,7 @@
 /// new armed cell. Kept free of Avalonia event types so the branching can be unit-tested directly; the
 /// view handlers (canonical and transposed) only resolve the pressed row/column from the event and
 /// route the clear through their surface's <c>ClearChangedByClickAway</c>, which applies the
-/// still-in-grid guard and clears its own row; the router forwards the clear to the other surface.
+/// still-in-grid guard and clears the row.
 /// </summary>
 internal static class ChangedCellClickResolver
 {

@@ -68,17 +68,17 @@ public sealed class ActiveRecipeGridSurfaceTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
-	public void Initialize_FansOutToBothSurfaces()
+	public void Initialize_ActivatesOnlyTheShownSurface()
 	{
 		_router.Initialize();
 
 		_router.CanonicalSurface.StepCount.Should().Be(SeededStepCount);
-		_router.TransposedSurface.StepCount.Should().Be(SeededStepCount);
+		_router.TransposedSurface.StepCount.Should().Be(0);
 
 		_router.ToggleOrientation();
 
-		_router.StepCount.Should().Be(
-			SeededStepCount, "the newly active surface must already carry the projection");
+		_router.StepCount.Should().Be(SeededStepCount, "the flip builds the incoming surface from the session");
+		_router.CanonicalSurface.StepCount.Should().Be(0, "the flip releases the outgoing surface's rows");
 	}
 
 	[AvaloniaFact]
@@ -141,9 +141,8 @@ public sealed class ActiveRecipeGridSurfaceTests : IAsyncLifetime
 
 		_router.TransposedSurface.StepColumns[0].Row[RecipeTestDriver.StepDurationColumn] = "45";
 
-		_router.CanonicalSurface.RecipeRows[0][RecipeTestDriver.StepDurationColumn].Should().Be(45f);
-
 		_router.ToggleOrientation();
+		_router.CanonicalSurface.RecipeRows[0][RecipeTestDriver.StepDurationColumn].Should().Be(45f);
 		_router.SelectedStepIndex.Should().Be(1, "selection must survive the flip back to canonical");
 		_router.CanonicalSurface.SelectedStepIndices.Should().Equal(1);
 

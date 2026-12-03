@@ -11,8 +11,8 @@ using SemiStep.UI.RecipeGrid.Transposed;
 namespace SemiStep.UI.RecipeGrid;
 
 /// <summary>
-/// Delegating router over the two orientation surfaces and the single owner of the
-/// orientation choice. Interface consumers survive orientation flips because every
+/// Delegating router over the two orientation surfaces and the single owner of the orientation choice. Only the
+/// active surface holds rows; a flip rebuilds the incoming one. Interface consumers survive flips because every
 /// member tracks the active surface and the observables re-subscribe across swaps.
 /// </summary>
 public class ActiveRecipeGridSurface : ReactiveObject, IRecipeGridSurface
@@ -28,27 +28,13 @@ public class ActiveRecipeGridSurface : ReactiveObject, IRecipeGridSurface
 		CanonicalSurface = canonicalSurface;
 		TransposedSurface = transposedSurface;
 		_orientation = gridStyle.Orientation;
-		AssignChangeMarkCaptureOwner(_orientation);
 
-		// Each surface holds its own row per step, and an operator clear is no recipe mutation, so it is forwarded.
-		canonicalSurface.CellMarkCleared += transposedSurface.ClearCellMark;
-		transposedSurface.CellMarkCleared += canonicalSurface.ClearCellMark;
+		SelectionRequests = FromActive(surface => surface.SelectionRequests);
 
-		SelectionRequests = this
-			.WhenAnyValue(x => x.Orientation)
-			.Select(orientation => SurfaceFor(orientation).SelectionRequests)
-			.Switch();
-
-		CanDeleteStep = this
-			.WhenAnyValue(x => x.Orientation)
-			.Select(orientation => SurfaceFor(orientation).CanDeleteStep)
-			.Switch()
+		CanDeleteStep = FromActive(surface => surface.CanDeleteStep)
 			.DistinctUntilChanged();
 
-		EditorMustClose = this
-			.WhenAnyValue(x => x.Orientation)
-			.Select(orientation => SurfaceFor(orientation).EditorMustClose)
-			.Switch();
+		EditorMustClose = FromActive(surface => surface.EditorMustClose);
 
 		_isRecipeEmpty = this
 			.WhenAnyValue(x => x.Orientation)
@@ -58,8 +44,7 @@ public class ActiveRecipeGridSurface : ReactiveObject, IRecipeGridSurface
 			.Switch()
 			.ToProperty(this, x => x.IsRecipeEmpty);
 
-		HasChangedMarks = canonicalSurface.HasChangedMarks
-			.CombineLatest(transposedSurface.HasChangedMarks, (canonical, transposed) => canonical || transposed)
+		HasChangedMarks = FromActive(surface => surface.HasChangedMarks)
 			.DistinctUntilChanged();
 	}
 
@@ -92,29 +77,40 @@ public class ActiveRecipeGridSurface : ReactiveObject, IRecipeGridSurface
 
 	public int SelectedStepIndex => ActiveSurface.SelectedStepIndex;
 
-	private IRecipeGridSurface ActiveSurface => SurfaceFor(Orientation);
+	private IOrientationGridSurface ActiveSurface => SurfaceFor(Orientation);
 
+	// The view commits its open editor synchronously, so the edit and its mutation land on the outgoing rows, which
+	// then capture the marks. The selection is read before the release: the outgoing view clears it with the rows.
+	// A failed build of the incoming rows brings the outgoing surface back and rethrows to the command's reporter.
 	public void ToggleOrientation()
 	{
 		var nextOrientation = Orientation == GridOrientation.RowsAsSteps
 			? GridOrientation.ColumnsAsSteps
 			: GridOrientation.RowsAsSteps;
+		var outgoing = ActiveSurface;
+		var incoming = SurfaceFor(nextOrientation);
 
-		// Transfer before the flip so subscribers that re-attach on the orientation change
-		// observe the incoming surface with the carried-over selection already in place.
-		// The capture owner moves first too: a mutation raised inside the notification is captured by the incoming
-		// surface.
-		SurfaceFor(nextOrientation).UpdateSelection(ActiveSurface.SelectedStepIndices);
-		AssignChangeMarkCaptureOwner(nextOrientation);
+		outgoing.RequestEditorClose();
+		var selection = outgoing.SelectedStepIndices;
+		outgoing.Deactivate();
+		try
+		{
+			incoming.Activate();
+		}
+		catch (UnknownActionKeyException)
+		{
+			outgoing.Activate();
+			outgoing.UpdateSelection(selection);
+			throw;
+		}
+
+		incoming.UpdateSelection(selection);
 		Orientation = nextOrientation;
 	}
 
-	// Fans out to both surfaces: Mutated is a no-replay event, so a surface left
-	// uninitialized would stay blank until the next RecipeReplaced.
 	public void Initialize()
 	{
-		CanonicalSurface.Initialize();
-		TransposedSurface.Initialize();
+		ActiveSurface.Activate();
 	}
 
 	public void UpdateSelection(IReadOnlyList<int> stepIndices)
@@ -134,26 +130,25 @@ public class ActiveRecipeGridSurface : ReactiveObject, IRecipeGridSurface
 
 	public void ClearAllChangedMarks()
 	{
-		CanonicalSurface.ClearAllChangedMarks();
-		TransposedSurface.ClearAllChangedMarks();
+		ActiveSurface.ClearAllChangedMarks();
 	}
 
 	// The concrete surfaces are container-owned singletons; the container disposes them.
 	public void Dispose()
 	{
-		CanonicalSurface.CellMarkCleared -= TransposedSurface.ClearCellMark;
-		TransposedSurface.CellMarkCleared -= CanonicalSurface.ClearCellMark;
 		_isRecipeEmpty.Dispose();
 		GC.SuppressFinalize(this);
 	}
 
-	private void AssignChangeMarkCaptureOwner(GridOrientation activeOrientation)
+	private IObservable<T> FromActive<T>(Func<IRecipeGridSurface, IObservable<T>> select)
 	{
-		CanonicalSurface.IsChangeMarkCaptureOwner = activeOrientation == GridOrientation.RowsAsSteps;
-		TransposedSurface.IsChangeMarkCaptureOwner = activeOrientation == GridOrientation.ColumnsAsSteps;
+		return this
+			.WhenAnyValue(x => x.Orientation)
+			.Select(orientation => select(SurfaceFor(orientation)))
+			.Switch();
 	}
 
-	private IRecipeGridSurface SurfaceFor(GridOrientation orientation)
+	private IOrientationGridSurface SurfaceFor(GridOrientation orientation)
 	{
 		return orientation == GridOrientation.ColumnsAsSteps
 			? TransposedSurface

@@ -169,7 +169,7 @@ public partial class CanonicalRecipeGridView : ReactiveUserControl<CanonicalReci
 
 	// Click-away rule: a changed (orange) cell clears the moment any OTHER cell is pressed. This is
 	// not an edit, so it must run even while the grid is read-only during PLC sync, with no IsReadOnly
-	// guard. The clear routes through the surface so the sibling orientation surface clears too.
+	// guard.
 	private void OnCellPointerPressed(object? sender, DataGridCellPointerPressedEventArgs e)
 	{
 		var pressedRow = e.Row.DataContext as RecipeRowViewModel;
@@ -193,9 +193,8 @@ public partial class CanonicalRecipeGridView : ReactiveUserControl<CanonicalReci
 		RecipeGrid.Focus();
 	}
 
-	// Re-applies the surface's selection to the DataGrid. The host calls this when the view
-	// becomes active after an orientation flip: the surface received the carried-over selection
-	// while the view was flipped away, so the visual selection is stale by then.
+	// The host calls this after an orientation flip: the surface rebuilt its rows and took the carried-over selection
+	// while the view was away. Background: the rebuilt rows have no layout yet.
 	void IRecipeGridView.SyncSelectionFromSurface()
 	{
 		if (ViewModel is null)
@@ -218,6 +217,20 @@ public partial class CanonicalRecipeGridView : ReactiveUserControl<CanonicalReci
 		finally
 		{
 			_syncingSelectionFromSurface = false;
+		}
+
+		if (RecipeGrid.SelectedItem is RecipeRowViewModel selectedRow)
+		{
+			Dispatcher.UIThread.Post(() => ScrollRowIntoView(selectedRow), DispatcherPriority.Background);
+		}
+	}
+
+	// A later flip may have released the row before this posted scroll runs.
+	private void ScrollRowIntoView(RecipeRowViewModel row)
+	{
+		if (ViewModel is { } surface && surface.RecipeRows.Contains(row))
+		{
+			RecipeGrid.ScrollIntoView(row, null);
 		}
 	}
 
@@ -308,7 +321,18 @@ public partial class CanonicalRecipeGridView : ReactiveUserControl<CanonicalReci
 			return;
 		}
 
-		ViewModel.ColumnBuilder.BuildColumns(RecipeGrid, _comboEditCoordinator);
+		// The first build drops the selection the host applied before the view loaded; the surface keeps it.
+		_syncingSelectionFromSurface = true;
+		try
+		{
+			ViewModel.ColumnBuilder.BuildColumns(RecipeGrid, _comboEditCoordinator);
+		}
+		finally
+		{
+			_syncingSelectionFromSurface = false;
+		}
+
 		_columnsBuilt = true;
+		((IRecipeGridView)this).SyncSelectionFromSurface();
 	}
 }

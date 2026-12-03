@@ -102,7 +102,7 @@ public sealed class RecipeGridHostTests : IAsyncLifetime
 	}
 
 	[AvaloniaFact]
-	public void TransposedOrientation_RendersStepColumns_ProvingInitializeFanOut()
+	public void TransposedOrientation_RendersStepColumns_BuiltByTheFlip()
 	{
 		var host = ShowHost();
 
@@ -259,6 +259,31 @@ public sealed class RecipeGridHostTests : IAsyncLifetime
 		comboBox.IsDropDownOpen.Should().BeFalse("the lock closes the open list after any number of flips");
 	}
 
+	[AvaloniaTheory]
+	[Trait("Area", "ComboOpen")]
+	[InlineData(0)]
+	[InlineData(1)]
+	public void FlipWithAComboListDroppedDown_ClosesItAndKeepsTheCommittedValue(int flipCount)
+	{
+		var host = ShowHost();
+		FlipOrientation(flipCount);
+		_fixture.Coordinator.ChangeStepAction(1, RecipeTestDriver.ForLoopActionId).IsSuccess.Should().BeTrue();
+		Dispatcher.UIThread.RunJobs();
+		var comboBox = OpenActionList(host, stepIndex: 1);
+
+		_router.ToggleOrientation();
+		Dispatcher.UIThread.RunJobs();
+
+		comboBox.IsDropDownOpen.Should().BeFalse("the flip closes the open list");
+		_fixture.Coordinator.CurrentRecipe.Steps[1].ActionKey.Should().Be(RecipeTestDriver.ForLoopActionId);
+		var incomingRow = flipCount == 0
+			? _router.TransposedSurface.StepColumns[1].Row
+			: _router.CanonicalSurface.RecipeRows[1];
+		incomingRow.CurrentStep.ActionKey.Should().Be(RecipeTestDriver.ForLoopActionId);
+		_fixture.MessagePanel.Entries.Should().NotContain(entry => entry.IsError);
+		host.IsEditing.Should().BeFalse();
+	}
+
 	[AvaloniaFact]
 	public void ContextMenu_OnWrappingPanel_OpensOnRightClickOverGridRow()
 	{
@@ -321,6 +346,26 @@ public sealed class RecipeGridHostTests : IAsyncLifetime
 		var column = dataGrid.Columns.Single(c => Equals(c.Tag, ActionColumnKey));
 
 		return (LazyComboCellPresenter)column.GetCellContent(_router.CanonicalSurface.RecipeRows[rowIndex]);
+	}
+
+	private ComboBox OpenActionList(RecipeGridHost host, int stepIndex)
+	{
+		ComboBox comboBox;
+		if (host.Content is TransposedRecipeGridView)
+		{
+			var stepListBox = host.GetVisualDescendants().OfType<ListBox>().Single();
+			Click(TransposedActionCell(stepListBox, stepIndex));
+			comboBox = stepListBox.GetVisualDescendants().OfType<ComboBox>().Single();
+		}
+		else
+		{
+			var presenter = CanonicalActionCell(FindDataGrid(host), stepIndex);
+			Click(presenter);
+			comboBox = (ComboBox)presenter.Editor!;
+		}
+
+		comboBox.IsDropDownOpen.Should().BeTrue("precondition: the press opens the list");
+		return comboBox;
 	}
 
 	private static Border TransposedActionCell(ListBox stepListBox, int columnIndex)

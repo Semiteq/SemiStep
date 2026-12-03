@@ -23,7 +23,7 @@ using SemiStep.UI.MessageService;
 
 namespace SemiStep.UI.RecipeGrid;
 
-public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGridSurface
+public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IOrientationGridSurface
 	where TItem : class, IDisposable
 {
 	private readonly ObservableAsPropertyHelper<bool> _isReadOnly;
@@ -31,6 +31,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 	private readonly ChangeMarkHistory _changeMarkHistory;
 	private readonly RecipeCoordinator _coordinator;
 	private readonly CompositeDisposable _disposables = [];
+	private readonly SerialDisposable _activation = new();
 	private readonly RecipeRunStateHolder _runStateHolder;
 	private readonly RunStatePainter _runStatePainter;
 	private readonly RunningStepFollower _runningStepFollower;
@@ -39,6 +40,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 	private readonly ILogger _logger;
 	private readonly MessagePanelViewModel _messagePanel;
 	private readonly Subject<int?> _selectionRequests = new();
+	private readonly Subject<Unit> _editorCloseRequests = new();
 	private Recipe _shownRecipe = Recipe.Empty;
 
 	protected RecipeGridSurfaceBase(
@@ -89,22 +91,16 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 			.WhenAnyValue(x => x.IsReadOnly)
 			.Skip(1)
 			.Where(readOnly => readOnly)
-			.Select(_ => Unit.Default);
+			.Select(_ => Unit.Default)
+			.Merge(_editorCloseRequests);
 
-		SubscribeToRunState(runStateHolder);
-
-		coordinator.Mutated += OnMutation;
-		Disposable.Create(() => coordinator.Mutated -= OnMutation)
-			.DisposeWith(_disposables);
+		_activation.DisposeWith(_disposables);
 	}
-
-	/// <summary>Step index and column key of a mark an operator action cleared on this surface's row.</summary>
-	internal event Action<int, string>? CellMarkCleared;
 
 	public IObservable<Unit> EditorMustClose { get; }
 
-	/// <summary>True when this surface writes the shared history; the router sets it on the active one.</summary>
-	internal bool IsChangeMarkCaptureOwner { get; set; } = true;
+	/// <summary>True from <see cref="Activate"/> to <see cref="Deactivate"/>: the rows are built and current.</summary>
+	private bool IsActive => _activation.Disposable is not null;
 
 	protected ObservableCollection<TItem> Items { get; }
 
@@ -147,7 +143,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 	protected abstract RecipeRowViewModel RowOf(TItem item);
 
 	// Each handler runs inside the holder's emission, also inside RecipeCoordinator.Mutated, so none may throw out.
-	private void SubscribeToRunState(RecipeRunStateHolder runStateHolder)
+	private void SubscribeToRunState(RecipeRunStateHolder runStateHolder, CompositeDisposable activation)
 	{
 		var context = new LocalizedText(nameof(Resources.ExecutionStateUpdateFailed));
 		var highlightGuard = new FaultStreakGuard(_messagePanel, _logger, context);
@@ -159,13 +155,13 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 			.Subscribe(
 				state => highlightGuard.Run(() => _runStatePainter.PaintChange(state)),
 				exception => ReportAndLog(context, exception))
-			.DisposeWith(_disposables);
+			.DisposeWith(activation);
 
 		runStateHolder.States
 			.Subscribe(
 				state => followGuard.Run(() => _runningStepFollower.OnRunStateChanged(state)),
 				exception => ReportAndLog(context, exception))
-			.DisposeWith(_disposables);
+			.DisposeWith(activation);
 
 		runStateHolder.States
 			.Select(state => state.LoopExecution)
@@ -173,13 +169,13 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 			.Subscribe(
 				_ => loopPassGuard.Run(_rowAnnotationRefresher.RefreshLoopPasses),
 				exception => ReportAndLog(context, exception))
-			.DisposeWith(_disposables);
+			.DisposeWith(activation);
 
 		runStateHolder.RunStarts
 			.Subscribe(
 				_ => runStartGuard.Run(ClearAllChangedMarks),
 				exception => ReportAndLog(context, exception))
-			.DisposeWith(_disposables);
+			.DisposeWith(activation);
 	}
 
 	private void ReportAndLog(LocalizedText context, Exception exception)
@@ -207,15 +203,66 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 		GC.SuppressFinalize(this);
 	}
 
+	/// <summary>A surface built without the router is shown on its own, so initializing it activates it.</summary>
 	public void Initialize()
 	{
+		Activate();
+	}
+
+	public void Activate()
+	{
+		Deactivate();
+
 		_shownRecipe = _coordinator.CurrentRecipe;
-		FullRebuild(_shownRecipe);
+		try
+		{
+			FullRebuild(_shownRecipe);
+		}
+		catch (UnknownActionKeyException)
+		{
+			ReleaseRows();
+			throw;
+		}
+
+		_changeMarkHistory.Restore(_shownRecipe, ShownRows());
 		_runStatePainter.PaintAll(_runStateHolder.State);
 
 		// Run the start-time tail from 0 to seed the baseline; a later mutation refreshes only from its own index.
 		_rowAnnotationRefresher.Refresh(startTimesFromIndex: 0);
 		IsRecipeEmpty = Items.Count == 0;
+
+		// Subscribed after the paint: the holder's current-state replay then finds the rows already painted.
+		var activation = new CompositeDisposable();
+		SubscribeToRunState(_runStateHolder, activation);
+		_coordinator.Mutated += OnMutation;
+		Disposable.Create(() => _coordinator.Mutated -= OnMutation)
+			.DisposeWith(activation);
+		_activation.Disposable = activation;
+	}
+
+	// IsRecipeEmpty keeps its value: the router still reads this surface until it publishes the new orientation.
+	public void Deactivate()
+	{
+		if (!IsActive)
+		{
+			return;
+		}
+
+		_changeMarkHistory.Capture(_shownRecipe, ShownRows());
+		_activation.Disposable = null;
+		ReleaseRows();
+	}
+
+	private void ReleaseRows()
+	{
+		DisposeAllItems();
+		Items.Clear();
+		_shownRecipe = Recipe.Empty;
+	}
+
+	public void RequestEditorClose()
+	{
+		_editorCloseRequests.OnNext(Unit.Default);
 	}
 
 	public void OnMutation(MutationSignal signal)
@@ -230,19 +277,20 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 			signal.GetType().Name,
 			recipe.StepCount);
 
-		// Two signals queued off the UI thread both find the final recipe; touching the history on the second
-		// would let a non-owner restore an entry before the owner captures.
+		// Two signals queued off the UI thread both find the final recipe; the second must not capture or restore the
+		// rows the first one already moved to that recipe.
 		var isShownRecipe = ReferenceEquals(recipe, _shownRecipe);
 
 		// The rows still show the outgoing state here; Core already holds the incoming recipe.
-		if (IsChangeMarkCaptureOwner && !isShownRecipe)
+		if (!isShownRecipe)
 		{
 			_changeMarkHistory.Capture(_shownRecipe, ShownRows());
 		}
 
 		_shownRecipe = recipe;
 
-		// Catch here so the throw doesn't break the multicast Mutated to the other handlers.
+		// The surface subscribes at each activation, so it is the last Mutated handler; the catch reports the failure to
+		// the message panel instead of letting RaiseMutatedSafely log it unseen.
 		try
 		{
 			switch (signal)
@@ -400,25 +448,19 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 		{
 			if (ReferenceEquals(RowOf(Items[i]), row))
 			{
-				ClearCellMarkAndNotify(i, columnKey);
+				ClearCellMark(i, columnKey);
 				return;
 			}
 		}
 	}
 
-	/// <summary>Clears one cell's mark on this surface's row only; raises no <see cref="CellMarkCleared"/>.</summary>
-	internal void ClearCellMark(int stepIndex, string columnKey)
+	// By index: the mutation the edit raised may have replaced the edited item.
+	private void ClearCellMark(int stepIndex, string columnKey)
 	{
 		if (stepIndex >= 0 && stepIndex < Items.Count)
 		{
 			RowOf(Items[stepIndex]).ClearChanged(columnKey);
 		}
-	}
-
-	private void ClearCellMarkAndNotify(int stepIndex, string columnKey)
-	{
-		ClearCellMark(stepIndex, columnKey);
-		CellMarkCleared?.Invoke(stepIndex, columnKey);
 	}
 
 	private void OnCellValueChanged(TItem item, string columnKey, string? value)
@@ -449,7 +491,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 			return;
 		}
 
-		ClearCellMarkAndNotify(stepIndex, columnKey);
+		ClearCellMark(stepIndex, columnKey);
 	}
 
 	private void OnSelectorValueChanged(TItem item, SelectorEdit selectorEdit)
@@ -481,7 +523,7 @@ public abstract class RecipeGridSurfaceBase<TItem> : ReactiveObject, IRecipeGrid
 		}
 
 		RowOf(item).RecomputeInapplicableColumns();
-		ClearCellMarkAndNotify(stepIndex, selectorEdit.SelectorKey);
+		ClearCellMark(stepIndex, selectorEdit.SelectorKey);
 	}
 
 	private void OnActionChanged(TItem item, int newActionId)

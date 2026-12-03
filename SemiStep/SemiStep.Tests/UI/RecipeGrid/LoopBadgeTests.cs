@@ -177,6 +177,28 @@ public sealed class LoopBadgeTests : IAsyncLifetime
 			.Should().Equal(["(2/5)"]);
 	}
 
+	[AvaloniaTheory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void FlipDuringARun_ShowsThePillsInTheIncomingOrientation(bool startTransposed)
+	{
+		var router = _fixture.CreateActiveSurface();
+		router.Initialize();
+		if (startTransposed)
+		{
+			router.ToggleOrientation();
+		}
+
+		Push(Running(line: 3, depth1: 2, depth2: 2));
+
+		router.ToggleOrientation();
+
+		var rows = startTransposed
+			? [.. router.CanonicalSurface.RecipeRows]
+			: router.TransposedSurface.StepColumns.Select(column => column.Row).ToList();
+		rows.Select(row => row.LoopPassText).Should().Equal(["(2/3)", null, "(2/5)", null, null, null, null]);
+	}
+
 	private static PlcExecutionInfo Running(int line, int depth1, int depth2)
 	{
 		return new PlcExecutionInfo(

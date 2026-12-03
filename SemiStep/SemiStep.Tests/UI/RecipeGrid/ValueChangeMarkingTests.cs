@@ -8,7 +8,6 @@ using SemiStep.Core.Recipes;
 using SemiStep.Tests.Core.Helpers;
 using SemiStep.Tests.UI.Helpers;
 using SemiStep.UI.RecipeGrid;
-using SemiStep.UI.RecipeGrid.Transposed;
 
 using Xunit;
 
@@ -27,14 +26,13 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 	private const string ManualValue = "1";
 
 	private readonly UIFixture _fixture = new();
-	private CanonicalRecipeGridSurface _canonical = null!;
-	private TransposedRecipeGridSurface _transposed = null!;
+	private ActiveRecipeGridSurface _grid = null!;
 
 	public async ValueTask InitializeAsync()
 	{
 		await _fixture.InitializeAsync();
 		_fixture.Coordinator.NewRecipe();
-		(_canonical, _transposed) = CreateSurfaces(_fixture);
+		_grid = CreateGrid(_fixture);
 	}
 
 	public ValueTask DisposeAsync()
@@ -52,9 +50,9 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 
 		_fixture.Coordinator.CurrentRecipe.Steps[0].Properties[new PropertyId(RecipeTestDriver.CommentColumn)]
 			.AsString().Should().BeEmpty();
-		foreach (var row in BothRows(0))
+		foreach (var marks in MarksInBothOrientations(_grid, 0))
 		{
-			row.ChangedColumns.Should().BeEquivalentTo([RecipeTestDriver.CommentColumn, RecipeTestDriver.TaskColumn]);
+			marks.Should().BeEquivalentTo([RecipeTestDriver.CommentColumn, RecipeTestDriver.TaskColumn]);
 		}
 	}
 
@@ -65,10 +63,10 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 
 		_fixture.Coordinator.ChangeStepAction(0, RecipeTestDriver.ForLoopActionId);
 
-		foreach (var row in BothRows(0))
+		foreach (var marks in MarksInBothOrientations(_grid, 0))
 		{
-			row.ChangedColumns.Should().NotContain(RecipeTestDriver.CommentColumn);
-			row.ChangedColumns.Should().NotContain(RecipeTestDriver.StepDurationColumn, "the new action drops the key");
+			marks.Should().NotContain(RecipeTestDriver.CommentColumn);
+			marks.Should().NotContain(RecipeTestDriver.StepDurationColumn, "the new action drops the key");
 		}
 	}
 
@@ -80,9 +78,9 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 
 		_fixture.Coordinator.ChangeStepAction(0, RecipeTestDriver.WithGroupActionId);
 
-		foreach (var row in BothRows(0))
+		foreach (var marks in MarksInBothOrientations(_grid, 0))
 		{
-			row.ChangedColumns.Should().BeEquivalentTo([RecipeTestDriver.StepDurationColumn, RecipeTestDriver.TargetColumn]);
+			marks.Should().BeEquivalentTo([RecipeTestDriver.StepDurationColumn, RecipeTestDriver.TargetColumn]);
 		}
 	}
 
@@ -93,9 +91,9 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 
 		_fixture.Coordinator.ChangeStepAction(0, RecipeTestDriver.WithGroupActionId);
 
-		foreach (var row in BothRows(0))
+		foreach (var marks in MarksInBothOrientations(_grid, 0))
 		{
-			row.ChangedColumns.Should().BeEquivalentTo([RecipeTestDriver.TargetColumn]);
+			marks.Should().BeEquivalentTo([RecipeTestDriver.TargetColumn]);
 		}
 	}
 
@@ -106,9 +104,9 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 
 		_fixture.Coordinator.ChangeStepAction(0, RecipeTestDriver.ForLoopActionId);
 
-		foreach (var row in BothRows(0))
+		foreach (var marks in MarksInBothOrientations(_grid, 0))
 		{
-			row.ChangedColumns.Should().BeEquivalentTo([RecipeTestDriver.TaskColumn]);
+			marks.Should().BeEquivalentTo([RecipeTestDriver.TaskColumn]);
 		}
 	}
 
@@ -119,13 +117,12 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 		_fixture.Coordinator.UpdateStepProperty(0, RecipeTestDriver.CommentColumn, "abc");
 		_fixture.Coordinator.ChangeStepAction(0, RecipeTestDriver.ForLoopActionId);
 		var hasMarks = false;
-		using var subscription = _canonical.HasChangedMarks.Subscribe(value => hasMarks = value);
+		using var subscription = _grid.HasChangedMarks.Subscribe(value => hasMarks = value);
 		hasMarks.Should().BeTrue("precondition: the action change left marks");
 
-		_canonical.ClearAllChangedMarks();
-		_transposed.ClearAllChangedMarks();
+		_grid.ClearAllChangedMarks();
 
-		BothRows(0).Should().OnlyContain(row => row.ChangedColumns.Count == 0);
+		MarksInBothOrientations(_grid, 0).Should().OnlyContain(marks => marks.Count == 0);
 		hasMarks.Should().BeFalse();
 	}
 
@@ -136,15 +133,15 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 		await nested.InitializeAsync(NestedConfig);
 		try
 		{
-			var (canonical, transposed) = CreateSurfaces(nested);
+			var grid = CreateGrid(nested);
 			nested.Coordinator.AppendStep(BranchingActionId);
-			canonical.RecipeRows[0].SetPropertyValue(RecipeTestDriver.CommentColumn, "note");
+			grid.CanonicalSurface.RecipeRows[0].SetPropertyValue(RecipeTestDriver.CommentColumn, "note");
 
-			canonical.RecipeRows[0].SetPropertyValue(SelectorColumn, ManualValue);
+			grid.CanonicalSurface.RecipeRows[0].SetPropertyValue(SelectorColumn, ManualValue);
 
-			foreach (var row in new[] { canonical.RecipeRows[0], transposed.StepColumns[0].Row })
+			foreach (var marks in MarksInBothOrientations(grid, 0))
 			{
-				row.ChangedColumns.Should().BeEquivalentTo([SubValueColumn, SubNoDefaultColumn]);
+				marks.Should().BeEquivalentTo([SubValueColumn, SubNoDefaultColumn]);
 			}
 		}
 		finally
@@ -167,15 +164,15 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 					.Add(new PropertyId(RecipeTestDriver.CommentColumn), PropertyValue.FromString(string.Empty))
 					.Add(new PropertyId(SubValueColumn), PropertyValue.FromFloat(99f)));
 			nested.Session.LoadAsCurrentValidated(Recipe.Empty.AppendStep(loaded)).IsSuccess.Should().BeTrue();
-			var (canonical, transposed) = CreateSurfaces(nested);
+			var grid = CreateGrid(nested);
 
-			canonical.RecipeRows[0].SetPropertyValue(SelectorColumn, ManualValue);
+			grid.CanonicalSurface.RecipeRows[0].SetPropertyValue(SelectorColumn, ManualValue);
 
 			nested.Coordinator.CurrentRecipe.Steps[0].Properties[new PropertyId(SubValueColumn)]
 				.AsFloat().Should().Be(50f, "precondition: the selector change reseeds the hidden value");
-			foreach (var row in new[] { canonical.RecipeRows[0], transposed.StepColumns[0].Row })
+			foreach (var marks in MarksInBothOrientations(grid, 0))
 			{
-				row.ChangedColumns.Should().BeEquivalentTo([SubValueColumn, SubNoDefaultColumn]);
+				marks.Should().BeEquivalentTo([SubValueColumn, SubNoDefaultColumn]);
 			}
 		}
 		finally
@@ -196,15 +193,15 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 				ImmutableDictionary<PropertyId, PropertyValue>.Empty
 					.Add(new PropertyId(RecipeTestDriver.CommentColumn), PropertyValue.FromString("note")));
 			nested.Session.LoadAsCurrentValidated(Recipe.Empty.AppendStep(csvStep)).IsSuccess.Should().BeTrue();
-			var (canonical, transposed) = CreateSurfaces(nested);
+			var grid = CreateGrid(nested);
 
-			canonical.RecipeRows[0].SetPropertyValue(SelectorColumn, ManualValue);
+			grid.CanonicalSurface.RecipeRows[0].SetPropertyValue(SelectorColumn, ManualValue);
 
 			nested.Coordinator.CurrentRecipe.Steps[0].Properties[new PropertyId(SelectorColumn)]
 				.AsInt().Should().Be(1, "precondition: the operator set the selector");
-			foreach (var row in new[] { canonical.RecipeRows[0], transposed.StepColumns[0].Row })
+			foreach (var marks in MarksInBothOrientations(grid, 0))
 			{
-				row.ChangedColumns.Should().BeEquivalentTo([SubValueColumn, SubNoDefaultColumn]);
+				marks.Should().BeEquivalentTo([SubValueColumn, SubNoDefaultColumn]);
 			}
 		}
 		finally
@@ -217,7 +214,7 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 	public void MirroredUpdate_AddingAnEmptyStringKey_DoesNotMarkIt()
 	{
 		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
-		var row = _canonical.RecipeRows[0];
+		var row = _grid.CanonicalSurface.RecipeRows[0];
 		var withoutComment = WithoutComment(row.CurrentStep);
 		row.UpdateStep(withoutComment);
 
@@ -232,7 +229,7 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 	public void MirroredUpdate_AddingANonEmptyKey_MarksIt()
 	{
 		_fixture.Coordinator.AppendStep(RecipeTestDriver.WaitActionId);
-		var row = _canonical.RecipeRows[0];
+		var row = _grid.CanonicalSurface.RecipeRows[0];
 		var withoutComment = WithoutComment(row.CurrentStep);
 		row.UpdateStep(withoutComment);
 
@@ -248,25 +245,21 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 	{
 		InsertCsvStepWithoutComment();
 
-		_canonical.RecipeRows[0].SetPropertyValue(RecipeTestDriver.CommentColumn, "first note");
+		_grid.CanonicalSurface.RecipeRows[0].SetPropertyValue(RecipeTestDriver.CommentColumn, "first note");
 
 		_fixture.Coordinator.CurrentRecipe.Steps[0].Properties[new PropertyId(RecipeTestDriver.CommentColumn)]
 			.AsString().Should().Be("first note");
-		foreach (var row in BothRows(0))
+		foreach (var marks in MarksInBothOrientations(_grid, 0))
 		{
-			row.ChangedColumns.Should().NotContain(RecipeTestDriver.CommentColumn, "an operator value is an edit");
+			marks.Should().NotContain(RecipeTestDriver.CommentColumn, "an operator value is an edit");
 		}
 	}
 
-	private static (CanonicalRecipeGridSurface Canonical, TransposedRecipeGridSurface Transposed) CreateSurfaces(
-		UIFixture fixture)
+	private static ActiveRecipeGridSurface CreateGrid(UIFixture fixture)
 	{
-		var canonical = fixture.CreateCanonicalSurface();
-		canonical.Initialize();
-		var transposed = fixture.CreateTransposedSurface();
-		transposed.Initialize();
-		fixture.ConnectSurfaces(canonical, transposed);
-		return (canonical, transposed);
+		var grid = fixture.CreateActiveSurface();
+		grid.Initialize();
+		return grid;
 	}
 
 	private void InsertCsvStepWithoutComment()
@@ -279,9 +272,14 @@ public sealed class ValueChangeMarkingTests : IAsyncLifetime
 			.Should().NotContainKey(new PropertyId(RecipeTestDriver.CommentColumn), "precondition: a CSV blank cell has no key");
 	}
 
-	private IEnumerable<RecipeRowViewModel> BothRows(int stepIndex)
+	// The marks the shown orientation has, then the marks the flip carries to the other one.
+	private static List<IReadOnlySet<string>> MarksInBothOrientations(ActiveRecipeGridSurface grid, int stepIndex)
 	{
-		return [_canonical.RecipeRows[stepIndex], _transposed.StepColumns[stepIndex].Row];
+		var canonicalMarks = grid.CanonicalSurface.RecipeRows[stepIndex].ChangedColumns;
+		grid.ToggleOrientation();
+		var transposedMarks = grid.TransposedSurface.StepColumns[stepIndex].Row.ChangedColumns;
+		grid.ToggleOrientation();
+		return [canonicalMarks, transposedMarks];
 	}
 
 	private static Step WithoutComment(Step step)

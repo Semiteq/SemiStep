@@ -394,6 +394,9 @@
   <data name="ErrorColumnNotFound" xml:space="preserve">
     <value>Столбец «{0}» не найден</value>
   </data>
+  <data name="ErrorColumnNotActive" xml:space="preserve">
+    <value>Столбец «{0}» недоступен для действия «{1}»</value>
+  </data>
   <data name="ErrorGroupNotFound" xml:space="preserve">
     <value>Группа «{0}» не найдена</value>
   </data>

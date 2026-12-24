@@ -1,0 +1,65 @@
+action:
+  column_type: action_combo_box
+  ui:
+    ui_name: "Action"
+  business_logic:
+    property_type_id: enum
+    read_only: false
+    save_to_csv: true
+
+pressure_source:
+  column_type: action_target_combo_box
+  ui:
+    ui_name: "Pressure source"
+  business_logic:
+    property_type_id: enum
+    group_name: pressure_source
+    read_only: false
+    save_to_csv: true
+
+pressure_value:
+  column_type: property_field
+  ui:
+    ui_name: "Pressure"
+  business_logic:
+    property_type_id: percent
+    read_only: false
+    save_to_csv: true
+
+outer_mode:
+  column_type: action_target_combo_box
+  ui:
+    ui_name: "Outer mode"
+  business_logic:
+    property_type_id: enum
+    group_name: outer_mode
+    read_only: false
+    save_to_csv: true
+
+inner_mode:
+  column_type: action_target_combo_box
+  ui:
+    ui_name: "Inner mode"
+  business_logic:
+    property_type_id: enum
+    group_name: inner_mode
+    read_only: false
+    save_to_csv: true
+
+deep_value:
+  column_type: property_field
+  ui:
+    ui_name: "Deep value"
+  business_logic:
+    property_type_id: percent
+    read_only: false
+    save_to_csv: true
+
+deep_only:
+  column_type: property_field
+  ui:
+    ui_name: "Deep only"
+  business_logic:
+    property_type_id: pressure_pa
+    read_only: false
+    save_to_csv: true

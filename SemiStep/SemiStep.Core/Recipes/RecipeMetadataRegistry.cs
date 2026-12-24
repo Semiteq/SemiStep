@@ -21,7 +21,7 @@ public sealed class RecipeMetadataRegistry
 
 	public RecipeMetadataRegistry(AppConfiguration config)
 	{
-		var resolvedActions = ResolvePrimaryActions([.. config.Actions.Values]);
+		var resolvedActions = ResolvePrimaryActions([.. config.Actions.Values], config.Properties);
 
 		_actionsById = [];
 		_actionsByName = [with(StringComparer.OrdinalIgnoreCase)];
@@ -58,9 +58,10 @@ public sealed class RecipeMetadataRegistry
 
 	/// <summary>Keeps only resolved primary actions; a resolver failure throws at construction.</summary>
 	private static IReadOnlyList<ActionDefinition> ResolvePrimaryActions(
-		IReadOnlyCollection<ActionDefinition> rawActions)
+		IReadOnlyCollection<ActionDefinition> rawActions,
+		IReadOnlyDictionary<string, PropertyTypeDefinition> properties)
 	{
-		var resolveResult = ActionTreeResolver.Resolve(rawActions);
+		var resolveResult = ActionTreeResolver.Resolve(rawActions, properties);
 		return resolveResult.IsFailed
 			? throw new InvalidOperationException(
 				"RecipeMetadataRegistry: failed to resolve the action reference graph: "

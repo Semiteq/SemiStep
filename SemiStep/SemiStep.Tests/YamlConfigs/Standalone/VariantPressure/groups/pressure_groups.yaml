@@ -1,0 +1,11 @@
+pressure_source:
+  1: "Position pressure"
+  2: "Sensor pressure"
+
+outer_mode:
+  1: "Outer branch one"
+  2: "Outer branch two"
+
+inner_mode:
+  1: "Inner branch one"
+  2: "Inner branch two"

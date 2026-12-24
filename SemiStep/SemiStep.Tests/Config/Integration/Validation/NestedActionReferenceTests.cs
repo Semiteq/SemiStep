@@ -1,5 +1,6 @@
 ﻿using AwesomeAssertions;
 
+using SemiStep.Core.Configuration.Facade;
 using SemiStep.Core.Configuration.Loaders;
 using SemiStep.Tests.Config.Helpers;
 
@@ -72,6 +73,29 @@ public sealed class NestedActionReferenceTests
 		result.Errors.Should().Contain(e =>
 			e.Message.Contains("more than one selector condition", StringComparison.OrdinalIgnoreCase)
 			&& e.Message.Contains("sub_value", StringComparison.OrdinalIgnoreCase));
+	}
+
+	[Fact]
+	public async Task OutOfGroupTargetSelectorValue_FailsWithClearMessage()
+	{
+		using var tempDir = TestDataCopier.PrepareStandaloneCase("NestedActionsValid");
+		TestDataCopier.WriteYaml(tempDir, "actions/extra.yaml",
+			"400:\n"
+			+ "  ui_name: \"Extra\"\n"
+			+ "  role: action\n"
+			+ "  deploy_duration: longlasting\n"
+			+ "  columns:\n"
+			+ "    - key: branch_sel\n"
+			+ "      group_name: match_mode\n"
+			+ "      property_type_id: enum\n"
+			+ "      targets: { 5: 3001 }\n");
+
+		var result = await ConfigFacade.LoadAndValidateAsync(tempDir.Path);
+
+		result.IsFailed.Should().BeTrue();
+		result.Errors.Should().Contain(e =>
+			e.Message.Contains("branch_sel", StringComparison.OrdinalIgnoreCase)
+			&& e.Message.Contains('5'));
 	}
 
 	[Fact]

@@ -6,4 +6,5 @@ public sealed record ActionPropertyDefinition(
 	string PropertyTypeId,
 	string? DefaultValue,
 	IReadOnlyDictionary<int, int>? Targets = null,
-	IReadOnlyList<ActivationCondition>? Activation = null);
+	IReadOnlyList<ActivationCondition>? Activation = null,
+	IReadOnlyList<ActionPropertyVariant>? BranchVariants = null);

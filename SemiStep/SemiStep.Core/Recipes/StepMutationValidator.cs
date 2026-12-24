@@ -30,7 +30,7 @@ internal sealed class StepMutationValidator(RecipeMetadataRegistry recipeMetadat
 			: _recipeMetadataRegistry.GetAction(recipe.Steps[stepIndex].ActionKey);
 	}
 
-	public Result<PropertyValue> ParseColumnValue(ActionDefinition action, string columnKey, string value)
+	public Result<PropertyValue> ParseColumnValue(ActionDefinition action, Step step, string columnKey, string value)
 	{
 		var actionPropertyResult = action.FindProperty(columnKey);
 		if (actionPropertyResult.IsFailed)
@@ -39,8 +39,20 @@ internal sealed class StepMutationValidator(RecipeMetadataRegistry recipeMetadat
 		}
 
 		var actionProperty = actionPropertyResult.Value;
+		var propertyTypeId = actionProperty.PropertyTypeId;
 
-		var propertyDefinitionResult = _recipeMetadataRegistry.GetProperty(actionProperty.PropertyTypeId);
+		if (actionProperty.BranchVariants is { Count: > 0 })
+		{
+			var effective = EffectiveActionPropertyResolver.Resolve(actionProperty, step.Properties);
+			if (!effective.IsActive)
+			{
+				return Result.Fail<PropertyValue>(new ColumnNotActiveError(columnKey, action.UiName));
+			}
+
+			propertyTypeId = effective.PropertyTypeId;
+		}
+
+		var propertyDefinitionResult = _recipeMetadataRegistry.GetProperty(propertyTypeId);
 		if (propertyDefinitionResult.IsFailed)
 		{
 			return propertyDefinitionResult.ToResult<PropertyValue>();

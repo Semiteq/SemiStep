@@ -9,7 +9,7 @@ using SemiStep.Core.Recipes.Import.Errors;
 
 namespace SemiStep.Core.Recipes.Import;
 
-public sealed class CsvRowConverter(AppConfiguration config)
+public sealed class CsvRowConverter(RecipeMetadataRegistry recipeMetadataRegistry, AppConfiguration config)
 {
 	private const char Separator = ';';
 	private const string ActionColumnKey = StepValueParser.ActionColumnKey;
@@ -41,16 +41,31 @@ public sealed class CsvRowConverter(AppConfiguration config)
 			return Result.Fail(new ActionValueNotIntegerError(rawAction));
 		}
 
-		if (!config.Actions.TryGetValue(actionKey, out var actionDef))
+		var actionResult = recipeMetadataRegistry.GetAction(actionKey);
+		if (actionResult.IsFailed)
 		{
 			return Result.Fail(new ActionByIdNotFoundError(actionKey));
 		}
 
-		var actionPropertyKeys = actionDef.Properties
-			.Select(p => p.Key)
-			.ToHashSet(StringComparer.OrdinalIgnoreCase);
-
+		var actionDef = actionResult.Value;
 		var errors = new List<IError>();
+		var candidateStep = new Step(actionKey, ParseFields(actionDef, rawFields, errors));
+
+		if (errors.Count > 0)
+		{
+			return Result.Fail(errors);
+		}
+
+		ValidateVariantRanges(actionDef, candidateStep, errors);
+		return errors.Count > 0 ? Result.Fail(errors) : Result.Ok(candidateStep);
+	}
+
+	private ImmutableDictionary<PropertyId, PropertyValue> ParseFields(
+		ActionDefinition actionDef,
+		string[] rawFields,
+		List<IError> errors)
+	{
+		var slotsByKey = actionDef.Properties.ToDictionary(p => p.Key, StringComparer.OrdinalIgnoreCase);
 		var properties = ImmutableDictionary.CreateBuilder<PropertyId, PropertyValue>();
 
 		for (var i = 0; i < _columnOrder.Count && i < rawFields.Length; i++)
@@ -62,22 +77,10 @@ public sealed class CsvRowConverter(AppConfiguration config)
 			}
 
 			var rawValue = rawFields[i].Trim();
-			if (string.IsNullOrWhiteSpace(rawValue))
-			{
-				continue;
-			}
-
-			if (!actionPropertyKeys.Contains(columnKey))
-			{
-				continue;
-			}
-
-			if (!config.Columns.TryGetValue(columnKey, out var columnDef))
-			{
-				continue;
-			}
-
-			if (!config.Properties.TryGetValue(columnDef.PropertyTypeId, out var propertyTypeDef))
+			if (string.IsNullOrWhiteSpace(rawValue)
+				|| !slotsByKey.TryGetValue(columnKey, out var slot)
+				|| !config.Columns.TryGetValue(columnKey, out var columnDef)
+				|| !config.Properties.TryGetValue(columnDef.PropertyTypeId, out var propertyTypeDef))
 			{
 				continue;
 			}
@@ -85,28 +88,70 @@ public sealed class CsvRowConverter(AppConfiguration config)
 			var parseResult = PropertyParser.Parse(rawValue, propertyTypeDef);
 			if (parseResult.IsFailed)
 			{
-				foreach (var e in parseResult.Errors)
-				{
-					errors.Add(new AtColumnError(columnKey, e));
-				}
-
+				AddColumnErrors(columnKey, parseResult.Errors, errors);
 				continue;
 			}
 
-			var validationResult = PropertyValidator.Validate(propertyTypeDef, parseResult.Value.Value);
-			if (validationResult.IsFailed)
+			var isVariantSlot = slot.BranchVariants is { Count: > 0 };
+			if (!isVariantSlot && !ValidateRange(columnKey, propertyTypeDef, parseResult.Value.Value, errors))
 			{
-				foreach (var e in validationResult.Errors)
-				{
-					errors.Add(new AtColumnError(columnKey, e));
-				}
-
 				continue;
 			}
 
 			properties.Add(new PropertyId(columnKey), parseResult.Value);
 		}
 
-		return errors.Count > 0 ? (Result<Step>)Result.Fail(errors) : Result.Ok(new Step(actionKey, properties.ToImmutable()));
+		return properties.ToImmutable();
+	}
+
+	private void ValidateVariantRanges(ActionDefinition actionDef, Step candidateStep, List<IError> errors)
+	{
+		foreach (var slot in actionDef.Properties)
+		{
+			if (slot.BranchVariants is not { Count: > 0 }
+				|| !candidateStep.Properties.TryGetValue(new PropertyId(slot.Key), out var propertyValue))
+			{
+				continue;
+			}
+
+			var effective = EffectiveActionPropertyResolver.Resolve(slot, candidateStep.Properties);
+			if (!effective.IsActive)
+			{
+				continue;
+			}
+
+			var propertyTypeResult = recipeMetadataRegistry.GetProperty(effective.PropertyTypeId);
+			if (propertyTypeResult.IsFailed)
+			{
+				AddColumnErrors(slot.Key, propertyTypeResult.Errors, errors);
+				continue;
+			}
+
+			ValidateRange(slot.Key, propertyTypeResult.Value, propertyValue.Value, errors);
+		}
+	}
+
+	private static bool ValidateRange(
+		string columnKey,
+		PropertyTypeDefinition propertyTypeDef,
+		object value,
+		List<IError> errors)
+	{
+		var validationResult = PropertyValidator.Validate(propertyTypeDef, value);
+		if (!validationResult.IsFailed)
+		{
+			return true;
+		}
+
+		AddColumnErrors(columnKey, validationResult.Errors, errors);
+		return false;
+	}
+
+	private static void AddColumnErrors(string columnKey, IEnumerable<IError> reasons, List<IError> errors)
+	{
+		foreach (var error in reasons)
+		{
+			errors.Add(new AtColumnError(columnKey, error));
+		}
 	}
 }

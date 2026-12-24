@@ -68,6 +68,12 @@ public abstract class ParameterCellViewModel : INotifyPropertyChanged, IDisposab
 			case nameof(RecipeRowViewModel.ChangedColumns):
 				RaisePropertyChanged(nameof(IsChanged));
 				break;
+			case nameof(RecipeRowViewModel.ColumnUnits):
+				RaisePropertyChanged(nameof(Units));
+				break;
+			case nameof(RecipeRowViewModel.ColumnFormatKinds):
+				RaisePropertyChanged(nameof(FormatKind));
+				break;
 		}
 	}
 

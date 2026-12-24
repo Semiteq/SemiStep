@@ -7,14 +7,7 @@ using SemiStep.Core.Recipes.Helpers;
 
 namespace SemiStep.UI.RecipeGrid;
 
-public sealed class RecipeRowViewModel(
-	int stepNumber,
-	Step step,
-	ActionDefinition action,
-	RecipeMetadataRegistry recipeMetadataRegistry,
-	ComboBoxItemsProvider comboBoxItemsProvider,
-	IReadOnlySet<string> inapplicableColumns)
-	: ReactiveObject, IDisposable
+public sealed class RecipeRowViewModel : ReactiveObject, IDisposable
 {
 	private const string IndexerName = "Item";
 	// U+25BA: the chrome fonts (Segoe UI, Segoe UI Variable) have no U+25B6 and would fall back for it.
@@ -23,10 +16,37 @@ public sealed class RecipeRowViewModel(
 
 	private static readonly PropertyValue _emptyValue = PropertyValue.FromString(string.Empty);
 
-	private readonly ActionColumnMetadata _actionMetadata =
-		ActionColumnMetadata.For(action, recipeMetadataRegistry, comboBoxItemsProvider);
+	private readonly ActionDefinition _action;
+	private readonly RecipeMetadataRegistry _recipeMetadataRegistry;
+	private readonly ActionColumnMetadata _actionMetadata;
+	private readonly ActionPropertyDefinition[] _variantColumns;
+	private readonly ActionPropertyVariant?[] _activeVariants;
 
-	internal Step CurrentStep { get; private set; } = step;
+	public RecipeRowViewModel(
+		int stepNumber,
+		Step step,
+		ActionDefinition action,
+		RecipeMetadataRegistry recipeMetadataRegistry,
+		ComboBoxItemsProvider comboBoxItemsProvider,
+		IReadOnlySet<string> inapplicableColumns)
+	{
+		_action = action;
+		_recipeMetadataRegistry = recipeMetadataRegistry;
+		_actionMetadata = ActionColumnMetadata.For(action, recipeMetadataRegistry, comboBoxItemsProvider);
+		_variantColumns = [.. action.Properties.Where(p => p.BranchVariants is { Count: > 0 })];
+		_activeVariants = new ActionPropertyVariant?[_variantColumns.Length];
+		ColumnUnits = _actionMetadata.Units;
+		ColumnFormatKinds = _actionMetadata.FormatKinds;
+		CurrentStep = step;
+		StepNumber = stepNumber;
+		InapplicableColumns = inapplicableColumns;
+		if (_variantColumns.Length > 0)
+		{
+			UpdateVariantMetadata(step.Properties);
+		}
+	}
+
+	internal Step CurrentStep { get; private set; }
 
 	public int StepNumber
 	{
@@ -41,7 +61,7 @@ public sealed class RecipeRowViewModel(
 			this.RaiseAndSetIfChanged(ref field, value);
 			this.RaisePropertyChanged(nameof(StepNumberText));
 		}
-	} = stepNumber;
+	}
 
 	/// <summary>
 	/// The StepNumberHeader cell text: the step number, after <see cref="RunningGlyph"/> on the running row and
@@ -114,7 +134,7 @@ public sealed class RecipeRowViewModel(
 	{
 		get;
 		private set => this.RaiseAndSetIfChanged(ref field, value);
-	} = inapplicableColumns;
+	}
 
 	public IReadOnlySet<string> ChangedColumns
 	{
@@ -122,9 +142,17 @@ public sealed class RecipeRowViewModel(
 		private set => this.RaiseAndSetIfChanged(ref field, value);
 	} = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-	public IReadOnlyDictionary<string, string?> ColumnUnits => _actionMetadata.Units;
+	public IReadOnlyDictionary<string, string?> ColumnUnits
+	{
+		get;
+		private set => this.RaiseAndSetIfChanged(ref field, value);
+	}
 
-	public IReadOnlyDictionary<string, string> ColumnFormatKinds => _actionMetadata.FormatKinds;
+	public IReadOnlyDictionary<string, string> ColumnFormatKinds
+	{
+		get;
+		private set => this.RaiseAndSetIfChanged(ref field, value);
+	}
 
 	public IReadOnlyDictionary<string, IReadOnlyList<ComboBoxItemViewModel>> GroupItemsByColumn =>
 		_actionMetadata.GroupItemsByColumn;
@@ -149,7 +177,52 @@ public sealed class RecipeRowViewModel(
 	public void UpdateStep(Step newStep)
 	{
 		CurrentStep = newStep;
+		if (_variantColumns.Length > 0)
+		{
+			UpdateVariantMetadata(newStep.Properties);
+		}
+
 		this.RaisePropertyChanged(IndexerName);
+	}
+
+	private void UpdateVariantMetadata(IReadOnlyDictionary<PropertyId, PropertyValue> properties)
+	{
+		var changed = false;
+		for (var index = 0; index < _variantColumns.Length; index++)
+		{
+			var variant = EffectiveActionPropertyResolver.Resolve(_variantColumns[index], properties).Variant;
+			if (!ReferenceEquals(variant, _activeVariants[index]))
+			{
+				changed = true;
+				break;
+			}
+		}
+
+		if (!changed)
+		{
+			return;
+		}
+
+		var units = new Dictionary<string, string?>(_actionMetadata.Units, StringComparer.OrdinalIgnoreCase);
+		var formatKinds = new Dictionary<string, string>(_actionMetadata.FormatKinds, StringComparer.OrdinalIgnoreCase);
+		for (var index = 0; index < _variantColumns.Length; index++)
+		{
+			var variant = EffectiveActionPropertyResolver.Resolve(_variantColumns[index], properties).Variant;
+			_activeVariants[index] = variant;
+			if (variant is null)
+			{
+				continue;
+			}
+
+			var key = _variantColumns[index].Key;
+			var propertyResult = _recipeMetadataRegistry.GetProperty(variant.PropertyTypeId);
+			var propertyType = propertyResult.IsSuccess ? propertyResult.Value : null;
+			units[key] = propertyType?.Units;
+			formatKinds[key] = propertyType?.FormatKind ?? TimeFormatHelper.DefaultFormatKind;
+		}
+
+		ColumnUnits = units;
+		ColumnFormatKinds = formatKinds;
 	}
 
 	public void UpdateStepNumber(int newNumber)
@@ -222,7 +295,7 @@ public sealed class RecipeRowViewModel(
 	/// </summary>
 	public void RecomputeInapplicableColumns()
 	{
-		var recomputed = BuildInapplicableColumns(action, CurrentStep, recipeMetadataRegistry);
+		var recomputed = BuildInapplicableColumns(_action, CurrentStep, _recipeMetadataRegistry);
 		if (InapplicableColumns.SetEquals(recomputed))
 		{
 			return;
@@ -295,9 +368,6 @@ public sealed class RecipeRowViewModel(
 		return changedKeys;
 	}
 
-	/// <summary>
-	/// A column is a selector when a union column carries an ActivationCondition keyed on it.
-	/// </summary>
 	private bool TryBuildSelectorEdit(string columnKey, string? value, out SelectorEdit selectorEdit)
 	{
 		selectorEdit = default!;
@@ -312,14 +382,14 @@ public sealed class RecipeRowViewModel(
 			return false;
 		}
 
-		var oldActive = ActiveColumnSetResolver.Resolve(action, CurrentStep);
+		var oldActive = ActiveColumnSetResolver.Resolve(_action, CurrentStep);
 		var candidateStep = CurrentStep.WithProperty(columnKey, PropertyValue.FromInt(selectorId));
-		var newActive = ActiveColumnSetResolver.Resolve(action, candidateStep);
+		var newActive = ActiveColumnSetResolver.Resolve(_action, candidateStep);
 
 		var columnsToDrop = new List<string>();
 		var columnsToSeed = new List<string>();
 
-		foreach (var property in action.Properties)
+		foreach (var property in _action.Properties)
 		{
 			var key = property.Key;
 			var wasActive = oldActive.Contains(key);
@@ -333,6 +403,15 @@ public sealed class RecipeRowViewModel(
 			{
 				columnsToSeed.Add(key);
 			}
+			else if (wasActive && nowActive && property.BranchVariants is { Count: > 0 })
+			{
+				var oldVariant = EffectiveActionPropertyResolver.Resolve(property, CurrentStep.Properties).Variant;
+				var newVariant = EffectiveActionPropertyResolver.Resolve(property, candidateStep.Properties).Variant;
+				if (!ReferenceEquals(oldVariant, newVariant))
+				{
+					columnsToSeed.Add(key);
+				}
+			}
 		}
 
 		selectorEdit = new SelectorEdit(
@@ -345,19 +424,42 @@ public sealed class RecipeRowViewModel(
 
 	private bool IsSelectorColumn(string columnKey)
 	{
-		foreach (var property in action.Properties)
+		foreach (var property in _action.Properties)
 		{
-			if (property.Activation is null)
+			if (HasSelectorCondition(property.Activation, columnKey))
+			{
+				return true;
+			}
+
+			if (property.BranchVariants is null)
 			{
 				continue;
 			}
 
-			foreach (var condition in property.Activation)
+			foreach (var variant in property.BranchVariants)
 			{
-				if (string.Equals(condition.SelectorKey, columnKey, StringComparison.OrdinalIgnoreCase))
+				if (HasSelectorCondition(variant.Path, columnKey))
 				{
 					return true;
 				}
+			}
+		}
+
+		return false;
+	}
+
+	private static bool HasSelectorCondition(IReadOnlyList<ActivationCondition>? conditions, string columnKey)
+	{
+		if (conditions is null)
+		{
+			return false;
+		}
+
+		foreach (var condition in conditions)
+		{
+			if (string.Equals(condition.SelectorKey, columnKey, StringComparison.OrdinalIgnoreCase))
+			{
+				return true;
 			}
 		}
 

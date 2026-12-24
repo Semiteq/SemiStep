@@ -52,6 +52,13 @@ gate_setpoint:
   format_kind: numeric
   units: ""
 
+pressure_pa:
+  system_type: float
+  format_kind: numeric
+  units: "Па"
+  min: 0
+  max: 200000
+
 time:
   system_type: float
   format_kind: time_hms

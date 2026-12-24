@@ -1,0 +1,109 @@
+600:
+  ui_name: "Pressure test"
+  role: action
+  deploy_duration: longlasting
+  columns:
+    - key: pressure_source
+      group_name: pressure_source
+      property_type_id: enum
+      default_value: "1"
+      targets: { 1: 6001, 2: 6002 }
+
+601:
+  ui_name: "Equal default pressure test"
+  role: action
+  deploy_duration: longlasting
+  columns:
+    - key: pressure_source
+      group_name: pressure_source
+      property_type_id: enum
+      default_value: "1"
+      targets: { 1: 6011, 2: 6012 }
+
+700:
+  ui_name: "Depth2 variant test"
+  role: action
+  deploy_duration: longlasting
+  columns:
+    - key: outer_mode
+      group_name: outer_mode
+      property_type_id: enum
+      default_value: "2"
+      targets: { 1: 7001, 2: 7002 }
+
+6001:
+  ui_name: "Position pressure branch"
+  role: subaction
+  deploy_duration: longlasting
+  columns:
+    - key: pressure_value
+      property_type_id: percent
+      default_value: "50"
+
+6002:
+  ui_name: "Sensor pressure branch"
+  role: subaction
+  deploy_duration: longlasting
+  columns:
+    - key: pressure_value
+      property_type_id: pressure_pa
+      default_value: "1000"
+
+6011:
+  ui_name: "Equal position branch"
+  role: subaction
+  deploy_duration: longlasting
+  columns:
+    - key: pressure_value
+      property_type_id: percent
+      default_value: "50"
+
+6012:
+  ui_name: "Equal sensor branch"
+  role: subaction
+  deploy_duration: longlasting
+  columns:
+    - key: pressure_value
+      property_type_id: pressure_pa
+      default_value: "50"
+
+7001:
+  ui_name: "Outer branch one"
+  role: subaction
+  deploy_duration: longlasting
+  columns:
+    - key: inner_mode
+      group_name: inner_mode
+      property_type_id: enum
+      default_value: "2"
+      targets: { 1: 7101, 2: 7102 }
+
+7002:
+  ui_name: "Outer branch two"
+  role: subaction
+  deploy_duration: longlasting
+  columns:
+    - key: deep_value
+      property_type_id: pressure_pa
+      default_value: "777"
+
+7101:
+  ui_name: "Inner branch one"
+  role: subaction
+  deploy_duration: longlasting
+  columns:
+    - key: deep_value
+      property_type_id: percent
+      default_value: "11"
+
+7102:
+  ui_name: "Inner branch two"
+  role: subaction
+  deploy_duration: longlasting
+  columns:
+    - key: deep_value
+      property_type_id: pressure_pa
+      default_value: "4444"
+    - key: deep_only
+      property_type_id: pressure_pa
+      default_value: "55"

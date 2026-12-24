@@ -124,6 +124,47 @@ public sealed class CrossReferenceValidatorGraphTests
 	}
 
 	[Fact]
+	public void DuplicateTargetId_ReportsSingleErrorPerDuplicateNamingChildKeys()
+	{
+		var actions = new List<ActionDto>
+		{
+			Action(300, "Root", Selector("sel", new Dictionary<int, int> { [2] = 3002, [3] = 3002 })),
+			Subaction(
+				3002,
+				"Shared",
+				new ActionColumnDto { Key = "x", PropertyTypeId = "percent" },
+				new ActionColumnDto { Key = "y", PropertyTypeId = "percent" })
+		};
+
+		var result = Validate(actions);
+
+		var duplicateErrors = result.Errors
+			.Where(error => error.Message.Contains("more than one selector condition", StringComparison.OrdinalIgnoreCase))
+			.ToList();
+		duplicateErrors.Should().ContainSingle();
+		duplicateErrors[0].Message.Should().Contain("'x'");
+		duplicateErrors[0].Message.Should().Contain("'y'");
+	}
+
+	[Fact]
+	public void OutOfGroupTargetSelectorValue_Fails_WithColumnAndValue()
+	{
+		var actions = new List<ActionDto>
+		{
+			Action(300, "Root", Selector("sel", 5, 3002)),
+			Subaction(3002, "Manual", new ActionColumnDto { Key = "x", PropertyTypeId = "percent" })
+		};
+
+		var result = Validate(actions);
+
+		result.IsFailed.Should().BeTrue();
+		result.Errors.Should().Contain(e =>
+			e.Message.Contains("'sel'", StringComparison.OrdinalIgnoreCase)
+			&& e.Message.Contains('5')
+			&& e.Message.Contains("match_mode", StringComparison.OrdinalIgnoreCase));
+	}
+
+	[Fact]
 	public void SharedSubactionAcrossDistinctRoots_Passes()
 	{
 		// Cross-root sharing is allowed: each root resolves the shared subaction with its own path.
@@ -179,7 +220,7 @@ public sealed class CrossReferenceValidatorGraphTests
 
 		var groups = new Dictionary<string, Dictionary<int, string>>(StringComparer.OrdinalIgnoreCase)
 		{
-			["match_mode"] = new() { [0] = "Auto", [1] = "Manual" }
+			["match_mode"] = new() { [0] = "Auto", [1] = "Manual", [2] = "BranchTwo", [3] = "BranchThree" }
 		};
 
 		return CrossReferenceValidator.Validate(properties, columns, groups, actions);

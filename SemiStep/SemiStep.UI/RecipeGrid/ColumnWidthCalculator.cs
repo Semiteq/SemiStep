@@ -214,7 +214,7 @@ public sealed class ColumnWidthCalculator(
 		var propertyTypeIds = recipeMetadataRegistry.GetAllActions()
 			.SelectMany(action => action.Properties)
 			.Where(property => property.Key == columnKey)
-			.Select(property => property.PropertyTypeId);
+			.SelectMany(EffectiveActionPropertyResolver.GetAllPropertyTypeIds);
 		if (columnPropertyTypeId is not null)
 		{
 			propertyTypeIds = propertyTypeIds.Append(columnPropertyTypeId);

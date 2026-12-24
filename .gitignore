@@ -406,3 +406,4 @@ FodyWeavers.xsd
 *.local.json
 
 .claude/worktrees/
+.pi/

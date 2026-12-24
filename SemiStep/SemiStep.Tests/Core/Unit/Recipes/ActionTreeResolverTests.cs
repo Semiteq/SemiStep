@@ -35,7 +35,7 @@ public sealed class ActionTreeResolverTests
 			Column("step_duration", "time"),
 			Column("comment", "string"));
 
-		var result = ActionTreeResolver.Resolve([root, icpManual, rieManual]);
+		var result = Resolve([root, icpManual, rieManual]);
 
 		result.IsSuccess.Should().BeTrue();
 		var resolved = result.Value.Single();
@@ -54,7 +54,7 @@ public sealed class ActionTreeResolverTests
 			Column("icp_power", "power"),
 			Selector("icp_match", "enum", (2, 3002)));
 
-		var result = ActionTreeResolver.Resolve([root, icpManual]);
+		var result = Resolve([root, icpManual]);
 
 		result.IsSuccess.Should().BeTrue();
 		var resolved = result.Value.Single();
@@ -73,7 +73,7 @@ public sealed class ActionTreeResolverTests
 		var icpManual = BuildSubaction(3002, "ICP manual", Column("icp_load", "percent"));
 		var root = BuildAction(300, "Etch", Selector("icp_match", "enum", (2, 3002)));
 
-		var result = ActionTreeResolver.Resolve([root, icpManual]);
+		var result = Resolve([root, icpManual]);
 
 		result.IsSuccess.Should().BeTrue();
 		result.Value.Single().Properties.Should().OnlyContain(p => p.Targets == null);
@@ -104,7 +104,7 @@ public sealed class ActionTreeResolverTests
 			Selector("destination", "enum", (1, 4001)),
 			Column("comment", "string"));
 
-		var result = ActionTreeResolver.Resolve([root, chamber, byPressure, byTime]);
+		var result = Resolve([root, chamber, byPressure, byTime]);
 
 		result.IsSuccess.Should().BeTrue();
 		var resolved = result.Value.Single();
@@ -146,7 +146,7 @@ public sealed class ActionTreeResolverTests
 			Selector("mode_two", "enum", (2, 5002)),
 			Column("tail", "string"));
 
-		var result = ActionTreeResolver.Resolve([root, shared]);
+		var result = Resolve([root, shared]);
 
 		result.IsFailed.Should().BeTrue();
 		result.Errors.Should().Contain(e =>
@@ -155,29 +155,17 @@ public sealed class ActionTreeResolverTests
 	}
 
 	[Fact]
-	public void Resolve_SameSelectorTwoValuesToSameSubaction_Fails()
+	public void Resolve_SameSelectorTwoValuesToSameSubaction_MergesVariantsAtTreeLevel()
 	{
-		// One selector maps two distinct values to the SAME subaction (targets: {2: X, 3: X}).
-		// The two values yield different activation paths reaching the same columns; representing
-		// OR-of-paths is unsupported, so the resolver rejects the meaningless authoring.
-		var shared = BuildSubaction(
-			5002,
-			"Shared",
-			Column("shared_a", "percent"),
-			Column("shared_b", "percent"));
+		// The tree resolver merges mutually exclusive paths; the DTO-level CrossReferenceValidator
+		// rejects duplicate target subaction ids in one targets map before the resolver runs.
+		var shared = BuildSubaction(5002, "Shared", Column("shared_a", "percent"));
+		var root = BuildAction(500, "Process", Selector("mode", "enum", (2, 5002), (3, 5002)));
 
-		var root = BuildAction(
-			500,
-			"Process",
-			Selector("mode", "enum", (2, 5002), (3, 5002)),
-			Column("tail", "string"));
+		var result = Resolve([root, shared]);
 
-		var result = ActionTreeResolver.Resolve([root, shared]);
-
-		result.IsFailed.Should().BeTrue();
-		result.Errors.Should().Contain(e =>
-			e.Message.Contains("more than one selector condition", StringComparison.OrdinalIgnoreCase)
-			&& e.Message.Contains("shared_a", StringComparison.OrdinalIgnoreCase));
+		result.IsSuccess.Should().BeTrue();
+		Property(result.Value.Single(), "shared_a").BranchVariants.Should().HaveCount(2);
 	}
 
 	[Fact]
@@ -200,7 +188,7 @@ public sealed class ActionTreeResolverTests
 			"ProcessTwo",
 			Selector("mode_two", "enum", (3, 5002)));
 
-		var result = ActionTreeResolver.Resolve([rootOne, rootTwo, shared]);
+		var result = Resolve([rootOne, rootTwo, shared]);
 
 		result.IsSuccess.Should().BeTrue();
 		result.Value.Should().HaveCount(2);
@@ -219,7 +207,7 @@ public sealed class ActionTreeResolverTests
 	{
 		var orphanSubaction = BuildSubaction(9001, "Lonely", Column("x", "percent"));
 
-		var result = ActionTreeResolver.Resolve([orphanSubaction]);
+		var result = Resolve([orphanSubaction]);
 
 		result.IsSuccess.Should().BeTrue();
 		result.Value.Should().BeEmpty();
@@ -232,7 +220,7 @@ public sealed class ActionTreeResolverTests
 		var subB = BuildSubaction(6003, "B", Selector("back", "enum", (1, 6002)));
 		var root = BuildAction(600, "Root", Selector("enter", "enum", (1, 6002)));
 
-		var result = ActionTreeResolver.Resolve([root, subA, subB]);
+		var result = Resolve([root, subA, subB]);
 
 		result.IsFailed.Should().BeTrue();
 		result.Errors.Should().Contain(e => e.Message.Contains("Cycle detected"));
@@ -249,7 +237,7 @@ public sealed class ActionTreeResolverTests
 			Selector("a", "enum", (1, 7002)),
 			Selector("b", "enum", (1, 7003)));
 
-		var result = ActionTreeResolver.Resolve([root, subOne, subTwo]);
+		var result = Resolve([root, subOne, subTwo]);
 
 		result.IsFailed.Should().BeTrue();
 		result.Errors.Should().Contain(e => e.Message.Contains("conflicting property types"));
@@ -260,7 +248,7 @@ public sealed class ActionTreeResolverTests
 	{
 		var root = BuildAction(800, "Root", Selector("sel", "enum", (1, 9999)));
 
-		var result = ActionTreeResolver.Resolve([root]);
+		var result = Resolve([root]);
 
 		result.IsFailed.Should().BeTrue();
 		result.Errors.Should().Contain(e => e.Message.Contains("undefined action id 9999"));
@@ -272,14 +260,14 @@ public sealed class ActionTreeResolverTests
 		var icpManual = BuildSubaction(3002, "ICP manual", Column("icp_load", "percent"), Column("icp_tune", "percent"));
 		var rieManual = BuildSubaction(3003, "RIE manual", Column("rie_load", "percent"), Column("rie_tune", "percent"));
 
-		var first = ActionTreeResolver.Resolve(
+		var first = Resolve(
 		[
 			BuildAction(300, "Etch", Column("icp_power", "power"), Selector("icp_match", "enum", (2, 3002)), Selector("rie_match", "enum", (2, 3003))),
 			icpManual,
 			rieManual
 		]);
 
-		var second = ActionTreeResolver.Resolve(
+		var second = Resolve(
 		[
 			rieManual,
 			icpManual,
@@ -297,10 +285,35 @@ public sealed class ActionTreeResolverTests
 		var sub = BuildSubaction(3002, "ICP manual", Column("icp_load", "percent"));
 		var root = BuildAction(300, "Etch", Selector("icp_match", "enum", (2, 3002)));
 
-		var result = ActionTreeResolver.Resolve([root, sub]);
+		var result = Resolve([root, sub]);
 
 		result.IsSuccess.Should().BeTrue();
 		result.Value.Should().ContainSingle().Which.Id.Should().Be(300);
+	}
+
+	private static FluentResults.Result<IReadOnlyList<ActionDefinition>> Resolve(
+		IReadOnlyCollection<ActionDefinition> actions)
+	{
+		return ActionTreeResolver.Resolve(actions, TestPropertyTypes());
+	}
+
+	private static IReadOnlyDictionary<string, PropertyTypeDefinition> TestPropertyTypes()
+	{
+		return new Dictionary<string, PropertyTypeDefinition>(StringComparer.OrdinalIgnoreCase)
+		{
+			["percent"] = FloatProperty("percent"),
+			["power"] = FloatProperty("power"),
+			["time"] = FloatProperty("time"),
+			["pressure"] = FloatProperty("pressure"),
+			["float"] = FloatProperty("float"),
+			["string"] = new("string", "string", "numeric", null, null, null, 64),
+			["enum"] = new("enum", "int", "numeric", null, null, null, null)
+		};
+	}
+
+	private static PropertyTypeDefinition FloatProperty(string id)
+	{
+		return new PropertyTypeDefinition(id, "float", "numeric", null, null, null, null);
 	}
 
 	private static IReadOnlyList<string> Keys(ActionDefinition action)

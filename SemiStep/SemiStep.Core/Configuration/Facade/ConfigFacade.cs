@@ -55,7 +55,7 @@ public static class ConfigFacade
 		var config = mapResult.Value;
 
 		var mappedConfigResult = Result.Merge(
-			ActionTreeValidator.Validate([.. config.Actions.Values]),
+			ActionTreeValidator.Validate([.. config.Actions.Values], config.Properties),
 			PlcConfigurationValidator.Validate(config.PlcConfiguration));
 		return mappedConfigResult.IsFailed
 			? Propagate(mappedConfigResult, loadResult, xrefResult, defaultsResult)

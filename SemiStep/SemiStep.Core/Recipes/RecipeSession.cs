@@ -325,7 +325,7 @@ public sealed class RecipeSession(
 		var action = actionResult.Value;
 		var step = current.Steps[stepIndex];
 
-		var valueResult = _stepMutationValidator.ParseColumnValue(action, columnKey, value);
+		var valueResult = _stepMutationValidator.ParseColumnValue(action, step, columnKey, value);
 		if (valueResult.IsFailed)
 		{
 			return valueResult.ToResult();
@@ -376,7 +376,7 @@ public sealed class RecipeSession(
 		var action = actionResult.Value;
 		var step = current.Steps[stepIndex];
 
-		var selectorResult = _stepMutationValidator.ParseColumnValue(action, selectorKey, value);
+		var selectorResult = _stepMutationValidator.ParseColumnValue(action, step, selectorKey, value);
 		if (selectorResult.IsFailed)
 		{
 			return selectorResult.ToResult();
@@ -389,8 +389,8 @@ public sealed class RecipeSession(
 			properties = properties.Remove(new PropertyId(dropKey));
 		}
 
-		// Resolve seed defaults through StepInitializer so a newly-activated column with no
-		// default_value still gets a valid default instead of an empty string that fails validation.
+		// Resolve each seed against the accumulated values so shared variant keys take the new
+		// branch default and later seeds see earlier ones.
 		foreach (var seedKey in columnsToSeed)
 		{
 			var seedPropertyResult = action.FindProperty(seedKey);
@@ -399,9 +399,21 @@ public sealed class RecipeSession(
 				return seedPropertyResult.ToResult();
 			}
 
-			var seedValue = StepInitializer.ResolveDefaultValue(seedPropertyResult.Value, _recipeMetadataRegistry);
+			var effective = EffectiveActionPropertyResolver.Resolve(seedPropertyResult.Value, properties);
+			if (!effective.IsActive)
+			{
+				continue;
+			}
+
+			var seedValue = StepInitializer.ResolveDefaultValue(
+				effective.PropertyTypeId,
+				effective.DefaultValue,
+				effective.GroupName,
+				_recipeMetadataRegistry);
 			properties = properties.SetItem(new PropertyId(seedKey), seedValue);
 		}
+
+		properties = StepInitializer.SeedMissingSelectorDependentColumns(action, properties, _recipeMetadataRegistry);
 
 		var updatedStep = step with { Properties = properties };
 

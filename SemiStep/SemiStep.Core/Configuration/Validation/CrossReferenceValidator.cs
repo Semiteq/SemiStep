@@ -28,13 +28,14 @@ internal static class CrossReferenceValidator
 
 		ValidateColumnReferences(columns, propertyIds, validationResults);
 		ValidateActionReferences(actions, propertyIds, columnKeys, groupIds, validationResults);
-		ValidateReferenceGraph(actions, validationResults);
+		ValidateReferenceGraph(actions, groups, validationResults);
 
 		return validationResults.Count == 0 ? Result.Ok() : Result.Merge([.. validationResults]);
 	}
 
 	private static void ValidateReferenceGraph(
 		List<ActionDto> actions,
+		Dictionary<string, Dictionary<int, string>> groups,
 		List<Result> validationResults)
 	{
 		// Duplicate action ids are already rejected by MergeSectionLoader; last-write-wins here.
@@ -66,6 +67,9 @@ internal static class CrossReferenceValidator
 				{
 					continue;
 				}
+
+				ValidateTargetSelectorValues(actionLocation, column, groups, validationResults);
+				ValidateDuplicateTargetIds(actionLocation, column, actionsById, validationResults);
 
 				foreach (var (selectorValue, targetId) in column.Targets)
 				{
@@ -101,112 +105,72 @@ internal static class CrossReferenceValidator
 		}
 
 		ValidateNoCycles(actions, actionsById, validationResults);
-		ValidateNoSharedColumnAcrossBranches(actions, actionsById, validationResults);
 	}
 
-	// Shared-column / OR-activation rule documented in docs/architecture/nested-actions.md.
-	private static void ValidateNoSharedColumnAcrossBranches(
-		List<ActionDto> actions,
+	private static void ValidateTargetSelectorValues(
+		string actionLocation,
+		ActionColumnDto column,
+		Dictionary<string, Dictionary<int, string>> groups,
+		List<Result> validationResults)
+	{
+		if (string.IsNullOrEmpty(column.GroupName) || column.Targets == null)
+		{
+			return;
+		}
+
+		var groupItems = groups
+			.FirstOrDefault(pair => string.Equals(pair.Key, column.GroupName, StringComparison.OrdinalIgnoreCase))
+			.Value;
+		if (groupItems == null)
+		{
+			return;
+		}
+
+		foreach (var selectorValue in column.Targets.Keys)
+		{
+			if (!groupItems.ContainsKey(selectorValue))
+			{
+				validationResults.Add(Result.Fail(
+					$"[{actionLocation}] Selector column '{column.Key}' has targets key (selector value) {selectorValue} "
+					+ $"which is not a key in group '{column.GroupName}'"));
+			}
+		}
+	}
+
+	private static void ValidateDuplicateTargetIds(
+		string actionLocation,
+		ActionColumnDto column,
 		Dictionary<int, ActionDto> actionsById,
 		List<Result> validationResults)
 	{
-		foreach (var root in actions)
+		if (column.Targets == null || column.Targets.Count < 2)
 		{
-			if (IsSubaction(root))
-			{
-				continue;
-			}
-
-			var pathByColumnKey = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-			var onPath = new HashSet<int>();
-
-			if (TryFindSharedColumn(
-					root.Id,
-					string.Empty,
-					actionsById,
-					pathByColumnKey,
-					onPath,
-					out var conflictingKey))
-			{
-				validationResults.Add(Result.Fail(
-					$"[actions, Id={root.Id}] Column key '{conflictingKey}' is reachable within action "
-					+ $"id {root.Id} via more than one selector condition (for example two selector "
-					+ $"values mapping to the same subaction, or two different selectors reaching it). "
-					+ $"A column may be activated by only a single condition path; OR-activation "
-					+ $"across branches is not supported"));
-			}
-		}
-	}
-
-	private static bool TryFindSharedColumn(
-		int actionId,
-		string pathSignature,
-		Dictionary<int, ActionDto> actionsById,
-		Dictionary<string, string> pathByColumnKey,
-		HashSet<int> onPath,
-		out string conflictingKey)
-	{
-		conflictingKey = string.Empty;
-
-		if (!onPath.Add(actionId))
-		{
-			return false;
+			return;
 		}
 
-		try
+		var duplicates = column.Targets
+			.GroupBy(entry => entry.Value)
+			.Where(group => group.Count() > 1);
+
+		foreach (var duplicate in duplicates)
 		{
-			if (!actionsById.TryGetValue(actionId, out var action) || action.Columns == null)
+			var selectorValues = string.Join(", ", duplicate.Select(entry => entry.Key).OrderBy(value => value));
+			var childKeys = new List<string>();
+			if (actionsById.TryGetValue(duplicate.Key, out var target) && target.Columns is not null)
 			{
-				return false;
+				childKeys =
+				[
+					.. target.Columns
+						.Select(child => child.Key ?? string.Empty)
+						.Where(key => key.Length > 0)
+						.Distinct()
+				];
 			}
+			var sharedColumns = childKeys.Count > 0 ? $" on columns '{string.Join("', '", childKeys)}'" : string.Empty;
 
-			foreach (var column in action.Columns)
-			{
-				if (string.IsNullOrEmpty(column.Key))
-				{
-					continue;
-				}
-
-				if (pathByColumnKey.TryGetValue(column.Key, out var seenSignature))
-				{
-					if (!string.Equals(seenSignature, pathSignature, StringComparison.Ordinal))
-					{
-						conflictingKey = column.Key;
-						return true;
-					}
-				}
-				else
-				{
-					pathByColumnKey[column.Key] = pathSignature;
-				}
-
-				if (column.Targets == null || column.Targets.Count == 0)
-				{
-					continue;
-				}
-
-				foreach (var (selectorValue, targetId) in column.Targets)
-				{
-					var childSignature = $"{pathSignature}|{column.Key}={selectorValue}";
-
-					if (TryFindSharedColumn(
-							targetId,
-							childSignature,
-							actionsById,
-							pathByColumnKey,
-							onPath,
-							out conflictingKey))
-					{
-						return true;
-					}
-				}
-			}
-
-			return false;
-		}
-		finally
-		{
-			onPath.Remove(actionId);
+			validationResults.Add(Result.Fail(
+				$"[{actionLocation}] Selector column '{column.Key}' maps selector values {selectorValues} "
+				+ $"to the same subaction id {duplicate.Key}{sharedColumns}, reachable via more than one selector condition"));
 		}
 	}
 

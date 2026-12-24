@@ -103,6 +103,55 @@ public sealed class ActiveColumnSetResolverTests
 		none.Should().NotContain("leaf_value");
 	}
 
+	[Fact]
+	public void Resolve_SharedVariantSlot_ActiveInEveryVariantBranchAndAbsentOnUncoveredValue()
+	{
+		var shared = new ActionPropertyDefinition(
+			"pressure_value",
+			null,
+			"percent",
+			"50",
+			Activation: null,
+			BranchVariants:
+			[
+				new ActionPropertyVariant([new ActivationCondition("pressure_source", 1)], "percent", "50"),
+				new ActionPropertyVariant([new ActivationCondition("pressure_source", 2)], "pressure_pa", "1000")
+			]);
+		var branchOnly = new ActionPropertyDefinition(
+			"position_only",
+			null,
+			"percent",
+			"10",
+			Activation: [new ActivationCondition("pressure_source", 1)]);
+		var action = new ActionDefinition(
+			600,
+			"Pressure",
+			DeployDuration.LongLasting,
+			[Enum("pressure_source"), shared, branchOnly]);
+
+		foreach (var branch in new[] { 1, 2 })
+		{
+			var step = new Step(
+				600,
+				ImmutableDictionary<PropertyId, PropertyValue>.Empty.SetItem(
+					new PropertyId("pressure_source"),
+					PropertyValue.FromInt(branch)));
+
+			var active = ActiveColumnSetResolver.Resolve(action, step);
+
+			active.Should().Contain("pressure_source");
+			active.Should().Contain("pressure_value");
+			active.Contains("position_only").Should().Be(branch == 1);
+		}
+
+		var uncovered = new Step(
+			600,
+			ImmutableDictionary<PropertyId, PropertyValue>.Empty.SetItem(
+				new PropertyId("pressure_source"),
+				PropertyValue.FromInt(3)));
+		ActiveColumnSetResolver.Resolve(action, uncovered).Should().NotContain("pressure_value");
+	}
+
 	private static ActionDefinition BuildRieAction()
 	{
 		var properties = new List<ActionPropertyDefinition>

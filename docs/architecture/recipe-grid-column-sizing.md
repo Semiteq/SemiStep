@@ -76,9 +76,13 @@ that per-action type, not on the column. Example (MBE): the `task` column's own
 
 So `CalculatePropertyFieldWidth` collects the representatives of **every** property type any action
 binds to the column key, unioned with the column's own default type, and feeds them all to
-`CalculateWidth` (which takes the widest). This mirrors `CollectGroupDisplayStrings`, which already
-walks all actions for a column key. Measuring only the column default (the prior behaviour) ignored
-the units entirely and truncated unit-bearing values like "10 см³/мин".
+`CalculateWidth` (which takes the widest). `ColumnPropertyTypes` collects slot `PropertyTypeId`s
+through `EffectiveActionPropertyResolver.GetAllPropertyTypeIds`, so branch variant property types of
+shared variant slots contribute both value representatives and unit-slot widths (`UnitSlotWidth` uses
+the same `ColumnPropertyTypes` set). Width stays static worst-case across branches and never resizes
+per row on a selector switch. This mirrors `CollectGroupDisplayStrings`, which already walks all
+actions for a column key. Measuring only the column default (the prior behaviour) ignored the units
+entirely and truncated unit-bearing values like "10 см³/мин".
 
 For each type, `PropertyRepresentatives` yields:
 

@@ -1,0 +1,33 @@
+# Pressure source mode test
+600:
+  ui_name: "Тест давления"
+  deploy_duration: longlasting
+  columns:
+    - key: pressure_source
+      group_name: pressure_source
+      property_type_id: enum
+      default_value: "1"
+      targets: { 1: 6001, 2: 6002 }
+    - key: step_duration
+      default_value: "10"
+      property_type_id: time
+    - key: comment
+      property_type_id: string
+
+6001:
+  ui_name: "Давление по положению"
+  role: subaction
+  deploy_duration: longlasting
+  columns:
+    - key: pressure_value
+      default_value: "50"
+      property_type_id: percent
+
+6002:
+  ui_name: "Давление по датчику"
+  role: subaction
+  deploy_duration: longlasting
+  columns:
+    - key: pressure_value
+      default_value: "1000"
+      property_type_id: pressure_pa

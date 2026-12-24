@@ -394,6 +394,9 @@
   <data name="ErrorColumnNotFound" xml:space="preserve">
     <value>Column '{0}' not found</value>
   </data>
+  <data name="ErrorColumnNotActive" xml:space="preserve">
+    <value>Column '{0}' is not active for action '{1}'</value>
+  </data>
   <data name="ErrorGroupNotFound" xml:space="preserve">
     <value>Group '{0}' not found</value>
   </data>

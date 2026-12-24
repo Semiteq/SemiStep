@@ -141,6 +141,8 @@ public sealed class CoreErrorLocalizationCoverageTests
 			new PropertyNotFoundError("temperature"),
 		[typeof(ColumnNotFoundError)] =
 			new ColumnNotFoundError("temp"),
+		[typeof(ColumnNotActiveError)] =
+			new ColumnNotActiveError("pressure_value", "Pressure test"),
 		[typeof(GroupNotFoundError)] =
 			new GroupNotFoundError("valves"),
 		[typeof(ValueNotInGroupError)] =

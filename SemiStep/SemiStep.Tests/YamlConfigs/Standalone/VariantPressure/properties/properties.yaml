@@ -1,0 +1,35 @@
+int:
+  system_type: int
+  format_kind: numeric
+  units: ""
+
+enum:
+  system_type: int
+  format_kind: numeric
+  units: ""
+
+percent:
+  system_type: float
+  format_kind: numeric
+  units: "%"
+  min: 0
+  max: 100
+
+pressure_pa:
+  system_type: float
+  format_kind: numeric
+  units: "Па"
+  min: 0
+  max: 200000
+
+duration_hms:
+  system_type: float
+  format_kind: time_hms
+  units: "s"
+  min: 0
+  max: 200000
+
+string:
+  system_type: string
+  format_kind: text
+  max_length: 64

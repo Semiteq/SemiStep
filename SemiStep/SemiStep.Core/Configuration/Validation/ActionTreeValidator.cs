@@ -6,9 +6,11 @@ namespace SemiStep.Core.Configuration.Validation;
 
 internal static class ActionTreeValidator
 {
-	public static Result Validate(IReadOnlyCollection<ActionDefinition> actions)
+	public static Result Validate(
+		IReadOnlyCollection<ActionDefinition> actions,
+		IReadOnlyDictionary<string, PropertyTypeDefinition> properties)
 	{
-		var resolveResult = ActionTreeResolver.Resolve(actions);
+		var resolveResult = ActionTreeResolver.Resolve(actions, properties);
 
 		return resolveResult.IsFailed
 			? resolveResult.ToResult()

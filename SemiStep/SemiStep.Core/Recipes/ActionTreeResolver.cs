@@ -3,15 +3,17 @@
 namespace SemiStep.Core.Recipes;
 
 /// <summary>
-/// Resolves each primary action's subaction tree into its column union and per-column activation conditions;
-/// subactions are not in the output. See docs/architecture/nested-actions.md.
+/// Resolves each primary action's subaction tree into its column union and per-column activation conditions
+/// or branch variants; subactions are not in the output. See docs/architecture/nested-actions.md.
 /// </summary>
 public static class ActionTreeResolver
 {
 	public static Result<IReadOnlyList<ActionDefinition>> Resolve(
-		IReadOnlyCollection<ActionDefinition> actions)
+		IReadOnlyCollection<ActionDefinition> actions,
+		IReadOnlyDictionary<string, PropertyTypeDefinition> properties)
 	{
 		ArgumentNullException.ThrowIfNull(actions);
+		ArgumentNullException.ThrowIfNull(properties);
 
 		// Ids are unique upstream (loader rejects duplicates), so last-write-wins is safe.
 		var actionsById = new Dictionary<int, ActionDefinition>();
@@ -28,7 +30,7 @@ public static class ActionTreeResolver
 
 		foreach (var root in roots)
 		{
-			var rootResult = ResolveRoot(root, actionsById);
+			var rootResult = ResolveRoot(root, actionsById, properties);
 			if (rootResult.IsFailed)
 			{
 				return rootResult.ToResult<IReadOnlyList<ActionDefinition>>();
@@ -42,10 +44,11 @@ public static class ActionTreeResolver
 
 	private static Result<ActionDefinition> ResolveRoot(
 		ActionDefinition root,
-		IReadOnlyDictionary<int, ActionDefinition> actionsById)
+		IReadOnlyDictionary<int, ActionDefinition> actionsById,
+		IReadOnlyDictionary<string, PropertyTypeDefinition> properties)
 	{
 		var union = new List<ActionPropertyDefinition>();
-		var byKey = new Dictionary<string, ActionPropertyDefinition>(StringComparer.OrdinalIgnoreCase);
+		var indexByKey = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 		var onPath = new HashSet<int>();
 
 		var walkResult = Walk(
@@ -54,7 +57,8 @@ public static class ActionTreeResolver
 			[],
 			actionsById,
 			union,
-			byKey,
+			indexByKey,
+			properties,
 			onPath);
 
 		return walkResult.IsFailed
@@ -74,7 +78,8 @@ public static class ActionTreeResolver
 		IReadOnlyList<ActivationCondition> pathConditions,
 		IReadOnlyDictionary<int, ActionDefinition> actionsById,
 		List<ActionPropertyDefinition> union,
-		Dictionary<string, ActionPropertyDefinition> byKey,
+		Dictionary<string, int> indexByKey,
+		IReadOnlyDictionary<string, PropertyTypeDefinition> properties,
 		HashSet<int> onPath)
 	{
 		if (!onPath.Add(action.Id))
@@ -87,7 +92,7 @@ public static class ActionTreeResolver
 		{
 			foreach (var column in action.Properties)
 			{
-				var appendResult = AppendColumn(column, rootId, pathConditions, union, byKey);
+				var appendResult = AppendColumn(column, rootId, pathConditions, union, indexByKey, properties);
 				if (appendResult.IsFailed)
 				{
 					return appendResult;
@@ -116,7 +121,8 @@ public static class ActionTreeResolver
 						childConditions,
 						actionsById,
 						union,
-						byKey,
+						indexByKey,
+						properties,
 						onPath);
 
 					if (childResult.IsFailed)
@@ -139,42 +145,28 @@ public static class ActionTreeResolver
 		int rootId,
 		IReadOnlyList<ActivationCondition> pathConditions,
 		List<ActionPropertyDefinition> union,
-		Dictionary<string, ActionPropertyDefinition> byKey)
+		Dictionary<string, int> indexByKey,
+		IReadOnlyDictionary<string, PropertyTypeDefinition> properties)
 	{
+		if (indexByKey.TryGetValue(column.Key, out var existingIndex))
+		{
+			return BranchVariantRules.MergeRepeatedColumn(
+				column, pathConditions, rootId, union, existingIndex, properties);
+		}
+
 		var activation = pathConditions.Count == 0
 			? null
 			: pathConditions.ToList();
 
-		if (byKey.TryGetValue(column.Key, out var existing))
-		{
-			if (!string.Equals(existing.PropertyTypeId, column.PropertyTypeId, StringComparison.Ordinal))
-			{
-				return Result.Fail(
-					$"Column key '{column.Key}' is reachable with conflicting property types "
-					+ $"'{existing.PropertyTypeId}' and '{column.PropertyTypeId}'");
-			}
-
-			// Reached again within the same root via a different activation path: OR-of-paths is
-			// unsupported by design (only the first path would survive), so reject rather than mis-grey.
-			var existingActivation = existing.Activation ?? Enumerable.Empty<ActivationCondition>();
-			var candidateActivation = activation ?? Enumerable.Empty<ActivationCondition>();
-			return !existingActivation.SequenceEqual(candidateActivation)
-				? Result.Fail(
-					$"Column key '{column.Key}' is reachable within action id {rootId} via more than "
-					+ $"one selector condition (for example two selector values mapping to the same "
-					+ $"subaction, or two different selectors reaching it). A column may be activated by "
-					+ $"only a single condition path; OR-activation across branches is not supported")
-				: Result.Ok();
-		}
-
 		var resolvedColumn = column with
 		{
 			Targets = null,
-			Activation = activation
+			Activation = activation,
+			BranchVariants = null
 		};
 
+		indexByKey[column.Key] = union.Count;
 		union.Add(resolvedColumn);
-		byKey[column.Key] = resolvedColumn;
 
 		return Result.Ok();
 	}

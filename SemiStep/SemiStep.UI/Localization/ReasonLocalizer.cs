@@ -115,6 +115,8 @@ public static class ReasonLocalizer
 				Resources.ErrorPropertyNotFound, error.PropertyTypeId),
 			ColumnNotFoundError error => Format(
 				Resources.ErrorColumnNotFound, error.Key),
+			ColumnNotActiveError error => Format(
+				Resources.ErrorColumnNotActive, error.Key, error.ActionName),
 			GroupNotFoundError error => Format(
 				Resources.ErrorGroupNotFound, error.GroupId),
 			ValueNotInGroupError error => Format(

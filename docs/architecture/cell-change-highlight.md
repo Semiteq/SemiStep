@@ -61,7 +61,9 @@ orientation surfaces derive from (see `recipe-grid-surface.md`):
   CSV-loaded step every non-blank cell, so a selector change can overwrite a held hidden value
   with its default, and that cell is marked. The selector column itself is the operator's edit
   and is not marked: after a successful change `OnSelectorValueChanged` clears the selector key on
-  the edited row.
+  the edited row. A selector switch that reseeds an active->active shared variant slot to its new
+  branch default follows the same rule: `50 -> 1000` is marked, while a value-equal `50 -> 50`
+  variant switch updates the unit/format text without an orange mark on that cell under D7.
 
 ## The clear triggers
 

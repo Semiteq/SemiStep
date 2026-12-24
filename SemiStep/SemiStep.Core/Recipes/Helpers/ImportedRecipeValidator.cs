@@ -55,7 +55,7 @@ public sealed class ImportedRecipeValidator(
 				continue;
 			}
 
-			ValidatePropertyColumn(column, propertyValue, errors);
+			ValidatePropertyColumn(column, step, propertyValue, errors);
 		}
 
 		return errors;
@@ -83,10 +83,23 @@ public sealed class ImportedRecipeValidator(
 
 	private void ValidatePropertyColumn(
 		ActionPropertyDefinition column,
+		Step step,
 		PropertyValue propertyValue,
 		List<IError> errors)
 	{
-		var propertyDefResult = recipeMetadataRegistry.GetProperty(column.PropertyTypeId);
+		var propertyTypeId = column.PropertyTypeId;
+		if (column.BranchVariants is { Count: > 0 })
+		{
+			var effective = EffectiveActionPropertyResolver.Resolve(column, step.Properties);
+			if (!effective.IsActive)
+			{
+				return;
+			}
+
+			propertyTypeId = effective.PropertyTypeId;
+		}
+
+		var propertyDefResult = recipeMetadataRegistry.GetProperty(propertyTypeId);
 		if (propertyDefResult.IsFailed)
 		{
 			errors.Add(new AtColumnError(column.Key, propertyDefResult.Errors[0]));

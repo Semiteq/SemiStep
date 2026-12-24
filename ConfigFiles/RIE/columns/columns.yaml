@@ -160,6 +160,24 @@ rie_tune:
     read_only: false
     save_to_csv: true
 
+pressure_source:
+  column_type: action_target_combo_box
+  ui:
+    ui_name: "Давление реж."
+  business_logic:
+    property_type_id: enum
+    read_only: false
+    save_to_csv: true
+
+pressure_value:
+  column_type: property_field
+  ui:
+    ui_name: "Давление"
+  business_logic:
+    property_type_id: percent
+    read_only: false
+    save_to_csv: true
+
 step_duration:
   column_type: property_field
   ui:
